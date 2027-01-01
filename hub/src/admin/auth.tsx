@@ -1,0 +1,94 @@
+// 画面を開いた人を確かめる（F20）。1 人で使うハブは管理トークン、招待した人も使うハブは Cloudflare Access のログイン
+import type { MiddlewareHandler } from 'hono';
+import { loginEmail, multiUser } from '../access.ts';
+import { hubOf } from '../env.ts';
+import { ADMIN } from '../people.ts';
+import { type AdminEnv, notFound } from './common.tsx';
+import { hasSession } from './session.ts';
+import { NoticePage } from './views.tsx';
+
+// ワークスペースとセッションの ID は UUID。`delete` や `title` を、セッションの ID と読み違えない
+const ID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const NAME = '[a-z0-9][a-z0-9_-]{0,31}';
+
+/**
+ * 招待された人が使える経路。載っていない経路は、管理者だけ。
+ * どれを見せるか・変えられるかは、各操作がハブで「誰として」を確かめる
+ */
+const MEMBER_ROUTES: Readonly<Record<string, readonly RegExp[]>> = {
+  GET: [
+    '',
+    '/chat',
+    `/chat/${ID}(?:/${ID}(?:/live)?)?`,
+    `/machines(?:/${NAME}(?:/revoke)?)?`,
+    `/projects/${NAME}/${NAME}`,
+    `/messages(?:/${ID}(?:/frame/\\d+)?)?`,
+    `/files(?:/${ID})?`,
+    `/invite/[A-Za-z0-9_-]+`,
+  ].map((p) => new RegExp(`^/admin${p}$`)),
+  POST: [
+    `/chat/${ID}(?:/(?:members|rules|${ID}(?:/(?:title|models|talk|stop))?))?`,
+    `/machines(?:/${NAME}/(?:rekey|rotation|reach|manage|revoke))?`,
+    '/files',
+    `/invite/[A-Za-z0-9_-]+`,
+  ].map((p) => new RegExp(`^/admin${p}$`)),
+};
+
+const INVITE = /^\/admin\/invite\/[A-Za-z0-9_-]+$/;
+
+const MIN_TOKEN = 32;
+
+export const signIn: MiddlewareHandler<AdminEnv> = async (c, next) => {
+  const notice = (status: 401 | 403 | 503, title: string, text: string) =>
+    c.html(
+      <NoticePage nonce={c.get('nonce')} title={title}>
+        {text}
+      </NoticePage>,
+      status,
+    );
+  const path = c.req.path.replace(/\/+$/, '');
+
+  if (!multiUser(c.env)) {
+    const token = c.env.ADMIN_TOKEN;
+    if (token === undefined || token.length < MIN_TOKEN) {
+      return notice(
+        503,
+        '管理画面は使えません',
+        `Workers の秘密 ADMIN_TOKEN を ${MIN_TOKEN} 文字以上で設定してください。`,
+      );
+    }
+    c.set('token', token);
+    c.set('person', ADMIN);
+    c.set('email', null);
+    const open = path === '/admin/login' || path === '/admin/logout';
+    if (!open && !(await hasSession(c, token))) return c.redirect('/admin/login', 303);
+    return next();
+  }
+
+  // 招待した人も使うハブ：管理トークンでは入れない
+  const email = await loginEmail(c.env, c.req.raw);
+  if (email === null) {
+    return notice(401, 'ログインを確かめられません', 'Cloudflare Access のログインから開いてください。');
+  }
+  c.set('email', email);
+  if (path === '/admin/login' || path === '/admin/logout') return c.redirect('/admin/chat', 303);
+  if (email === c.env.ADMIN_EMAIL?.toLowerCase()) {
+    c.set('person', ADMIN);
+    return next();
+  }
+  if ((await hubOf(c.env).memberName(email)) === null) {
+    // まだ招待されていない人が開けるのは、招待リンクだけ
+    if (!INVITE.test(path)) {
+      return notice(
+        403,
+        '招待が必要です',
+        `${email} は、このハブに招待されていません。管理者に招待リンクをもらってください。`,
+      );
+    }
+    c.set('person', email);
+    return next();
+  }
+  c.set('person', email);
+  if (!MEMBER_ROUTES[c.req.method]?.some((route) => route.test(path))) return notFound(c);
+  return next();
+};

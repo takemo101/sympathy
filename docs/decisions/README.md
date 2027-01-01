@@ -1,0 +1,33 @@
+# 決定の記録
+
+- [利用者の決定](user-decisions.md)：日付つきの表。利用者の言葉をできるだけそのまま。
+- ADR：AI の設計の判断。1 判断 1 ファイル。
+
+## ADR の足し方
+
+次の番号で `NNNN-<題>.md` を作り、「決めたこと・理由・採らなかった案・残る限界」を書いて、下の表と利用者の決定の行から結ぶ。覆すときは、古い ADR を消さず、先頭に後継を書く。
+
+| ADR | 題 |
+|---|---|
+| [0001](0001-acp-owned-sessions.md) | 常駐プログラムが ACP でエージェントを持つ |
+| [0002](0002-own-hub-single-do.md) | 独自のハブを Workers と 1 つの Durable Object で作る |
+| [0003](0003-typescript-scriptc.md) | TypeScript で書き、scriptc でバイナリにする |
+| [0004](0004-permissions-and-sandbox.md) | 許可の回答と OS の制限を重ねる |
+| [0005](0005-delivery-and-limits.md) | 配達は再実行しない側に倒し、連鎖に上限を置く |
+| [0006](0006-mcp-stdio-tools.md) | 道具は標準入出力の MCP で渡す |
+| [0007](0007-subprotocol-auth.md) | 機械のキーは WebSocket のサブプロトコルで渡す |
+| [0008](0008-admin-dashboard.md) | 管理画面はサーバー描画で、管理トークンのログイン |
+| [0009](0009-own-websocket-client.md) | 常駐の WebSocket は自前で持つ |
+| [0010](0010-agent-specific-handling.md) | Codex の読み取り判定と、Claude の長期トークン |
+| [0011](0011-chat-screen.md) | チャット画面は断片の定期取得で更新し、会話はセッションごとに分ける |
+| [0012](0012-rich-rendering.md) | 本文は画面で無害化して描き、HTML は隔離した枠で動かす |
+| [0013](0013-files-on-r2.md) | 成果物は R2 に置き、上限はハブが強制する |
+| [0014](0014-agent-state-and-daemons.md) | 追加の 4 エージェントは記録の場所だけを書け、外の常駐につながせない |
+| [0015](0015-agent-homes-closed.md) | エージェントの置き場は閉じ、記録と認証だけを開ける |
+| [0016](0016-chat-composer-and-modals.md) | 入力欄の宛先・モーダル・セッションの名前 |
+| [0017](0017-agent-conversation.md) | 端末どうしの会話はセッションごとの許可制にし、削除は取り消しまで行う |
+| [0018](0018-workspace-rules.md) | 端末の振る舞いはワークスペースごとに持ち、権限は狭めるだけにする |
+| [0019](0019-reach-and-models.md) | 他の端末への依頼は端末ごとの許可制にし、モデルは端末が出した値から選ぶ |
+| [0020](0020-key-rotation-and-access.md) | キーの入れ替えを基本にし、サービストークンはハブ全体の追加にする |
+| [0021](0021-device-operations.md) | 端末からの操作は、投稿と、許可した端末のワークスペース操作に限る |
+| [0022](0022-invitation.md) | 他の人の利用は招待制にし、招待した人を信頼する |

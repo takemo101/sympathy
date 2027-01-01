@@ -1,0 +1,137 @@
+import { LIMITS, OWNER } from '../../../shared/protocol.ts';
+import { expiresAt, type FileList, previewKind } from '../files.ts';
+import type { Scope, ShownFile } from '../hub.ts';
+import { formatSize } from '../size.ts';
+import { formatAddress } from '../store.ts';
+import { Icon } from './icons.tsx';
+import { Modal, Page, ScopeFilter, type Shell, scopeName, scopeQuery, Tabs } from './layout.tsx';
+import { jst } from './views.tsx';
+
+const url = (id: string): string => `/admin/files/${encodeURIComponent(id)}`;
+
+const Preview = ({ file }: { file: ShownFile }) => {
+  const kind = previewKind(file.type);
+  if (kind === 'image') {
+    return (
+      <a href={url(file.id)} target="_blank" rel="noopener">
+        <img src={url(file.id)} alt={file.name} loading="lazy" />
+      </a>
+    );
+  }
+  if (kind === 'video') {
+    // biome-ignore lint/a11y/useMediaCaption: 端末や持ち主が送ったファイルに、字幕はない
+    return <video src={url(file.id)} controls preload="metadata" playsinline />;
+  }
+  // biome-ignore lint/a11y/useMediaCaption: 同上
+  if (kind === 'audio') return <audio src={url(file.id)} controls preload="metadata" />;
+  return null;
+};
+
+/** 発言の添付。`preview` は、画像・映像・音声を読み込める画面（会話）だけ */
+export const Attachments = ({ files, preview }: { files: readonly ShownFile[]; preview: boolean }) =>
+  files.length === 0 ? null : (
+    <ul class="files">
+      {files.map((file) => (
+        <li>
+          {preview && !file.deleted && <Preview file={file} />}
+          <span>
+            {file.deleted ? (
+              <span class="muted">{file.name}（削除済み）</span>
+            ) : (
+              <a href={url(file.id)} download={file.name}>
+                {file.name}
+              </a>
+            )}{' '}
+            <small class="muted">{formatSize(file.size)}</small>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+
+export const FilesPage = ({ shell, data, scope }: { shell: Shell; data: FileList; scope: Scope | null }) => (
+  <Page
+    shell={shell}
+    here={{ section: 'files' }}
+    title={scopeName(shell.nav, scope) ?? 'ファイル'}
+    tools={scope === null ? undefined : <Tabs scope={scope} view="files" />}
+  >
+    <ScopeFilter nav={shell.nav} path="/admin/files" scope={scope} />
+    <section>
+      <p>
+        使用量 <b>{formatSize(data.used)}</b> / {formatSize(LIMITS.storage)}（{LIMITS.fileDays}{' '}
+        日たったファイルは消します）
+      </p>
+      {scope !== null && (
+        <p class="muted">
+          この範囲のファイル：{data.files.length} 件・{formatSize(data.files.reduce((sum, f) => sum + f.size, 0))}
+        </p>
+      )}
+      <meter min="0" max={String(LIMITS.storage)} value={String(data.used)} aria-label="保管の使用量" />
+    </section>
+    <section>
+      {data.files.length === 0 ? (
+        <p>
+          {scope === null ? '保管しているファイルはありません。' : 'この範囲の発言に添えられたファイルはありません。'}
+        </p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>名前</th>
+              <th>大きさ</th>
+              <th>送り主</th>
+              <th>期限（JST）</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.files.map((file) => {
+              const from = formatAddress(file.uploader);
+              return (
+                <tr>
+                  <td data-label="名前">
+                    <a href={url(file.id)} download={file.name}>
+                      {file.name}
+                    </a>
+                  </td>
+                  <td class="nowrap" data-label="大きさ">
+                    {formatSize(file.size)}
+                  </td>
+                  <td data-label="送り主">{from === OWNER ? (shell.viewer.team ? '画面から' : 'あなた') : from}</td>
+                  <td class="nowrap" data-label="期限">
+                    {jst(expiresAt(file)).slice(0, 10)}
+                  </td>
+                  <td data-label="操作">
+                    {shell.viewer.admin && (
+                      <button type="button" class="quiet sm remove" popovertarget={`delete-${file.id}`}>
+                        <Icon name="trash" />
+                        削除…
+                      </button>
+                    )}
+                    <Modal id={`delete-${file.id}`} title="このファイルを削除しますか">
+                      <p>{file.name} を消します。添えた発言には「削除済み」と出ます。元に戻せません。</p>
+                      <form class="modal-actions" method="post" action={`${url(file.id)}/delete${scopeQuery(scope)}`}>
+                        <button
+                          type="button"
+                          class="quiet"
+                          popovertarget={`delete-${file.id}`}
+                          popovertargetaction="hide"
+                        >
+                          やめる
+                        </button>
+                        <button class="danger" type="submit">
+                          削除する
+                        </button>
+                      </form>
+                    </Modal>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </section>
+  </Page>
+);

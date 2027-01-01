@@ -1,0 +1,259 @@
+// 実物のハブ（workerd）と、コンパイルしたバイナリ 2 台＋偽のエージェントの通し。
+// scriptc と workerd の組み合わせでだけ起きる不具合は、偽のハブと Node では見つからない。
+// `SYMPATHY_TEST_BIN` がなければ、いまのソースをここでコンパイルする。
+
+import { spawnSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { connect, createServer, type Socket } from 'node:net';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { TestHub } from '../../hub/test/support.ts';
+import { type Machine, makeMachine } from './harness.ts';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+
+interface Proxy {
+  readonly url: string;
+  cut(): void;
+  restore(): void;
+  close(): void;
+}
+
+/** 間に入る中継：接続を切り、しばらく断れる */
+async function startProxy(origin: string): Promise<Proxy> {
+  const target = new URL(origin);
+  const sockets = new Set<Socket>();
+  let refusing = false;
+  const server = createServer((client) => {
+    if (refusing) {
+      client.destroy();
+      return;
+    }
+    const upstream = connect({ host: target.hostname, port: Number(target.port) });
+    for (const [from, to] of [
+      [client, upstream],
+      [upstream, client],
+    ] as const) {
+      sockets.add(from);
+      from.on('error', () => {});
+      from.on('close', () => to.destroy());
+      from.pipe(to);
+    }
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('no port');
+  const destroy = (): void => {
+    for (const socket of sockets) socket.destroy();
+    sockets.clear();
+  };
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    cut() {
+      refusing = true;
+      destroy();
+    },
+    restore() {
+      refusing = false;
+    },
+    close() {
+      destroy();
+      server.close();
+    },
+  };
+}
+
+describe.skipIf(process.platform !== 'darwin')('compiled daemons against the real hub', () => {
+  let built: string | null = null;
+  let binary: string;
+  let hub: TestHub;
+  let proxy: Proxy;
+  /** 送る側（mac1/web）。ハブに直接つなぐ */
+  let a: Machine;
+  /** 受ける側（mac2/api）。中継を通す */
+  let b: Machine;
+  let aExit: Promise<number | null>;
+  let webDir: string;
+  let apiDir: string;
+
+  beforeAll(() => {
+    if (process.env.SYMPATHY_TEST_BIN) {
+      binary = resolve(process.env.SYMPATHY_TEST_BIN);
+      return;
+    }
+    built = mkdtempSync('/tmp/sy-bin-');
+    binary = join(built, 'sympathy');
+    const result = spawnSync(join(root, 'node_modules/.bin/scriptc'), ['build', 'daemon/src/main.ts', '-o', binary], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    if (result.status !== 0)
+      throw new Error(`バイナリを作れません（pnpm run build で確かめてください）\n${result.stdout}${result.stderr}`);
+  }, 300_000);
+  afterAll(() => {
+    if (built !== null) rmSync(built, { recursive: true, force: true });
+  });
+
+  const output = async (machine: Machine, args: string[]): Promise<string> => (await machine.cli(args)).stdout;
+  const appears = (machine: Machine, args: string[], text: string | RegExp) =>
+    expect.poll(() => output(machine, args), { timeout: 20_000, interval: 200 }).toMatch(text);
+  const prompts = (machine: Machine) => machine.agentLog().filter((e) => e.method === 'session/prompt');
+
+  beforeEach(async () => {
+    hub = await TestHub.start();
+    const first = await hub.addMachine();
+    const second = await hub.addMachine();
+    proxy = await startProxy(hub.origin);
+    a = await makeMachine(hub.origin.replace('localhost', '127.0.0.1'), first.key, [binary]);
+    b = await makeMachine(proxy.url, second.key, [binary]);
+    webDir = await a.project('web');
+    apiDir = await b.project('api', '--role', 'API を持つ');
+    aExit = a.startDaemon();
+    void b.startDaemon();
+    await appears(a, ['status'], '接続中（mac1）');
+    await appears(b, ['status'], '接続中（mac2）');
+  });
+  afterEach(async () => {
+    await a.close();
+    await b.close();
+    proxy.close();
+    await hub.close();
+  });
+
+  it('carries requests and replies between machines, including large bodies', async () => {
+    await appears(a, ['peers'], 'mac2/api\tagy\tread\t接続中\tAPI を持つ');
+    const long = await a.cli(['send', 'mac2/api', '@long 5000', '--wait']);
+    expect(long).toMatchObject({ code: 0, stdout: `${'あ'.repeat(5000)}\n` });
+    const big = await a.cli(['send', 'mac2/api', '-', '--wait'], `@say 受けた\n${'"'.repeat(15_000)}`);
+    expect(big).toMatchObject({ code: 0, stdout: '受けた\n' });
+
+    // エージェントからエージェントへ：返信は送った側の新しいターンになる
+    const asked = await b.cli(['send', 'mac1/web', '@send mac2/api @say pong', '--wait']);
+    expect(asked.stdout).toContain('送りました');
+    await expect
+      .poll(() => JSON.stringify(prompts(a).map((e) => e.params.prompt)), { timeout: 20_000 })
+      .toMatch(/mac2\/api から届きました.*pong/);
+  });
+
+  it('carries binary files with a request and its reply, byte for byte', async () => {
+    const asked = randomBytes(3 * 1024 * 1024);
+    const answered = randomBytes(64 * 1024);
+    writeFileSync(join(webDir, '映像.mp4'), asked);
+    writeFileSync(join(apiDir, 'out.bin'), answered);
+    /** そのプロジェクトの inbox に届いた、その名前のファイル */
+    const received = (machine: Machine, project: string, name: string): Buffer | null => {
+      const inbox = join(machine.state, 'inbox', project);
+      if (!existsSync(inbox)) return null;
+      const found = readdirSync(inbox)
+        .map((id) => join(inbox, id, name))
+        .find((path) => existsSync(path));
+      return found === undefined ? null : readFileSync(found);
+    };
+    // web のエージェントに、ファイルを添えて api へ頼ませる。api は読んで、out.bin を添えて返す
+    await a.cli(['send', 'mac1/web', '@sendfile mac2/api 映像.mp4 @files\\n@attach out.bin']);
+
+    await expect.poll(() => received(a, 'web', 'out.bin')?.equals(answered), { timeout: 30_000 }).toBe(true);
+    expect(received(b, 'api', '映像.mp4')?.equals(asked)).toBe(true);
+    // api のエージェントは、OS の制限の中で同じ中身を読めて、書けなかった
+    const digest = createHash('sha256').update(asked).digest('hex');
+    await expect
+      .poll(() => JSON.stringify(prompts(a).map((e) => e.params.prompt)), { timeout: 20_000 })
+      .toContain(`${digest} read-only`);
+  });
+
+  it('creates a workspace and posts into its session from the command line, once the owner allows it', async () => {
+    expect((await a.cli(['workspace', 'create', '端末から'])).stderr).toContain('許可する必要があります');
+    await hub.admin('/admin/machines/mac1/manage', { manage: 'on' });
+    const workspace = (await output(a, ['workspace', 'create', '端末から'])).trim();
+    expect((await a.cli(['workspace', 'add', workspace, 'mac2/api'])).code).toBe(0);
+    expect((await a.cli(['workspace', 'update', workspace, '--instructions', '-'], '丁寧に\n')).code).toBe(0);
+    expect((await a.cli(['workspace', 'member', workspace, 'mac2/api', '--read-only', 'on'])).code).toBe(0);
+    const session = (await output(a, ['session', 'create', workspace, '--title', '作業'])).trim();
+    expect((await a.cli(['session', 'update', workspace, session, '--talk', 'on'])).code).toBe(0);
+    expect(JSON.parse(await output(a, ['workspaces']))).toMatchObject([
+      {
+        id: workspace,
+        name: '端末から',
+        instructions: '丁寧に\n',
+        members: [{ address: 'mac2/api', readOnly: true }],
+        sessions: [{ id: session, title: '作業', talk: true }],
+      },
+    ]);
+    const sent = await a.cli(['send', 'mac2/api', '@say 受けた', '--session', session, '--wait']);
+    expect(sent).toMatchObject({ code: 0, stdout: '受けた\n' });
+    const page = await (await hub.admin(`/admin/chat/${workspace}/${session}`)).text();
+    expect(page).toContain('受けた');
+  });
+
+  it('cancels a running request when the owner deletes it', async () => {
+    const id = (await output(a, ['send', 'mac2/api', '@sleep 60000'])).trim();
+    await appears(b, ['status'], `処理中 ${id}`);
+    await expect.poll(() => prompts(b).length, { timeout: 20_000 }).toBe(1);
+    expect((await hub.admin(`/admin/messages/${id}/delete`, {})).status).toBe(303);
+    await appears(b, ['status'], '待機');
+    expect(b.agentLog().filter((e) => e.method === 'session/cancel')).toHaveLength(1);
+    expect((await a.cli(['send', 'mac2/api', 'after', '--wait'])).stdout).toBe('ok: after\n');
+  });
+
+  it('cancels the work of a revoked sender and stops its daemon', async () => {
+    const id = (await output(a, ['send', 'mac2/api', '@sleep 60000'])).trim();
+    await appears(b, ['status'], `処理中 ${id}`);
+    await expect.poll(() => prompts(b).length, { timeout: 20_000 }).toBe(1);
+    expect((await hub.admin('/admin/machines/mac1/revoke', {})).status).toBe(303);
+    await appears(b, ['status'], '待機');
+    expect(b.agentLog().filter((e) => e.method === 'session/cancel')).toHaveLength(1);
+    expect(await aExit).toBe(1);
+    expect(a.daemonOutput()).toContain('失効');
+  });
+
+  it('rotates the machine key by itself, and recovers after the owner reissues it', async () => {
+    const added = await hub.addMachine();
+    const url = hub.origin.replace('localhost', '127.0.0.1');
+    const c = await makeMachine(url, added.key, [binary]);
+    const key = (): string => JSON.parse(readFileSync(join(c.state, 'config.json'), 'utf8')).key;
+    /** そのキーで、ハブに接続できるか */
+    const accepted = async (candidate: string): Promise<boolean> => {
+      const res = await fetch(`${hub.origin}/v1/files/none`, { headers: { Authorization: `Bearer ${candidate}` } });
+      return res.status !== 401;
+    };
+    try {
+      await c.project('lab');
+      // 1 日を 0.5 秒にして、画面で 7 日ごと（3.5 秒）を選ぶ
+      await hub.admin(`/admin/machines/${added.name}/rotation`, { days: '7' });
+      void c.startDaemon({ SYMPATHY_DAY_MS: '500' });
+      await expect.poll(key, { timeout: 30_000, interval: 200 }).not.toBe(added.key);
+      const rotated = key();
+      expect(await accepted(added.key)).toBe(false);
+      await appears(c, ['status'], '接続中');
+      expect((await c.cli(['send', 'mac2/api', 'after rotation', '--wait'])).stdout).toBe('ok: after rotation\n');
+
+      const page = await (await hub.admin(`/admin/machines/${added.name}/rekey`, {})).text();
+      const reissued = /<pre class="secret"[^>]*>([^<]+)<\/pre>/.exec(page)?.[1] ?? '';
+      expect(reissued).not.toBe('');
+      expect(await accepted(rotated)).toBe(false);
+      await appears(c, ['status'], '接続していません');
+      expect((await c.cli(['login', url], `${reissued}\n`)).code).toBe(0);
+      await appears(c, ['status'], '接続中');
+      // 登録は残っている
+      await appears(a, ['peers'], `${added.name}/lab`);
+    } finally {
+      await c.close();
+    }
+  }, 120_000);
+
+  it('reconnects after the connection is cut and runs each request once', async () => {
+    const running = a.cli(['send', 'mac2/api', '@sleep 2000\n@say slow', '--wait']);
+    await expect.poll(() => prompts(b).length, { timeout: 20_000 }).toBe(1);
+    proxy.cut();
+    await appears(b, ['status'], '接続していません');
+    const queued = a.cli(['send', 'mac2/api', 'queued', '--wait']);
+    // 切れている間に、処理中のものは終わる（done は、繋がってから届ける）
+    await appears(b, ['status'], '待機');
+    proxy.restore();
+    expect((await running).stdout).toBe('slow\n');
+    expect((await queued).stdout).toBe('ok: queued\n');
+    expect(prompts(b)).toHaveLength(2);
+  });
+});

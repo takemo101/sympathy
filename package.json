@@ -1,0 +1,41 @@
+{
+  "name": "sympathy",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "別々の PC の AI エージェントが、中央ハブを経由して依頼と返信をやりとりする",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.11.2",
+  "scripts": {
+    "typecheck": "tsc -p daemon/tsconfig.json && tsc -p hub/tsconfig.json && tsc -p hub/src/client/tsconfig.json",
+    "lint": "biome check",
+    "format": "biome check --write",
+    "test": "vitest run",
+    "build": "scriptc build daemon/src/main.ts -o dist/sympathy",
+    "dev:hub": "wrangler dev -c hub/wrangler.jsonc",
+    "demo": "node scripts/demo.ts"
+  },
+  "dependencies": {
+    "hono": "^5.0.6"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@cloudflare/workers-types": "^5.20261225.1",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.0.0",
+    "dompurify": "^3.5.2",
+    "esbuild": "^0.28.2",
+    "highlight.js": "^11.13.0",
+    "jsdom": "^31.3.0",
+    "marked": "^18.4.4",
+    "mermaid": "^13.0.0",
+    "scriptc": "0.6.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0",
+    "ws": "^8.0.0"
+  }
+}

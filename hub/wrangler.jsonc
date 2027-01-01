@@ -1,0 +1,14 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "sympathy-hub",
+  "main": "src/index.ts",
+  // 画面のスクリプト（Markdown・Mermaid の描画）。`cwd` は実行した場所からの相対なので、リポジトリの根で動かす
+  "build": { "command": "node build.mjs", "cwd": "hub", "watch_dir": "src" },
+  "assets": { "directory": "./public" },
+  "compatibility_date": "2026-12-01",
+  // 添えたファイルの実体（ADR-0013）。一覧と上限は Durable Object が持つ。`wrangler dev` は手元で模擬する
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "sympathy-files" }],
+  // 保管と配達の判定は 1 つの Durable Object が順に処理する（ADR-0002）
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }]
+}
