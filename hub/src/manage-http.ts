@@ -1,5 +1,5 @@
 // 端末の CLI から、ワークスペースとセッションを作り、設定を変える（F19。docs/protocol.md「端末の操作（HTTP）」）。
-// 端末の追加・失効・キー・許可と、削除は、ここに置かない（持ち主が管理画面で行う）
+// 機械のキーでは、端末の追加・失効・キー・許可と、削除はできない（画面か、管理者の鍵：admin-http.ts）
 import { type Context, Hono } from 'hono';
 import { LIMITS } from '../../shared/protocol.ts';
 import { type MemberRules, NAME_MAX } from './chat.ts';
@@ -7,13 +7,16 @@ import { type Env, hubOf } from './env.ts';
 import { ADMIN, type Person } from './people.ts';
 
 /** `person` は、端末の持ち主。操作は、持ち主の画面でできる範囲に限る */
-type Manage = { Bindings: Env; Variables: { body: Record<string, unknown>; detail: boolean; person: Person } };
+export type Manage = { Bindings: Env; Variables: { body: Record<string, unknown>; detail: boolean; person: Person } };
+
+/** ワークスペースとセッションの操作。認証は、載せる側が行い、`person`・`detail`・`body` を決める */
+export const workspaceRoutes = new Hono<Manage>();
 
 export const manage = new Hono<Manage>();
 
-const fail = (c: Context, status: 400 | 401 | 403 | 404, error: string, message: string) =>
+export const fail = (c: Context, status: 400 | 401 | 403 | 404, error: string, message: string) =>
   c.json({ error, message }, status);
-const invalid = (c: Context, message: string) => fail(c, 400, 'bad_frame', message);
+export const invalid = (c: Context, message: string) => fail(c, 400, 'bad_frame', message);
 const missing = (c: Context) => fail(c, 404, 'not_found', 'ワークスペースかセッションがありません');
 
 // 一覧は、投稿できる端末にも見せる。作る・変えるは、操作を許可した端末だけ
@@ -31,41 +34,46 @@ manage.use('*', async (c, next) => {
   c.set('detail', grants.manage);
   c.set('person', grants.person);
   if (!reading) {
-    const body: unknown = await c.req.json().catch(() => null);
-    if (typeof body !== 'object' || body === null || Array.isArray(body))
-      return invalid(c, '本文が JSON ではありません');
-    c.set('body', body as Record<string, unknown>);
+    const body = await jsonBody(c);
+    if (body === null) return invalid(c, '本文が JSON ではありません');
+    c.set('body', body);
   }
   await next();
 });
 
+/** 本文の JSON のオブジェクト。ほかの形なら null */
+export async function jsonBody(c: Context): Promise<Record<string, unknown> | null> {
+  const body: unknown = await c.req.json().catch(() => null);
+  return typeof body !== 'object' || body === null || Array.isArray(body) ? null : (body as Record<string, unknown>);
+}
+
 /** 前後の空白を落とした名前。使えなければ null */
-const nameOf = (v: unknown): string | null => {
+export const nameOf = (v: unknown): string | null => {
   const text = typeof v === 'string' ? v.trim() : '';
   return text === '' || text.length > NAME_MAX ? null : text;
 };
-const textOf = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length <= max ? v : null);
-const addresses = (v: unknown): string[] | null => {
+export const textOf = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length <= max ? v : null);
+export const addresses = (v: unknown): string[] | null => {
   if (v === undefined) return [];
   return Array.isArray(v) && v.length <= 100 && v.every((a) => typeof a === 'string') ? (v as string[]) : null;
 };
-const NAME_ERROR = `名前は 1〜${NAME_MAX} 文字にしてください`;
+export const NAME_ERROR = `名前は 1〜${NAME_MAX} 文字にしてください`;
 
-manage.get('/', async (c) => {
+workspaceRoutes.get('/', async (c) => {
   const workspaces = await hubOf(c.env).workspaceList(c.get('person'), c.get('detail'));
   return c.json({ workspaces });
 });
 
 const adminOnly = (c: Context) => fail(c, 403, 'not_allowed', 'ワークスペースの作成と全員への指示は、管理者だけです');
 
-manage.post('/', async (c) => {
+workspaceRoutes.post('/', async (c) => {
   if (c.get('person') !== ADMIN) return adminOnly(c);
   const name = nameOf(c.get('body').name);
   if (name === null) return invalid(c, NAME_ERROR);
   return c.json({ id: await hubOf(c.env).createWorkspace(name) }, 201);
 });
 
-manage.post('/:workspace', async (c) => {
+workspaceRoutes.post('/:workspace', async (c) => {
   if (c.get('person') !== ADMIN) return adminOnly(c);
   const body = c.get('body');
   const change: { name?: string; instructions?: string } = {};
@@ -83,7 +91,7 @@ manage.post('/:workspace', async (c) => {
   return done ? c.json({}) : missing(c);
 });
 
-manage.post('/:workspace/members', async (c) => {
+workspaceRoutes.post('/:workspace/members', async (c) => {
   const add = addresses(c.get('body').add);
   const remove = addresses(c.get('body').remove);
   if (add === null || remove === null) return invalid(c, 'add と remove は、宛先の並びにしてください');
@@ -92,7 +100,7 @@ manage.post('/:workspace/members', async (c) => {
   return result.error === null ? c.json({}) : invalid(c, result.error);
 });
 
-manage.post('/:workspace/member', async (c) => {
+workspaceRoutes.post('/:workspace/member', async (c) => {
   const body = c.get('body');
   const change: { -readonly [K in keyof MemberRules]?: MemberRules[K] } = {};
   const limits = { role: LIMITS.instructions, model: LIMITS.choice, effort: LIMITS.choice } as const;
@@ -116,7 +124,7 @@ manage.post('/:workspace/member', async (c) => {
     : fail(c, 404, 'not_found', 'その宛先は、このワークスペースの、自分の端末の参加者ではありません');
 });
 
-manage.post('/:workspace/sessions', async (c) => {
+workspaceRoutes.post('/:workspace/sessions', async (c) => {
   const { title = '', talk } = c.get('body');
   const text = textOf(title, NAME_MAX)?.trim();
   if (text === undefined || (talk !== undefined && typeof talk !== 'boolean')) {
@@ -131,7 +139,7 @@ manage.post('/:workspace/sessions', async (c) => {
   return c.json({ id }, 201);
 });
 
-manage.post('/:workspace/sessions/:session', async (c) => {
+workspaceRoutes.post('/:workspace/sessions/:session', async (c) => {
   const { workspace, session } = c.req.param();
   const { title, talk } = c.get('body');
   const name = title === undefined ? undefined : nameOf(title);
@@ -144,3 +152,6 @@ manage.post('/:workspace/sessions/:session', async (c) => {
   if (talk !== undefined && !(await hub.setTalk(person, workspace, session, talk))) return missing(c);
   return c.json({});
 });
+
+// 認証の後に、操作を載せる
+manage.route('/', workspaceRoutes);

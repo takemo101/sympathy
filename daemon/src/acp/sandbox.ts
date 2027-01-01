@@ -208,6 +208,8 @@ export function sandboxRules(spec: SandboxSpec): string {
     '(deny lsopen)',
     '(deny appleevent-send)',
     '(deny job-creation)',
+    // クリップボードには、貼り付けるためにコピーした鍵が残る
+    '(deny mach-lookup (global-name "com.apple.pasteboard.1"))',
     ...DAEMON_DIRS.map((d) => `(deny network-outbound (remote unix-socket (subpath ${quoted(inHome(d))})))`),
     // 別のプロジェクトの制限で起きた常駐にはつながせない（`sympathy mcp` のソケットは `db` の外）
     `(deny network-outbound (remote unix-socket (subpath ${quoted(join(spec.privateDir, 'db'))})))`,

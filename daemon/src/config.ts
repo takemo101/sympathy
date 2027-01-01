@@ -35,6 +35,8 @@ export interface Config {
   readonly keyAt: number | null;
   /** CLI が常駐に話すときの合言葉 */
   readonly token: string;
+  /** 管理者の鍵（F24）。持つ端末の CLI は、画面と同じ操作ができる */
+  readonly adminKey: string | null;
   /** `claude setup-token` の長期トークン（claude を起こすときだけ渡す。ログ・状態に出さない） */
   readonly claudeToken: string | null;
   readonly projects: Project[];
@@ -73,6 +75,7 @@ export function loadConfig(home: string): Config {
       nextKey: null,
       keyAt: null,
       token: randomBytes(32).toString('hex'),
+      adminKey: null,
       claudeToken: null,
       projects: [],
     };
@@ -93,6 +96,7 @@ export function loadConfig(home: string): Config {
     nextKey: textField(value, 'nextKey') || null,
     keyAt: typeof at === 'number' ? at : null,
     token,
+    adminKey: textField(value, 'adminKey') || null,
     claudeToken: textField(value, 'claudeToken') || null,
     projects,
   };

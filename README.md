@@ -58,6 +58,16 @@ ln -s "$PWD/skills/sympathy" ~/.claude/skills/sympathy
 claude mcp add sympathy-user -- "$PWD/dist/sympathy" mcp --user
 ```
 
+## 管理を CLI でする
+
+画面の「端末」で**管理者の鍵**を発行し、使う端末で保存すると、画面の操作を CLI でできる。鍵を置いた端末では、手元のエージェントも管理の操作ができる。
+
+```bash
+pbpaste | sympathy admin key && pbcopy </dev/null   # コピーした鍵を残さない
+sympathy admin            # 操作の一覧
+sympathy admin status
+```
+
 ## 手元で試す
 
 ```bash

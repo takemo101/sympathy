@@ -1,4 +1,5 @@
 import type { PropsWithChildren } from 'hono/jsx';
+import type { AdminKey } from '../admin-keys.ts';
 import type { MachineView, Overview, ProjectUsage, ProjectView, Scope, ShownMessage } from '../hub.ts';
 import type { ConnectionKind, MessageState, MessageSummary } from '../store.ts';
 import { Attachments } from './file-views.tsx';
@@ -13,6 +14,12 @@ const Time = ({ at }: { at: number }) => <span class="nowrap">{`${jst(at)} JST`}
 
 /** 一覧用の短い時刻（日本時間の `MM/DD HH:MM`） */
 export const shortTime = (at: number): string => jst(at).slice(5, 16).replace('-', '/');
+
+const Short = ({ at }: { at: number }) => (
+  <span class="nowrap" title={`${jst(at)} JST`}>
+    {shortTime(at)}
+  </span>
+);
 
 /** 常駐の時計とハブの時計がずれても、負の値は出さない */
 function duration(ms: number): string {
@@ -426,6 +433,105 @@ const Revoke = ({ name }: { name: string }) => (
   </Modal>
 );
 
+/** 管理者の鍵（F24）。持つ端末の CLI は、この画面と同じ操作ができる */
+const AdminKeys = ({ keys }: { keys: readonly AdminKey[] }) => (
+  <section>
+    <div class="section-head">
+      <h2>管理者の鍵</h2>
+      <a class="button sm quiet" href="/admin/admin-keys">
+        <Icon name="plus" />
+        鍵を発行
+      </a>
+    </div>
+    {keys.length === 0 ? (
+      <p class="muted">CLI で管理するときに発行します。</p>
+    ) : (
+      <table>
+        <thead>
+          <tr>
+            <th>名前</th>
+            <th>発行</th>
+            <th>最後に使った</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {keys.map((key) => (
+            <tr>
+              <td data-label="名前">{key.name}</td>
+              <td data-label="発行">
+                <Short at={key.createdAt} />
+              </td>
+              <td data-label="最後に使った">
+                {key.usedAt === null ? <span class="muted">まだ使っていません</span> : <Short at={key.usedAt} />}
+              </td>
+              <td data-label="操作">
+                <a class="button quiet sm" href={`/admin/admin-keys/${key.id}`}>
+                  取り消す…
+                </a>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+  </section>
+);
+
+const AddAdminKey = ({ error }: { error: string | null }) => (
+  <Modal id="add-admin-key" title="管理者の鍵を発行" error={error ?? undefined} open back="/admin">
+    <form method="post" action="/admin/admin-keys">
+      <label for="key-name">名前</label>
+      <input id="key-name" name="name" placeholder="例: macbook" autocomplete="off" required autofocus />
+      <p class="warning">
+        <b>この鍵を置いた端末は、管理者と同じ操作ができます。</b>
+        手元のエージェントからも実行できます。期限はありません。
+      </p>
+      <div class="modal-actions">
+        <a class="button quiet" href="/admin">
+          やめる
+        </a>
+        <button type="submit">発行する</button>
+      </div>
+    </form>
+  </Modal>
+);
+
+const RemoveAdminKey = ({ adminKey }: { adminKey: AdminKey }) => (
+  <Modal id="remove-admin-key" title={`管理者の鍵 ${adminKey.name} を取り消しますか`} open back="/admin">
+    <p>この鍵では管理できなくなります。この鍵で追加した端末・招待・接続先は残ります。</p>
+    <form class="modal-actions" method="post" action={`/admin/admin-keys/${adminKey.id}/delete`}>
+      <a class="button quiet" href="/admin">
+        やめる
+      </a>
+      <button class="danger" type="submit">
+        取り消す
+      </button>
+    </form>
+  </Modal>
+);
+
+/** 作った鍵は、今だけ見せる */
+export const AdminKeyPage = ({ shell, adminKey }: { shell: Shell; adminKey: string }) => (
+  <Page shell={shell} here={{ section: 'machines' }} title="管理者の鍵を発行しました" script="ui">
+    <section>
+      <h2>1. 鍵をコピーする</h2>
+      <p class="bad">この鍵は今しか表示されません。</p>
+      <pre class="secret" data-copy>
+        {adminKey}
+      </pre>
+    </section>
+    <section>
+      <h2>2. 使う端末に保存する</h2>
+      <p>ログイン済みの端末で実行します。</p>
+      <pre data-copy>{'pbpaste | sympathy admin key && pbcopy </dev/null'}</pre>
+    </section>
+    <p>
+      <a href="/admin">端末の一覧へ</a>
+    </p>
+  </Page>
+);
+
 const Counts = ({ counts }: { counts: NonNullable<Overview['counts']> }) => (
   <section>
     <h2>メッセージ</h2>
@@ -445,7 +551,9 @@ export type OverviewDialog =
   | { readonly kind: 'add'; readonly error: string | null }
   | { readonly kind: 'machine'; readonly machine: MachineView }
   | { readonly kind: 'project'; readonly project: ProjectView; readonly usage: ProjectUsage }
-  | { readonly kind: 'revoke'; readonly name: string };
+  | { readonly kind: 'revoke'; readonly name: string }
+  | { readonly kind: 'add-key'; readonly error: string | null }
+  | { readonly kind: 'remove-key'; readonly adminKey: AdminKey };
 
 export const OverviewPage = ({
   shell,
@@ -496,6 +604,7 @@ export const OverviewPage = ({
         <ProjectTable projects={data.projects} now={data.now} />
       )}
     </section>
+    {data.adminKeys !== null && <AdminKeys keys={data.adminKeys} />}
     {data.counts !== null && <Counts counts={data.counts} />}
     <section>
       <h2>接続の履歴</h2>
@@ -529,6 +638,8 @@ export const OverviewPage = ({
     {dialog?.kind === 'project' && <ProjectDetail project={dialog.project} usage={dialog.usage} now={data.now} />}
     {dialog?.kind === 'machine' && <MachineSettings machine={dialog.machine} now={data.now} />}
     {dialog?.kind === 'revoke' && <Revoke name={dialog.name} />}
+    {dialog?.kind === 'add-key' && <AddAdminKey error={dialog.error} />}
+    {dialog?.kind === 'remove-key' && <RemoveAdminKey adminKey={dialog.adminKey} />}
   </Page>
 );
 
@@ -561,8 +672,8 @@ export const KeyPage = ({
     </section>
     <section>
       <h2>2. {name} にする Mac でログインする</h2>
-      <p>クリップボードから渡すので、キーがシェルの履歴に残りません。</p>
-      <pre data-copy>{`pbpaste | sympathy login ${origin}`}</pre>
+
+      <pre data-copy>{`pbpaste | sympathy login ${origin} && pbcopy </dev/null`}</pre>
     </section>
     {rekeyed ? (
       <p>

@@ -411,6 +411,18 @@ describe('共有アーティファクト', () => {
     });
   const json = async (response: Promise<Response>): Promise<unknown> => (await response).json();
 
+  it('管理者の鍵は、招待した人には発行も取り消しもできない', async () => {
+    const email = 'nokey@example.com';
+    const link = linkOf(await text(admin('/admin/people/invite', { workspace: idOf(await workspace('鍵')) })));
+    await as(email)(link, { name: '鍵なし' });
+    const page = await text(admin('/admin/people'));
+    await admin('/admin/people/approve', { invite: /name="invite" value="([0-9a-f]+)"/.exec(page)?.[1] ?? '' });
+    expect(await status(as(email)('/admin/admin-keys', { name: 'x' }))).toBe(404);
+    expect(await status(as(email)('/admin/admin-keys'))).toBe(404);
+    expect(await status(as(email)(`/admin/admin-keys/${'0'.repeat(64)}/delete`, {}))).toBe(404);
+    expect(await text(as(email)('/admin'))).not.toContain('管理者の鍵');
+  });
+
   it('表は、ワークスペースを使える人が読み書きする', async () => {
     const email = 'table@example.com';
     const member = as(email);

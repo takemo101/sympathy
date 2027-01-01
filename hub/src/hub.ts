@@ -25,6 +25,7 @@ import {
   SUBPROTOCOL,
   utf8Length,
 } from '../../shared/protocol.ts';
+import { ADMIN_KEY_PREFIX, type AdminKey, AdminKeys } from './admin-keys.ts';
 import { ArtifactDb } from './artifact-db.ts';
 import { type Artifact, type ArtifactState, ArtifactStore, type ArtifactVersion } from './artifacts.ts';
 import {
@@ -100,6 +101,8 @@ export interface Overview {
   readonly events: ConnectionEvent[];
   /** 全体の件数。管理者にだけ */
   readonly counts: Record<MessageState, number> | null;
+  /** 管理者の鍵の一覧。管理者にだけ */
+  readonly adminKeys: AdminKey[] | null;
 }
 
 /** `unregistered` は、参加者に選んだ後で登録から消えた */
@@ -298,6 +301,7 @@ export class Hub extends DurableObject<Env> {
   private readonly artifacts: ArtifactStore;
   private readonly records: ArtifactDb;
   private readonly connections: Connections;
+  private readonly adminKeys: AdminKeys;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -308,6 +312,7 @@ export class Hub extends DurableObject<Env> {
     this.artifacts = new ArtifactStore(ctx.storage.sql);
     this.records = new ArtifactDb(ctx.storage.sql);
     this.connections = new Connections(ctx.storage.sql);
+    this.adminKeys = new AdminKeys(ctx.storage.sql);
     // 生存確認で休止を解かない
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
   }
@@ -468,6 +473,23 @@ export class Hub extends DurableObject<Env> {
       invites: this.people.invites(Date.now()),
       workspaces: this.chatStore.workspaces(),
     };
+  }
+
+  // 管理者の鍵（F24）。画面の経路は管理者だけが呼ぶ
+
+  /** 作った鍵を返す。平文は保存しない */
+  async createAdminKey(name: string): Promise<string> {
+    const key = `${ADMIN_KEY_PREFIX}${generateKey()}`;
+    this.adminKeys.add(await sha256Hex(key), name, Date.now());
+    return key;
+  }
+
+  removeAdminKey(id: string): void {
+    this.adminKeys.remove(id);
+  }
+
+  async useAdminKey(key: string): Promise<boolean> {
+    return this.adminKeys.use(await sha256Hex(key), Date.now());
   }
 
   /** 招待リンクの秘密を返す。保存するのはハッシュだけ */
@@ -818,7 +840,9 @@ export class Hub extends DurableObject<Env> {
       };
     });
     const events = this.store.latestEvents().filter((e) => person === ADMIN || shown.has(e.machine));
-    return { now, machines, projects, events, counts: person === ADMIN ? this.store.counts() : null };
+    const admin = person === ADMIN;
+    const counts = admin ? this.store.counts() : null;
+    return { now, machines, projects, events, counts, adminKeys: admin ? this.adminKeys.list() : null };
   }
 
   /** 追加した機械のキー。名前が使われていれば null。平文は保存しない */

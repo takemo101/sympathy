@@ -187,6 +187,59 @@ describe.skipIf(process.platform !== 'darwin')('compiled daemons against the rea
     expect(page).toContain('受けた');
   });
 
+  it('operates the hub like the screen with an admin key, until the key is revoked or the hub changes', async () => {
+    const page = await (await hub.admin('/admin/admin-keys', { name: 'mac1' })).text();
+    const key = /<pre class="secret"[^>]*>(syad_[^<]+)<\/pre>/.exec(page)?.[1] ?? '';
+    expect((await a.cli(['admin', 'status'])).stderr).toContain('管理者の鍵がありません');
+    expect((await a.cli(['admin', 'key'], `${key}\n`)).code).toBe(0);
+
+    // 端末の許可（ワークスペースの操作）がなくても、管理者として操作できる
+    const workspace = (await output(a, ['admin', 'workspace', 'create', '管理'])).trim();
+    await a.cli(['admin', 'workspace', 'add', workspace, 'mac2/api']);
+    const session = (await output(a, ['admin', 'session', 'create', workspace, '--title', '指示'])).trim();
+    expect((await a.cli(['admin', 'session', 'send', workspace, session, '@say はい', '--to', 'mac2/api'])).code).toBe(
+      0,
+    );
+    await appears(a, ['admin', 'messages', '--workspace', workspace], 'mac2/api');
+    expect(await output(a, ['admin', 'workspaces'])).toContain('"title": "指示"');
+
+    const added = (await output(a, ['admin', 'machine', 'add', 'extra'])).trim();
+    expect(added).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+    expect((await a.cli(['admin', 'machine', 'set', 'extra', '--manage', 'on', '--rotate-days', '7'])).code).toBe(0);
+    expect((await a.cli(['admin', 'machine', 'revoke', 'extra'])).code).toBe(0);
+
+    const save = ['admin', 'connection', 'save', 'weather'];
+    const url = ['--url', 'https://api.example.com/v1', '--header', 'Authorization', '--secret'];
+    expect((await a.cli([...save, ...url, '--workspaces', workspace], 'Bearer hidden-value\n')).code).toBe(0);
+    // 省いた指定は、いまの値のまま
+    expect((await a.cli([...save, '--methods', 'get,post'])).code).toBe(0);
+    const listed = await output(a, ['admin', 'connections']);
+    expect(listed).not.toContain('hidden-value');
+    expect(JSON.parse(listed).connections).toMatchObject([
+      { name: 'weather', methods: ['GET', 'POST'], header: 'Authorization', workspaces: [workspace] },
+    ]);
+    expect((await a.cli(['admin', 'workspace', 'delete', workspace])).code).toBe(0);
+    expect(await output(a, ['admin', 'workspaces'])).not.toContain(workspace);
+
+    // 鍵は /v1/admin だけで使える。機械のキーでは使えない
+    const call = (token: string) =>
+      fetch(`${hub.origin}/v1/admin/overview`, { headers: { Authorization: `Bearer ${token}` } });
+    expect((await call(key)).status).toBe(200);
+    expect((await call(added)).status).toBe(401);
+    expect((await hub.request('/v1/workspaces', { headers: { Authorization: `Bearer ${key}` } })).status).toBe(401);
+
+    // 取り消すと、使えない
+    const id = /\/admin\/admin-keys\/([0-9a-f]{64})/.exec(await (await hub.admin('/admin')).text())?.[1] ?? '';
+    await hub.admin(`/admin/admin-keys/${id}/delete`, {});
+    expect((await a.cli(['admin', 'status'])).stderr).toContain('管理者の鍵が無効です');
+
+    // 別のハブに login すると、鍵は消える（新しい相手に送らない）
+    await a.cli(['admin', 'key'], `${key}\n`);
+    const machine = await hub.addMachine();
+    await a.cli(['login', proxy.url], `${machine.key}\n`);
+    expect((await a.cli(['admin', 'status'])).stderr).toContain('管理者の鍵がありません');
+  });
+
   it('gives a hand-run agent the same reach as the command line over MCP', async () => {
     await hub.admin('/admin/machines/mac1/manage', { manage: 'on' });
     const workspace = (await output(a, ['workspace', 'create', '手元'])).trim();

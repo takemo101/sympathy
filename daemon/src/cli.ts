@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { AGENTS, isAgentKind, isName, LIMITS, utf8Length } from '../../shared/protocol.ts';
 import { sandboxable } from './acp/sandbox.ts';
+import { admin } from './cli-admin.ts';
 import { isKey, isTokenPart, loadConfig, normalizeHubUrl, type Project, saveConfig } from './config.ts';
 import { ensureHome, homeDir, selfCommand, socketPath } from './files.ts';
 import { hubJson } from './hub.ts';
@@ -42,6 +43,7 @@ export const USAGE = `使い方:
   sympathy artifact set <アーティファクトID> <項目> [JSONの値]    値を省くと消す
   sympathy artifact db <アーティファクトID> <JSONの要求>    表の操作（{"op":"list","collection":"tasks"} など）
   sympathy log [-n 件数]
+  sympathy admin …                     管理画面と同じ操作（管理者の鍵が要る。sympathy admin で一覧）
   sympathy mcp --user                  手元の対話エージェント向けの MCP サーバー（権限は CLI と同じ）
   sympathy access-token                Cloudflare Access のサービストークンを標準入力から読んで保存する（空で削除）
   sympathy claude-token                claude setup-token のトークンを標準入力から読んで保存する（空で削除）
@@ -53,7 +55,7 @@ interface Options {
 }
 
 /** valued は値を取る指定、flags は取らない指定。`--` のあとは、指定とみなさない */
-function parseArgs(args: readonly string[], valued: readonly string[], flags: readonly string[]): Options {
+export function parseArgs(args: readonly string[], valued: readonly string[], flags: readonly string[]): Options {
   const positional: string[] = [];
   const values = new Map<string, string>();
   let literal = false;
@@ -72,7 +74,7 @@ function parseArgs(args: readonly string[], valued: readonly string[], flags: re
   return { positional, values };
 }
 
-function only(options: Options, count: number): string[] {
+export function only(options: Options, count: number): string[] {
   if (options.positional.length !== count) throw new Error(USAGE);
   return options.positional;
 }
@@ -103,7 +105,7 @@ async function reloadDaemon(home: string): Promise<void> {
 }
 
 /** 打ち込まれた 1 行か、流し込まれた全部 */
-function readSecretLine(prompt: string): Promise<string> {
+export function readSecretLine(prompt: string): Promise<string> {
   if (process.stdin.isTTY !== true) return Promise.resolve(readFileSync(0, 'utf8').trim());
   process.stderr.write(prompt);
   const { promise, resolve: done } = Promise.withResolvers<string>();
@@ -125,7 +127,10 @@ async function login(args: readonly string[]): Promise<void> {
   const key = await readSecretLine('機械のキーを貼り付けて Enter: ');
   if (!isKey(key)) throw new Error('キーの形が違います（管理画面で発行した機械のキーを、そのまま渡してください）');
   const home = ensureHome();
-  saveConfig(home, { ...loadConfig(home), hub, key, nextKey: null, keyAt: Date.now() });
+  const old = loadConfig(home);
+  // 管理者の鍵は、ハブごと。別のハブに切り替えたら消す（新しい相手に送らない）
+  const adminKey = old.hub === hub ? old.adminKey : null;
+  saveConfig(home, { ...old, hub, key, nextKey: null, keyAt: Date.now(), adminKey });
   await reloadDaemon(home);
   console.log(`${hub} のキーを保存しました`);
 }
@@ -285,12 +290,12 @@ export async function hubRequest(method: string, path: string, body: Record<stri
   return hubJson(config.hub, config.key, config.access, method, path, body);
 }
 
-function onOff(value: string, option: string): boolean {
+export function onOff(value: string, option: string): boolean {
   if (value !== 'on' && value !== 'off') throw new Error(`${option} は on か off にしてください`);
   return value === 'on';
 }
 
-const workspacePath = (id: string): string => `/v1/workspaces/${encodeURIComponent(id)}`;
+export type HubRequest = (method: string, path: string, body: Record<string, unknown> | null) => Promise<unknown>;
 
 /** 他の人が書いた文字を含む。JSON が逃がさない制御文字もあるので、端末に出すときは落とす */
 export function printJson(value: unknown): void {
@@ -303,12 +308,14 @@ async function workspaces(args: readonly string[]): Promise<void> {
   printJson(listField(await hubRequest('GET', '/v1/workspaces', null), 'workspaces'));
 }
 
-async function workspace(args: readonly string[]): Promise<void> {
+/** `base` は、ワークスペースの口（端末のキーなら `/v1/workspaces`） */
+export async function workspace(args: readonly string[], request: HubRequest, base: string): Promise<void> {
+  const workspacePath = (id: string): string => `${base}/${encodeURIComponent(id)}`;
   const action = args[0] ?? '';
   const rest = args.slice(1);
   if (action === 'create') {
     const [name = ''] = only(parseArgs(rest, [], []), 1);
-    console.log(textField(await hubRequest('POST', '/v1/workspaces', { name }), 'id'));
+    console.log(textField(await request('POST', base, { name }), 'id'));
   } else if (action === 'update') {
     const options = parseArgs(rest, ['--name', '--instructions'], []);
     const [id = ''] = only(options, 1);
@@ -317,13 +324,13 @@ async function workspace(args: readonly string[]): Promise<void> {
     const instructions = options.values.get('--instructions');
     if (name !== undefined) body.name = name;
     if (instructions !== undefined) body.instructions = instructions === '-' ? readFileSync(0, 'utf8') : instructions;
-    await hubRequest('POST', workspacePath(id), body);
+    await request('POST', workspacePath(id), body);
   } else if (action === 'add' || action === 'remove') {
     const [id = '', ...addresses] = parseArgs(rest, [], []).positional;
     if (addresses.length === 0) throw new Error(USAGE);
     const body: Record<string, unknown> = {};
     body[action] = addresses;
-    await hubRequest('POST', `${workspacePath(id)}/members`, body);
+    await request('POST', `${workspacePath(id)}/members`, body);
   } else if (action === 'member') {
     const options = parseArgs(rest, ['--role', '--read-only', '--attach', '--model', '--effort'], []);
     const [id = '', address = ''] = only(options, 2);
@@ -338,11 +345,12 @@ async function workspace(args: readonly string[]): Promise<void> {
     if (attach !== undefined) body.attach = onOff(attach, '--attach');
     if (model !== undefined) body.model = model;
     if (effort !== undefined) body.effort = effort;
-    await hubRequest('POST', `${workspacePath(id)}/member`, body);
+    await request('POST', `${workspacePath(id)}/member`, body);
   } else throw new Error(USAGE);
 }
 
-async function session(args: readonly string[]): Promise<void> {
+export async function session(args: readonly string[], request: HubRequest, base: string): Promise<void> {
+  const workspacePath = (id: string): string => `${base}/${encodeURIComponent(id)}`;
   const action = args[0] ?? '';
   const options = parseArgs(args.slice(1), ['--title', '--talk'], []);
   const body: Record<string, unknown> = {};
@@ -352,10 +360,10 @@ async function session(args: readonly string[]): Promise<void> {
   if (talk !== undefined) body.talk = onOff(talk, '--talk');
   if (action === 'create') {
     const [id = ''] = only(options, 1);
-    console.log(textField(await hubRequest('POST', `${workspacePath(id)}/sessions`, body), 'id'));
+    console.log(textField(await request('POST', `${workspacePath(id)}/sessions`, body), 'id'));
   } else if (action === 'update') {
     const [id = '', sessionId = ''] = only(options, 2);
-    await hubRequest('POST', `${workspacePath(id)}/sessions/${encodeURIComponent(sessionId)}`, body);
+    await request('POST', `${workspacePath(id)}/sessions/${encodeURIComponent(sessionId)}`, body);
   } else throw new Error(USAGE);
 }
 
@@ -461,8 +469,9 @@ export async function runCli(command: string, args: readonly string[]): Promise<
     else if (command === 'peers') await peers(args);
     else if (command === 'send') await send(args);
     else if (command === 'workspaces') await workspaces(args);
-    else if (command === 'workspace') await workspace(args);
-    else if (command === 'session') await session(args);
+    else if (command === 'workspace') await workspace(args, hubRequest, '/v1/workspaces');
+    else if (command === 'session') await session(args, hubRequest, '/v1/workspaces');
+    else if (command === 'admin') await admin(args);
     else if (command === 'artifact') await artifact(args);
     else if (command === 'log') showLog(args);
     else if (command === 'access-token') await accessToken(args);

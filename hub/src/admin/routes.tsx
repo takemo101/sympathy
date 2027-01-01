@@ -5,6 +5,7 @@ import { hubOf } from '../env.ts';
 import { parseMarkdown } from '../fences.ts';
 import { receiveFile, serveFile } from '../file-http.ts';
 import type { Scope } from '../hub.ts';
+import { NAME_ERROR, nameOf } from '../manage-http.ts';
 import { sameSecret } from '../secret.ts';
 import { OWNER_ADDRESS } from '../store.ts';
 import { artifactPages } from './artifact-routes.tsx';
@@ -16,7 +17,16 @@ import { FilesPage } from './file-views.tsx';
 import { FRAME_CSP, FRAME_HEAD } from './frame.ts';
 import { people } from './people-routes.tsx';
 import { endSession, startSession } from './session.ts';
-import { KeyPage, LoginPage, MessagePage, MessagesPage, NoticePage, OverviewPage } from './views.tsx';
+import {
+  AdminKeyPage,
+  KeyPage,
+  LoginPage,
+  MessagePage,
+  MessagesPage,
+  NoticePage,
+  type OverviewDialog,
+  OverviewPage,
+} from './views.tsx';
 
 export const admin = new Hono<AdminEnv>();
 
@@ -192,6 +202,38 @@ admin.get('/machines/:name/revoke', async (c) => {
 
 admin.post('/machines/:name/revoke', async (c) => {
   if (!(await hubOf(c.env).revokeMachine(c.get('person'), c.req.param('name')))) return notFound(c);
+  return c.redirect('/admin', 303);
+});
+
+// 管理者の鍵（F24）。管理者だけ（auth.tsx の一覧にない）
+const keyDialog = async (c: Context<AdminEnv>, dialog: OverviewDialog, status: 200 | 400 = 200) =>
+  c.html(
+    <OverviewPage
+      access={accessRequired(c.env)}
+      shell={await shellOf(c)}
+      data={await hubOf(c.env).overview(c.get('person'))}
+      dialog={dialog}
+    />,
+    status,
+  );
+
+admin.get('/admin-keys', (c) => keyDialog(c, { kind: 'add-key', error: null }));
+
+admin.post('/admin-keys', async (c) => {
+  const name = nameOf((await c.req.parseBody()).name);
+  if (name === null) return keyDialog(c, { kind: 'add-key', error: NAME_ERROR }, 400);
+  const key = await hubOf(c.env).createAdminKey(name);
+  return c.html(<AdminKeyPage shell={await shellOf(c)} adminKey={key} />);
+});
+
+admin.get('/admin-keys/:id', async (c) => {
+  const keys = (await hubOf(c.env).overview(c.get('person'))).adminKeys ?? [];
+  const adminKey = keys.find((k) => k.id === c.req.param('id'));
+  return adminKey === undefined ? notFound(c) : keyDialog(c, { kind: 'remove-key', adminKey });
+});
+
+admin.post('/admin-keys/:id/delete', async (c) => {
+  await hubOf(c.env).removeAdminKey(c.req.param('id'));
   return c.redirect('/admin', 303);
 });
 

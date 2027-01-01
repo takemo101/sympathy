@@ -117,3 +117,20 @@
 ## エラーの code
 
 `bad_frame`・`unknown_peer`・`self_send`・`unknown_project`・`bad_cause`・`hop_limit`・`chain_limit`・`busy`・`too_large`・`unknown_file`・`not_allowed`。
+
+## 管理の操作（HTTP）
+
+`/v1/admin`。認証は `Authorization: Bearer <管理者の鍵>` だけ（機械のキーは使えない。Cloudflare Access を要求するハブでは、`/v1` と同じくサービストークンも要る）。POST の本文は JSON。CLI は `sympathy admin`（F24）。
+
+| 経路 | 内容 |
+|---|---|
+| `GET /overview` | 端末・プロジェクト・接続の記録・鍵の一覧 |
+| `POST /machines`、`POST /machines/:name`、`…/rekey`、`…/revoke` | 追加（`name` → `key`）、許可と間隔（`manage`・`reach`・`rotateDays`）、再発行、失効 |
+| `/workspaces…` | 「端末の操作（HTTP）」と同じ形。加えて `…/:id/delete`、`…/sessions/:sid/{delete,send,stop,models}`（`send` は `to`・`body`） |
+| `GET /messages`、`GET /messages/:id`、`POST /messages/:id/delete` | 会話の履歴（`workspace`・`session` で絞る） |
+| `GET /files`、`POST /files/:id/delete` | ファイル |
+| `GET /people`、`POST /people/{invite,approve,reject,workspaces,remove}` | メンバーと招待。`invite` は `path`（招待リンクの経路）を返す |
+| `GET /connections`、`POST /connections`、`POST /connections/delete` | 接続先（秘密は返さない） |
+| `GET /artifacts?workspace=`、`POST /artifacts/:id/delete` | アーティファクト |
+
+鍵の発行と取り消しの経路は、ここにはない（画面だけ）。
