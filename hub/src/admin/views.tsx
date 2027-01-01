@@ -57,11 +57,16 @@ export const NoticePage = ({
   nonce,
   title,
   back,
+  backLabel = '戻る',
   children,
-}: PropsWithChildren<{ nonce: string; title: string; back?: string }>) => (
+}: PropsWithChildren<{ nonce: string; title: string; back?: string; backLabel?: string }>) => (
   <Standalone nonce={nonce} title={title}>
     <p>{children}</p>
-    {back !== undefined && <a href={back}>戻る</a>}
+    {back !== undefined && (
+      <a class="button quiet" href={back}>
+        {backLabel}
+      </a>
+    )}
   </Standalone>
 );
 

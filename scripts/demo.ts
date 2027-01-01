@@ -13,11 +13,19 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { createServer, type IncomingHttpHeaders, request as httpRequest } from 'node:http';
+import {
+  createServer,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  request as httpRequest,
+  type ServerResponse,
+} from 'node:http';
 import { connect, createServer as createTcpServer } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
+// 代役のログイン画面は、本体のログイン画面と同じ見た目にする
+import { STYLE } from '../hub/src/admin/style.ts';
 
 const HELP = `使い方: pnpm run demo -- [指定]
   --real             偽のエージェントの代わりに、この Mac の agy と codex を使う（利用枠を使う）
@@ -140,16 +148,53 @@ async function fakeAccess(): Promise<(email: string) => string> {
     const expected = signature(email);
     return given.length === expected.length && timingSafeEqual(given, expected) ? email : null;
   };
-  const password =
-    options.listen === undefined ? '' : '<p><input name="password" type="password" placeholder="管理トークン" required></p>';
-  const picker = (back: string): string => `<!doctype html><meta charset="utf-8"><title>代役のログイン</title>
-<body style="font:16px system-ui;max-width:28rem;margin:4rem auto;padding:0 1rem">
-<h1>代役のログイン</h1>
-<p>Cloudflare Access の代わりです。どの人として開くかを決めます（手元のデモだけ）。</p>
-<form action="/cdn-cgi/access/login"><input type="hidden" name="back" value="${back.replace(/["<>&]/g, '')}">
-${password}<p><button name="email" value="${ADMIN_EMAIL}">管理者（${ADMIN_EMAIL}）</button></p></form>
-<form action="/cdn-cgi/access/login"><input type="hidden" name="back" value="${back.replace(/["<>&]/g, '')}">
-${password}<p><input name="email" type="email" value="guest@demo.local" required> <button>この人として開く</button></p></form>`;
+  const escape = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  /** 本体のログイン画面（`views.tsx` の LoginPage）と同じ部品と並び */
+  const picker = (back: string, error: string | null): string => `<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>ハブにログイン - sympathy</title><style>${STYLE}
+.standalone .or{display:flex;align-items:center;gap:var(--s3);color:var(--ink-2);font-size:.8rem;margin:var(--s2) 0}
+.standalone .or::before,.standalone .or::after{content:"";flex:1;border-top:1px solid var(--rule)}
+</style></head><body><main class="standalone">
+<p class="brand">sympathy</p><h1>ハブにログイン</h1>
+${error === null ? '' : `<p class="alert" role="alert">${error}</p>`}
+<form class="stack" method="post" action="/cdn-cgi/access/login"><input type="hidden" name="back" value="${escape(back)}">
+${
+  options.listen === undefined
+    ? ''
+    : '<div><label for="password">管理トークン</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>'
+}
+<button type="submit" name="as" value="admin">管理者として開く</button>
+<p class="or">または招待された人として</p>
+<div><label for="guest">メールアドレス</label><input id="guest" name="guest" type="email" value="guest@demo.local"></div>
+<button type="submit" class="quiet" name="as" value="guest">この人として開く</button>
+</form>
+<p class="muted">Cloudflare Access の代わりの画面です（手元のデモだけ）。実際の環境では、GitHub か Google でログインします。</p>
+</main></body></html>`;
+  const page = (res: ServerResponse, status: 200 | 403, back: string, error: string | null): void => {
+    res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(picker(back, error));
+  };
+  const COOKIE = 'Path=/; HttpOnly; SameSite=Lax';
+  /** 戻り先は、このサーバーの中だけ */
+  const local = (back: string): string => (back.startsWith('/') && !back.startsWith('//') ? back : '/admin');
+
+  /** 選んだ人の署名つき Cookie を置いて、戻る */
+  async function signInAs(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    let body = '';
+    for await (const chunk of req) {
+      body += chunk;
+      if (body.length > 10_000) return void res.writeHead(413).end();
+    }
+    const form = new URLSearchParams(body);
+    const back = local(form.get('back') ?? '/admin');
+    if (options.listen !== undefined && form.get('password') !== adminToken) {
+      return page(res, 403, back, '管理トークンが違います。');
+    }
+    const email = form.get('as') === 'guest' ? (form.get('guest') ?? '').trim() : ADMIN_EMAIL;
+    if (email === '') return page(res, 403, back, 'メールアドレスを入力してください。');
+    res.writeHead(303, { 'set-cookie': `demo_user=${session(email)}; ${COOKIE}`, location: back }).end();
+  }
 
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', accessUrl);
@@ -158,28 +203,24 @@ ${password}<p><input name="email" type="email" value="guest@demo.local" required
       res.end(JSON.stringify({ keys: [jwk] }));
       return;
     }
-    if (url.pathname === '/cdn-cgi/access/login' || url.pathname === '/cdn-cgi/access/logout') {
-      const email = url.searchParams.get('email') ?? '';
-      const back = url.searchParams.get('back') ?? '/admin';
-      if (email !== '' && options.listen !== undefined && url.searchParams.get('password') !== adminToken) {
-        res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end('合言葉（管理トークン）が違います');
-        return;
-      }
-      const cookie = 'Path=/; HttpOnly; SameSite=Lax';
-      res.writeHead(303, {
-        'set-cookie': email === '' ? `demo_user=; ${cookie}; Max-Age=0` : `demo_user=${session(email)}; ${cookie}`,
-        location: back.startsWith('/') && !back.startsWith('//') ? back : '/admin',
-      });
-      res.end();
+    if (url.pathname === '/cdn-cgi/access/login' && req.method === 'POST') {
+      signInAs(req, res).catch(() => res.destroy());
+      return;
+    }
+    if (url.pathname === '/cdn-cgi/access/logout') {
+      res.writeHead(303, { 'set-cookie': `demo_user=; ${COOKIE}; Max-Age=0`, location: '/admin' }).end();
       return;
     }
     const added = admit(url.pathname, req.headers);
     if (added === null) {
       if (url.pathname.startsWith('/v1/')) res.writeHead(403).end('demo access: service token required');
-      else res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(picker(url.pathname));
+      else page(res, 200, url.pathname, null);
       return;
     }
-    const headers = { ...req.headers, 'cf-access-jwt-assertion': undefined, ...added };
+    // 送られてきた署名は捨てる（値のないヘッダーは、Node が送れない）
+    const headers = { ...req.headers };
+    delete headers['cf-access-jwt-assertion'];
+    Object.assign(headers, added);
     const upstream = httpRequest(`${hubUrl}${req.url}`, { method: req.method, headers }, (answer) => {
       res.writeHead(answer.statusCode ?? 502, answer.headers);
       answer.pipe(res);

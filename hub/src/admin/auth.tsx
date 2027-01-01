@@ -39,9 +39,14 @@ const INVITE = /^\/admin\/invite\/[A-Za-z0-9_-]+$/;
 const MIN_TOKEN = 32;
 
 export const signIn: MiddlewareHandler<AdminEnv> = async (c, next) => {
-  const notice = (status: 401 | 403 | 503, title: string, text: string) =>
+  const notice = (status: 401 | 403 | 503, title: string, text: string, logout?: true) =>
     c.html(
-      <NoticePage nonce={c.get('nonce')} title={title}>
+      <NoticePage
+        nonce={c.get('nonce')}
+        title={title}
+        back={logout && '/cdn-cgi/access/logout'}
+        backLabel="別のアカウントでログイン"
+      >
         {text}
       </NoticePage>,
       status,
@@ -79,11 +84,8 @@ export const signIn: MiddlewareHandler<AdminEnv> = async (c, next) => {
   if ((await hubOf(c.env).memberName(email)) === null) {
     // まだ招待されていない人が開けるのは、招待リンクだけ
     if (!INVITE.test(path)) {
-      return notice(
-        403,
-        '招待が必要です',
-        `${email} は、このハブに招待されていません。管理者に招待リンクをもらってください。`,
-      );
+      const text = `${email} は、このハブに招待されていません。管理者に招待リンクをもらってください。`;
+      return notice(403, '招待が必要です', text, true);
     }
     c.set('person', email);
     return next();
