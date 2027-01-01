@@ -494,6 +494,11 @@ describe('共有アーティファクト', () => {
     expect(source.headers.get('Content-Type')).toContain('text/plain');
     expect(await source.text()).toBe('<p>v1</p>');
     expect(await text(member(path))).not.toContain('外部通信を許可');
+    // 止められた時に出す帯は、許可していない版にだけある。招待した人には、許可のボタンを出さない
+    const banner = /<div class="blocked-notice".*?<\/div>/s;
+    expect(banner.exec(await text(member(path)))?.[0]).toContain('管理者に許可を依頼');
+    expect(banner.exec(await text(member(path)))?.[0]).not.toContain('popovertarget');
+    expect(banner.exec(await text(admin(path)))?.[0]).toContain('popovertarget="network"');
     expect(await status(admin(`${path}/network`, { version: '9', allow: 'on' }))).toBe(404);
 
     expect(await status(admin(`${path}/network`, { version: '1', allow: 'on' }))).toBe(303);
@@ -505,6 +510,7 @@ describe('共有アーティファクト', () => {
     expect(allowed).toContain("form-action 'none'");
     expect(allowed).not.toContain('unsafe-eval');
     expect(await text(member(path))).toContain('外部通信を許可中');
+    expect(await text(member(path))).not.toContain('data-blocked');
 
     // 新しい版には引き継がない
     await upload(email, idOf(joined), '', '<p>v2</p>', idOf(path));

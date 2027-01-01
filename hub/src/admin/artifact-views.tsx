@@ -173,6 +173,21 @@ export const ArtifactPage = ({
           </button>
         )}
       </div>
+      {artifact.network !== version && (
+        // 枠が通信を止められたら、スクリプトが出す
+        <div class="blocked-notice" role="alert" data-blocked hidden>
+          <p>
+            <b>このアプリの外部通信を止めています。</b>
+            <span data-hosts />
+            {!shell.viewer.admin && ' 使うには、管理者に許可を依頼してください。'}
+          </p>
+          {shell.viewer.admin && (
+            <button type="button" class="sm" popovertarget="network">
+              許可する…
+            </button>
+          )}
+        </div>
+      )}
       {/* 枠はスクリプトが作る：状態の橋渡しを、読み込みより先に用意する */}
       <div class="artifact" data-artifact data-frame={`${path}/frame?v=${version}`} data-state={`${path}/state`}>
         <noscript>表示には JavaScript が必要です。</noscript>

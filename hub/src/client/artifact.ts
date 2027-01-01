@@ -23,6 +23,22 @@ function bridge(box: HTMLElement): void {
   let writes: Promise<void> = Promise.resolve();
   let loads = 0;
   let ready = false;
+  /** この版では許していない通信を、枠がしようとした相手。帯は、許可していない版の画面にだけある */
+  const notice = document.querySelector<HTMLElement>('[data-blocked]');
+  const blocked = new Set<string>();
+  const showBlocked = (uri: unknown): void => {
+    if (notice === null || typeof uri !== 'string' || blocked.size >= 3) return;
+    let host: string;
+    try {
+      host = new URL(uri).host;
+    } catch {
+      return;
+    }
+    blocked.add(host);
+    const list = notice.querySelector('[data-hosts]');
+    if (list !== null) list.textContent = `接続先: ${[...blocked].join('、')}`;
+    notice.hidden = false;
+  };
   // 枠が別の文書へ移ったら、その先には状態を渡さない
   let closed = false;
 
@@ -88,6 +104,7 @@ function bridge(box: HTMLElement): void {
       key?: unknown;
       value?: unknown;
       request?: { op?: unknown };
+      uri?: unknown;
     } | null;
     // 枠に最初に足したスクリプトが、1 回だけ名乗る。2 回目は、別の文書へ移った
     if (data?.sympathy === 'ready') {
@@ -95,6 +112,7 @@ function bridge(box: HTMLElement): void {
       else share();
       ready = true;
     }
+    if (data?.sympathy === 'blocked') showBlocked(data.uri);
     if (data === null || typeof data.id !== 'number') return;
     const { sympathy, id, key, value, request } = data;
     if (sympathy !== 'set' && sympathy !== 'db') return;

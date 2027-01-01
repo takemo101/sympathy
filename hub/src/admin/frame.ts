@@ -37,8 +37,10 @@ export const FRAME_HEAD = `<!doctype html><meta charset="utf-8"><script>addEvent
  * （`client/artifact.ts`）。
  * - `state`：皆で共有する値。書いた値は、すぐ自分の画面に反映する
  * - `db.collection(名前)`：記録の表。`watch` は、誰かが変えるたびに取り直す
+ * - 外部への通信が CSP で止められたら親に知らせる（画面が、許可を求める帯を出す）
  */
 export const ARTIFACT_HEAD = `<!doctype html><meta charset="utf-8"><script>(()=>{
+addEventListener('securitypolicyviolation',(e)=>{if(/^https?:/.test(e.blockedURI))parent.postMessage({sympathy:'blocked',uri:e.blockedURI},'*')});
 let state={},seen=false,n=0;const waiting=new Map(),watchers=new Set(),tables=new Set(),first=Promise.withResolvers();
 const tell=()=>{for(const f of watchers)f(state)};
 const ask=(message)=>{const id=++n,done=Promise.withResolvers();waiting.set(id,done);parent.postMessage({...message,id},'*');return done.promise};
