@@ -18,6 +18,8 @@
 
 ## Cloudflare の設定（配備するとき）
 
+操作の手順は[設定の手順](../setup.md#4-cloudflare-access任意)。
+
 1. Access の自分で用意するアプリを、`/admin` に掛ける。ログインは GitHub か Google（ワンタイム PIN は、ログインのたびにメールを送る）。ポリシーは、ログインできた人を通す。使えるかは、ハブが決める。
 2. Worker に `ACCESS_TEAM_DOMAIN`（`https://<チーム>.cloudflareaccess.com`）、`ACCESS_USER_AUD`（そのアプリの AUD）、`ADMIN_EMAIL` を設定する。
 3. 端末の接続（`/v1`）は、画面のアプリの対象にしない（機械のキー。任意でサービストークン。F18）。

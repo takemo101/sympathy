@@ -12,6 +12,8 @@ macOS、使うエージェントの CLI（Claude Code と Codex は ACP アダ�
 
 ## 使い方
 
+Cloudflare への配備から常駐の自動起動、Access の設定、更新までの手順は **[設定の手順](docs/setup.md)**。以下は要点だけ。
+
 1. ハブを配備し（`just deploy`。入れた後は `sympathy deploy`。[F27](docs/features/daemon.md#f27-ハブの配備)）、`/admin` にログインして機械を追加する。表示されるキーを控える。手元だけで試すなら[手元で試す](#手元で試す)。
 2. 各 Mac でインストールして登録する。
 
