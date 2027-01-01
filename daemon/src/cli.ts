@@ -374,7 +374,8 @@ async function artifact(args: readonly string[]): Promise<void> {
   if (first === '') throw new Error(USAGE);
   const of = (id: string): string => `/v1/artifacts/${encodeURIComponent(id)}`;
   if (action === 'list') {
-    printJson(await hubRequest('GET', `/v1/artifacts?workspace=${encodeURIComponent(first)}`, null));
+    const found = await hubRequest('GET', `/v1/artifacts?workspace=${encodeURIComponent(first)}`, null);
+    printJson(listField(found, 'artifacts'));
   } else if (action === 'publish') {
     const html = readFileSync(second, 'utf8');
     if (utf8Length(html) > LIMITS.artifact) throw new Error('HTML は 1MB までです');

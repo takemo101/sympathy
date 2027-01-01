@@ -5,7 +5,7 @@ import { type HubRequest, only, onOff, parseArgs, printJson, readSecretLine, ses
 import { isKey, loadConfig, saveConfig } from './config.ts';
 import { ensureHome } from './files.ts';
 import { hubJson } from './hub.ts';
-import { field, listField, textField } from './json.ts';
+import { textField } from './json.ts';
 
 const USAGE = `使い方（管理画面の「端末」で発行した、管理者の鍵が要ります）:
   sympathy admin key                   鍵を標準入力から読んで保存する（空で削除）
@@ -30,11 +30,9 @@ const USAGE = `使い方（管理画面の「端末」で発行した、管理�
   sympathy admin approve|reject <招待ID>
   sympathy admin person set <メール> --workspaces ID[,ID]
   sympathy admin person remove <メール>
-  sympathy admin connections
-  sympathy admin connection save <名前> [--url URL] [--methods GET,POST] [--header 名前] [--secret] [--per-minute N] [--workspaces ID[,ID]]
-                                       省いた指定は、いまの値のまま。--secret はヘッダーの値を標準入力から読む
-  sympathy admin connection delete <名前>
   sympathy admin artifacts <ワークスペースID>
+  sympathy admin artifact allow <ID> <版>   その版に外部との通信を許可する
+  sympathy admin artifact deny <ID>         許可を取り消す
   sympathy admin artifact delete <ID>`;
 
 const ROOT = '/v1/admin';
@@ -100,28 +98,6 @@ async function sessionAdmin(args: readonly string[], request: HubRequest): Promi
   } else throw new Error(USAGE);
 }
 
-/** 接続先の保存は置き換えなので、省いた指定には、いまの値を入れる */
-async function saveConnection(args: readonly string[], request: HubRequest): Promise<void> {
-  const options = parseArgs(args, ['--url', '--methods', '--header', '--per-minute', '--workspaces'], ['--secret']);
-  const [name = ''] = only(options, 1);
-  const found = listField(await request('GET', at('connections'), null), 'connections');
-  const old = found.find((c) => field(c, 'name') === name);
-  const given = (flag: string): string | undefined => options.values.get(flag);
-  const methods = given('--methods');
-  const workspaces = given('--workspaces');
-  const secret = options.values.has('--secret') ? await readSecretLine('ヘッダーの値を貼り付けて Enter: ') : '';
-  await request('POST', at('connections'), {
-    name,
-    base: given('--url') ?? textField(old, 'base'),
-    methods:
-      methods !== undefined ? comma(methods.toUpperCase()) : old === undefined ? ['GET'] : listField(old, 'methods'),
-    header: given('--header') ?? textField(old, 'header'),
-    secret,
-    perMinute: Number(given('--per-minute') ?? field(old, 'perMinute') ?? 60),
-    workspaces: workspaces !== undefined ? comma(workspaces) : listField(old, 'workspaces'),
-  });
-}
-
 async function run(noun: string, args: readonly string[], request: HubRequest): Promise<void> {
   const show = async (path: string): Promise<void> => printJson(await request('GET', path, null));
   const action = args[0] ?? '';
@@ -155,14 +131,14 @@ async function run(noun: string, args: readonly string[], request: HubRequest): 
     await request('POST', at('people', 'workspaces'), { email, workspaces: comma(workspaces) });
   } else if (noun === 'person' && action === 'remove')
     await request('POST', at('people', 'remove'), { email: target() });
-  else if (noun === 'connections') return show(at('connections'));
-  else if (noun === 'connection' && action === 'save') await saveConnection(rest, request);
-  else if (noun === 'connection' && action === 'delete') {
-    await request('POST', at('connections', 'delete'), { name: target() });
-  } else if (noun === 'artifacts') {
+  else if (noun === 'artifacts') {
     const [id = ''] = only(parseArgs(args, [], []), 1);
     return show(`${at('artifacts')}?workspace=${encodeURIComponent(id)}`);
-  } else if (noun === 'artifact' && action === 'delete') await request('POST', at('artifacts', target(), 'delete'), {});
+  } else if (noun === 'artifact' && action === 'allow') {
+    const [id = '', version = ''] = only(parseArgs(rest, [], []), 2);
+    await request('POST', at('artifacts', id, 'network'), { version: Number(version) });
+  } else if (noun === 'artifact' && action === 'deny') await request('POST', at('artifacts', target(), 'network'), {});
+  else if (noun === 'artifact' && action === 'delete') await request('POST', at('artifacts', target(), 'delete'), {});
   else throw new Error(USAGE);
 }
 

@@ -31,7 +31,7 @@ const MEMBER_ROUTES: Readonly<Record<string, readonly RegExp[]>> = {
     `/chat/${ID}(?:/(?:members|rules|${ID}(?:/(?:title|models|talk|stop))?))?`,
     `/machines(?:/${NAME}/(?:rekey|rotation|reach|manage|revoke))?`,
     '/files',
-    `/artifacts(?:/from-message|/${ID}/(?:state|db|api))?`,
+    `/artifacts(?:/from-message|/${ID}/(?:state|db))?`,
     `/invite/[A-Za-z0-9_-]+`,
   ].map((p) => new RegExp(`^/admin${p}$`)),
 };

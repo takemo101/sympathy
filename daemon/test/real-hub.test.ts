@@ -208,16 +208,15 @@ describe.skipIf(process.platform !== 'darwin')('compiled daemons against the rea
     expect((await a.cli(['admin', 'machine', 'set', 'extra', '--manage', 'on', '--rotate-days', '7'])).code).toBe(0);
     expect((await a.cli(['admin', 'machine', 'revoke', 'extra'])).code).toBe(0);
 
-    const save = ['admin', 'connection', 'save', 'weather'];
-    const url = ['--url', 'https://api.example.com/v1', '--header', 'Authorization', '--secret'];
-    expect((await a.cli([...save, ...url, '--workspaces', workspace], 'Bearer hidden-value\n')).code).toBe(0);
-    // 省いた指定は、いまの値のまま
-    expect((await a.cli([...save, '--methods', 'get,post'])).code).toBe(0);
-    const listed = await output(a, ['admin', 'connections']);
-    expect(listed).not.toContain('hidden-value');
-    expect(JSON.parse(listed).connections).toMatchObject([
-      { name: 'weather', methods: ['GET', 'POST'], header: 'Authorization', workspaces: [workspace] },
-    ]);
+    writeFileSync(join(webDir, 'net.html'), '<p>net</p>');
+    await a.cli(['admin', 'machine', 'set', 'mac1', '--manage', 'on']);
+    const app = (await output(a, ['artifact', 'publish', workspace, join(webDir, 'net.html')])).trim();
+    const network = async (): Promise<unknown> =>
+      JSON.parse(await output(a, ['admin', 'artifacts', workspace])).artifacts[0].network;
+    expect((await a.cli(['admin', 'artifact', 'allow', app, '1'])).code).toBe(0);
+    expect(await network()).toBe(1);
+    expect((await a.cli(['admin', 'artifact', 'deny', app])).code).toBe(0);
+    expect(await network()).toBeNull();
     expect((await a.cli(['admin', 'workspace', 'delete', workspace])).code).toBe(0);
     expect(await output(a, ['admin', 'workspaces'])).not.toContain(workspace);
 

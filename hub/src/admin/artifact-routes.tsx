@@ -5,7 +5,7 @@ import { LIMITS } from '../../../shared/protocol.ts';
 import { hubOf } from '../env.ts';
 import { ArtifactPage, ArtifactsPage, SaveArtifactPage } from './artifact-views.tsx';
 import { type AdminEnv, notFound, shellOf } from './common.tsx';
-import { ARTIFACT_CSP, ARTIFACT_HEAD } from './frame.ts';
+import { ARTIFACT_CSP, ARTIFACT_HEAD, NETWORK_CSP } from './frame.ts';
 
 export const artifactPages = new Hono<AdminEnv>({ strict: false });
 
@@ -96,14 +96,14 @@ artifactPages.get('/:id', async (c) => {
 });
 
 artifactPages.get('/:id/frame', async (c) => {
-  const html = await hubOf(c.env).artifactHtml(c.get('person'), c.req.param('id'), versionOf(c.req.query('v')));
-  if (html === null) return notFound(c);
+  const frame = await hubOf(c.env).artifactFrame(c.get('person'), c.req.param('id'), versionOf(c.req.query('v')));
+  if (frame === null) return notFound(c);
   c.set('page', 'frame');
-  c.header('Content-Security-Policy', ARTIFACT_CSP);
+  c.header('Content-Security-Policy', frame.network ? NETWORK_CSP : ARTIFACT_CSP);
   c.header('X-Frame-Options', 'SAMEORIGIN');
   c.header('Referrer-Policy', 'no-referrer');
   c.header('X-DNS-Prefetch-Control', 'off');
-  return c.html(`${ARTIFACT_HEAD}${html}`);
+  return c.html(`${ARTIFACT_HEAD}${frame.html}`);
 });
 
 artifactPages.get('/:id/state', async (c) => {
@@ -131,7 +131,7 @@ artifactPages.post('/:id/state', async (c) => {
   return 'error' in result ? c.json({ message: result.error }, 400) : c.json(result);
 });
 
-// 表の操作と、接続先の呼び出し。形はハブが確かめる
+// 表の操作。形はハブが確かめる
 // 大きすぎる本文は、読み切る前に断る
 const appBody = bodyLimit({
   maxSize: LIMITS.appRequest,
@@ -145,13 +145,24 @@ artifactPages.post('/:id/db', appBody, async (c) => {
   return c.body(result.value, 200, { 'Content-Type': 'application/json' });
 });
 
-artifactPages.post('/:id/api', appBody, async (c) => {
-  const result = await hubOf(c.env).artifactApi(c.get('person'), c.req.param('id'), await c.req.text());
-  if (result === null) return c.json({ message: 'アーティファクトがありません' }, 404);
-  return 'error' in result ? c.json({ message: result.error }, 400) : c.json(result);
+// 管理者だけ（auth.tsx の一覧にない）
+// 許可する前に中身を読むための、素の文字。管理者だけ（auth.tsx の一覧にない）
+artifactPages.get('/:id/source', async (c) => {
+  const html = await hubOf(c.env).artifactHtml(c.get('person'), c.req.param('id'), versionOf(c.req.query('v')));
+  return html === null ? notFound(c) : c.text(html);
 });
 
-// 管理者だけ（auth.tsx の一覧にない）
+// 外部との通信の許可（F22）。版を指定する：画面で見た版より後のものを、まとめて許可しない
+artifactPages.post('/:id/network', async (c) => {
+  const id = c.req.param('id');
+  const body = await c.req.parseBody();
+  const version = versionOf(field(body, 'version'));
+  if (version === null) return notFound(c);
+  const next = field(body, 'allow') === 'on' ? version : null;
+  if (!(await hubOf(c.env).setArtifactNetwork(c.get('person'), id, next))) return notFound(c);
+  return c.redirect(`/admin/artifacts/${encodeURIComponent(id)}?v=${version}`, 303);
+});
+
 artifactPages.post('/:id/delete', async (c) => {
   const workspace = await hubOf(c.env).deleteArtifact(c.get('person'), c.req.param('id'));
   return workspace === null ? notFound(c) : c.redirect(`/admin/artifacts?workspace=${workspace}`, 303);

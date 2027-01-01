@@ -160,35 +160,20 @@ adminApi.post('/people/workspaces', async (c) => {
 
 adminApi.post('/people/remove', async (c) => done(c, await hubOf(c.env).removePerson(text(c.get('body').email))));
 
-// 接続先とアーティファクト
-
-adminApi.get('/connections', async (c) => c.json(await hubOf(c.env).connectionList()));
-
-adminApi.post('/connections', async (c) => {
-  const body = c.get('body');
-  const methods = list(body.methods);
-  const workspaces = list(body.workspaces);
-  if (methods === null || workspaces === null) return invalid(c, 'methods と workspaces は並びにしてください');
-  const error = await hubOf(c.env).saveConnection({
-    name: text(body.name),
-    base: text(body.base),
-    methods,
-    header: text(body.header),
-    secret: text(body.secret),
-    perMinute: Number(body.perMinute ?? 60),
-    workspaces,
-  });
-  return error === null ? c.json({}) : invalid(c, error);
-});
-
-adminApi.post('/connections/delete', async (c) => {
-  await hubOf(c.env).removeConnection(text(c.get('body').name));
-  return c.json({});
-});
+// アーティファクト
 
 adminApi.get('/artifacts', async (c) => {
   const artifacts = await hubOf(c.env).artifactList(ADMIN, c.req.query('workspace') ?? '');
   return artifacts === null ? gone(c) : c.json({ artifacts });
+});
+
+// `version` の版に外部との通信を許す。省くと取り消す
+adminApi.post('/artifacts/:id/network', async (c) => {
+  const { version } = c.get('body');
+  if (version !== undefined && !(typeof version === 'number' && Number.isInteger(version) && version > 0)) {
+    return invalid(c, 'version は版の番号にしてください');
+  }
+  return done(c, await hubOf(c.env).setArtifactNetwork(ADMIN, c.req.param('id'), version ?? null));
 });
 
 adminApi.post('/artifacts/:id/delete', async (c) =>

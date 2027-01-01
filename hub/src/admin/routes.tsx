@@ -12,7 +12,6 @@ import { artifactPages } from './artifact-routes.tsx';
 import { signIn } from './auth.tsx';
 import { chat } from './chat-routes.tsx';
 import { type AdminEnv, notFound, shellOf } from './common.tsx';
-import { connectionPages } from './connection-routes.tsx';
 import { FilesPage } from './file-views.tsx';
 import { FRAME_CSP, FRAME_HEAD } from './frame.ts';
 import { people } from './people-routes.tsx';
@@ -293,6 +292,5 @@ admin.post('/files/:id/delete', async (c) => {
 admin.route('/chat', chat);
 admin.route('/', people);
 admin.route('/artifacts', artifactPages);
-admin.route('/connections', connectionPages);
 
 admin.all('*', notFound);

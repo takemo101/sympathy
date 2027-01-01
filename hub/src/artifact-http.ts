@@ -45,9 +45,7 @@ artifacts.use('*', async (c, next) => {
 
 artifacts.get('/', async (c) => {
   const { person, workspace } = c.get('scope');
-  const hub = hubOf(c.env);
-  const list = await hub.artifactList(person, workspace);
-  return c.json({ artifacts: list, connections: await hub.connectionsOf(person, workspace) });
+  return c.json({ artifacts: await hubOf(c.env).artifactList(person, workspace) });
 });
 
 artifacts.post('/', async (c) => {

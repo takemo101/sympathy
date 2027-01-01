@@ -45,7 +45,7 @@
 | F19 | 端末からの投稿とワークスペースの操作 | [device-ops](docs/features/device-ops.md#f19-端末からの投稿とワークスペースの操作) |
 | F20 | 招待と、人ごとの権限 | [team](docs/features/team.md#f20-招待と人ごとの権限) |
 | F21 | 共有アーティファクト | [artifacts](docs/features/artifacts.md#f21-共有アーティファクト) |
-| F22 | アプリの表と外部 API | [artifacts](docs/features/artifacts.md#f22-アプリの表と外部-api) |
+| F22 | アプリの表と外部との通信 | [artifacts](docs/features/artifacts.md#f22-アプリの表と外部との通信) |
 | F23 | 手元の対話エージェント向けの MCP | [device-ops](docs/features/device-ops.md#f23-手元の対話エージェント向けの-mcp) |
 | F24 | 管理者の鍵での CLI 操作 | [device-ops](docs/features/device-ops.md#f24-管理者の鍵での-cli-操作) |
 

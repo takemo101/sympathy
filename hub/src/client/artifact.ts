@@ -1,4 +1,4 @@
-// アーティファクトの枠の橋渡し（F21・F22）。枠は通信できないので、この画面が代わりに読み書きと呼び出しをする。
+// アーティファクトの枠の橋渡し（F21・F22）。枠はハブと直接は話せないので、この画面が代わりに読み書きする。
 // 扱うのは、この画面が持つアーティファクトだけ（どれを対象にするかを、枠は選べない）
 import { autosubmit } from './autosubmit.ts';
 
@@ -44,7 +44,7 @@ function bridge(box: HTMLElement): void {
   };
 
   /** この画面のアーティファクトへの要求。断られた理由は、投げる */
-  const ask = async (route: 'state' | 'db' | 'api', body: string): Promise<unknown> => {
+  const ask = async (route: 'state' | 'db', body: string): Promise<unknown> => {
     const response = await fetch(route === 'state' ? url : url.replace(/state$/, route), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -97,7 +97,7 @@ function bridge(box: HTMLElement): void {
     }
     if (data === null || typeof data.id !== 'number') return;
     const { sympathy, id, key, value, request } = data;
-    if (sympathy !== 'set' && sympathy !== 'db' && sympathy !== 'api') return;
+    if (sympathy !== 'set' && sympathy !== 'db') return;
     if (pending + running >= PENDING_MAX) {
       post({ sympathy: 'result', id, error: '要求が多すぎます' });
       return;
@@ -110,10 +110,10 @@ function bridge(box: HTMLElement): void {
     }
     running += 1;
     const body = JSON.stringify(request ?? null);
-    void answer(id, () => ask(sympathy, body)).then(async () => {
+    void answer(id, () => ask('db', body)).then(async () => {
       running -= 1;
       // 表を変えたら、すぐ取り直して知らせる
-      if (sympathy === 'db' && request?.op !== 'list' && request?.op !== 'get') await reload();
+      if (request?.op !== 'list' && request?.op !== 'get') await reload();
     });
   });
   frame.addEventListener('load', () => {

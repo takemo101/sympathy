@@ -15,7 +15,7 @@ export const APP_GUIDE =
   'CSS とスクリプトはファイルの中に書く（外部の読み込みと直接の通信はできない。1MB まで）。データは window.sympathy を使う（localStorage は使えない）。' +
   '少しの共有の値は state：watch(fn) は今と変化のたびにオブジェクトを渡し、set(key, value) は 1 項目を書く（null で消す）。' +
   "記録の一覧は表：const t = sympathy.db.collection('tasks'); await t.add({title}); t.update(id, {done:true}); t.remove(id); t.watch(rows => …, {where:{done:false}, sort:'title', limit:100})。" +
-  "外部 API は管理者が登録した接続先だけ：const r = await sympathy.api('名前', 'path?x=1', {method:'GET', body}); r.ok, r.status, r.data。使える名前は list_artifacts で確かめる。失敗は例外になるので、画面に理由を出す。";
+  '外部との通信（fetch と、HTTPS の外部ライブラリ）は、管理者がその版を許可したときだけ動く。許可がなくても、画面が壊れないように書き、失敗の理由を出す。';
 
 const TOOLS: unknown = [
   {
@@ -168,18 +168,11 @@ async function callDaemon(name: string, args: unknown): Promise<string> {
     return `公開しました（id: ${textField(done, 'id')}、版 ${String(field(done, 'version'))}）`;
   }
   if (name === 'list_artifacts') {
-    const listed = await ask('POST', '/agent/artifacts/list', {}, 0);
-    const found = listField(listed, 'artifacts');
-    const apis = listField(listed, 'connections').map((c) => {
-      const methods = listField(c, 'methods').map(String).join(',');
-      return `接続先 ${textField(c, 'name')}（${methods}）: ${textField(c, 'origin')}`;
-    });
-    const footer = apis.length === 0 ? '使える外部 API の接続先はありません' : apis.join('\n');
-    if (found.length === 0) return `このワークスペースに、共有アーティファクトはありません\n${footer}`;
+    const found = listField(await ask('POST', '/agent/artifacts/list', {}, 0), 'artifacts');
+    if (found.length === 0) return 'このワークスペースに、共有アーティファクトはありません';
     // 名前は他の人が付けたもの。改行やタブで、行を作らせない
     const name = (a: unknown): string => visible(textField(a, 'name')).replace(/[\n\t]/g, ' ');
-    const rows = found.map((a) => `${textField(a, 'id')}\t${name(a)}\t版 ${String(field(a, 'version'))}`);
-    return [...rows, footer].join('\n');
+    return found.map((a) => `${textField(a, 'id')}\t${name(a)}\t版 ${String(field(a, 'version'))}`).join('\n');
   }
   if (name === 'read_artifact') return textField(await ask('POST', '/agent/artifacts/read', { id }, 0), 'html');
   if (name === 'artifact_db') {

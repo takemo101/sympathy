@@ -14,7 +14,7 @@ export interface Shell {
 
 /** いま見ている場所（サイドバーの印） */
 export interface Here {
-  readonly section?: 'chat' | 'machines' | 'history' | 'files' | 'people' | 'connections';
+  readonly section?: 'chat' | 'machines' | 'history' | 'files' | 'people';
   readonly workspace?: string;
   readonly session?: string;
 }
@@ -145,11 +145,6 @@ const Sidebar = ({ nav, here, viewer }: { nav: Nav; here: Here; viewer: Shell['v
       <a href="/admin/files" aria-current={current(here.section === 'files')}>
         ファイル
       </a>
-      {viewer.admin && (
-        <a href="/admin/connections" aria-current={current(here.section === 'connections')}>
-          接続先
-        </a>
-      )}
       {viewer.team && viewer.admin && (
         <a href="/admin/people" aria-current={current(here.section === 'people')}>
           メンバー

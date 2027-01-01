@@ -148,6 +148,24 @@ export const ArtifactPage = ({
         <button type="button" class="quiet sm" popovertarget="add-version">
           新しい版
         </button>
+        {artifact.network !== null && (
+          <span class="badge warn">
+            {artifact.network === version ? '外部通信を許可中' : `版 ${artifact.network} は外部通信を許可中`}
+          </span>
+        )}
+        {shell.viewer.admin &&
+          (artifact.network === version ? (
+            <form method="post" action={`${path}/network`}>
+              <input type="hidden" name="version" value={version} />
+              <button type="submit" class="quiet sm">
+                許可を取り消す
+              </button>
+            </form>
+          ) : (
+            <button type="button" class="quiet sm" popovertarget="network">
+              外部通信を許可…
+            </button>
+          ))}
         {shell.viewer.admin && (
           <button type="button" class="quiet sm remove" popovertarget="delete">
             <Icon name="trash" />
@@ -160,6 +178,28 @@ export const ArtifactPage = ({
         <noscript>表示には JavaScript が必要です。</noscript>
       </div>
       <Upload id="add-version" workspace={artifact.workspace} artifact={artifact} />
+      {shell.viewer.admin && (
+        <Modal id="network" title={`版 ${version} に外部通信を許可しますか`}>
+          <p class="warning">
+            <b>この版は、どの HTTPS の相手にも通信できるようになります。</b>
+            共有の値や表の内容も、外へ送れます。中身を確かめてから許可してください。
+          </p>
+          <p class="muted">許可はこの版だけです。新しい版には引き継ぎません。</p>
+          <p>
+            <a href={`${path}/source?v=${version}`} target="_blank" rel="noopener">
+              この版の HTML を見る
+            </a>
+          </p>
+          <form class="modal-actions" method="post" action={`${path}/network`}>
+            <input type="hidden" name="version" value={version} />
+            <input type="hidden" name="allow" value="on" />
+            <button type="button" class="quiet" popovertarget="network" popovertargetaction="hide">
+              やめる
+            </button>
+            <button type="submit">許可する</button>
+          </form>
+        </Modal>
+      )}
       {shell.viewer.admin && (
         <Modal id="delete" title="このアーティファクトを削除しますか">
           <p>「{artifact.name}」のすべての版とデータを削除します。元に戻せません。</p>

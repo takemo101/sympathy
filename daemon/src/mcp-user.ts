@@ -55,7 +55,7 @@ const TOOLS: unknown = [
   tool(
     'list_artifacts',
     true,
-    'ワークスペースの共有アーティファクトと、アプリが使える外部 API の接続先の一覧（JSON）。',
+    'ワークスペースの共有アーティファクトの一覧（JSON）。network は、外部との通信を許可した版。',
     { workspace: text('ワークスペース ID') },
     ['workspace'],
   ),

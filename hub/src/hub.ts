@@ -38,7 +38,6 @@ import {
   titleFrom,
   type Workspace,
 } from './chat.ts';
-import { type ApiResponse, type Connection, type ConnectionInput, Connections } from './connections.ts';
 import type { Env } from './env.ts';
 import { parseMarkdown } from './fences.ts';
 import { type FileList, FileStore, fileType, type StoredFile } from './files.ts';
@@ -303,7 +302,6 @@ export class Hub extends DurableObject<Env> {
   private readonly people: PeopleStore;
   private readonly artifacts: ArtifactStore;
   private readonly records: ArtifactDb;
-  private readonly connections: Connections;
   private readonly adminKeys: AdminKeys;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -314,7 +312,6 @@ export class Hub extends DurableObject<Env> {
     this.people = new PeopleStore(ctx.storage.sql);
     this.artifacts = new ArtifactStore(ctx.storage.sql);
     this.records = new ArtifactDb(ctx.storage.sql);
-    this.connections = new Connections(ctx.storage.sql);
     this.adminKeys = new AdminKeys(ctx.storage.sql);
     // 生存確認で休止を解かない
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
@@ -591,6 +588,26 @@ export class Hub extends DurableObject<Env> {
     return artifact === null ? null : this.artifacts.html(id, version ?? artifact.version);
   }
 
+  /**
+   * 枠に出す HTML と、その版に外部との通信を許すか。1 回の呼び出しで決める：
+   * 判定の後に公開された版を、許可したものとして出さない
+   */
+  artifactFrame(person: Person, id: string, version: number | null): { html: string; network: boolean } | null {
+    const artifact = this.artifactFor(person, id);
+    if (artifact === null) return null;
+    const shown = version ?? artifact.version;
+    const html = this.artifacts.html(id, shown);
+    return html === null ? null : { html, network: artifact.network === shown };
+  }
+
+  /** 管理者が、確かめた版を指定して許可する。null で取り消す */
+  setArtifactNetwork(person: Person, id: string, version: number | null): boolean {
+    if (person !== ADMIN || this.artifacts.find(id) === null) return false;
+    if (version !== null && this.artifacts.html(id, version) === null) return false;
+    this.artifacts.setNetwork(id, version);
+    return true;
+  }
+
   /** 新しく作るか、`id` のものに版を足す。見えないワークスペースやアーティファクトは null */
   publishArtifact(input: {
     person: Person;
@@ -679,7 +696,7 @@ export class Hub extends DurableObject<Env> {
     return LIMITS.artifactStorage - this.artifacts.used() - this.records.used();
   }
 
-  // アーティファクトの表と、接続先（F22）
+  // アーティファクトの表（F22）
 
   /** `request` は表の操作（JSON の文字列）。応答も JSON の文字列 */
   artifactDb(person: Person, id: string, request: string): { value: string } | { error: string } | null {
@@ -690,40 +707,6 @@ export class Hub extends DurableObject<Env> {
     if ('error' in result) return result;
     if (result.changed) this.artifacts.touch(id);
     return { value: JSON.stringify(result.value) };
-  }
-
-  /** そのアーティファクトのワークスペースで使える接続先を呼ぶ */
-  async artifactApi(person: Person, id: string, request: string): Promise<ApiResponse | { error: string } | null> {
-    const artifact = this.artifactFor(person, id);
-    if (artifact === null) return null;
-    const parsed = appRequest(request);
-    return 'error' in parsed ? parsed : this.connections.call(artifact.workspace, parsed.value);
-  }
-
-  /**
-   * 端末に見せる接続先。URL は相手の名前（origin）まで：経路に秘密を含む URL（Webhook など）を渡さない
-   */
-  connectionsOf(person: Person, workspace: string): { name: string; origin: string; methods: string[] }[] {
-    if (!this.sees(person, workspace)) return [];
-    return this.connections
-      .of(workspace)
-      .map((c) => ({ name: c.name, origin: new URL(c.base).origin, methods: c.methods }));
-  }
-
-  connectionList(): { connections: Connection[]; workspaces: Workspace[] } {
-    return { connections: this.connections.list(), workspaces: this.chatStore.workspaces() };
-  }
-
-  /** 管理者が呼ぶ（画面の経路は管理者だけ） */
-  saveConnection(input: ConnectionInput): string | null {
-    return this.connections.save({
-      ...input,
-      workspaces: input.workspaces.filter((w) => this.chatStore.hasWorkspace(w)),
-    });
-  }
-
-  removeConnection(name: string): void {
-    this.connections.remove(name);
   }
 
   /**
@@ -1097,7 +1080,6 @@ export class Hub extends DurableObject<Env> {
     this.people.removeWorkspace(workspaceId);
     for (const { id } of this.artifacts.list(workspaceId)) this.records.remove(id);
     this.artifacts.removeWorkspace(workspaceId);
-    this.connections.removeWorkspace(workspaceId);
     await this.discard(sessions);
     return true;
   }

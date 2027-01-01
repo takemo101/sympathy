@@ -99,14 +99,12 @@
 
 | 要求 | 内容 |
 |---|---|
-| `GET /v1/artifacts` | `artifacts`（一覧）と `connections`（使える接続先の `name`・`origin`・`methods`。経路とキーは含まない） |
+| `GET /v1/artifacts` | `artifacts`（一覧。`network` は外部との通信を許可した版か null） |
 | `POST /v1/artifacts` | 公開。`name`・`html`・`id`（版を足すとき）→ `id`・`version` |
 | `GET /v1/artifacts/:id` | 最新の版の `html` |
 | `GET /v1/artifacts/:id/state` | `revision` と `state` |
 | `POST /v1/artifacts/:id/state` | `key` と `value`（JSON の文字列。null で消す） |
 | `POST /v1/artifacts/:id/db` | `request`（表の操作の JSON の文字列：`op`・`collection` と、`id`・`data`・`where`・`sort`・`desc`・`limit`・`offset`）→ `result`（JSON の文字列） |
-
-接続先の呼び出し（`sympathy.api`）は画面だけが行う。端末の経路はない。
 
 ## 監視
 
@@ -130,7 +128,7 @@
 | `GET /messages`、`GET /messages/:id`、`POST /messages/:id/delete` | 会話の履歴（`workspace`・`session` で絞る） |
 | `GET /files`、`POST /files/:id/delete` | ファイル |
 | `GET /people`、`POST /people/{invite,approve,reject,workspaces,remove}` | メンバーと招待。`invite` は `path`（招待リンクの経路）を返す |
-| `GET /connections`、`POST /connections`、`POST /connections/delete` | 接続先（秘密は返さない） |
 | `GET /artifacts?workspace=`、`POST /artifacts/:id/delete` | アーティファクト |
+| `POST /artifacts/:id/network` | `version` の版に外部との通信を許す。省くと取り消す |
 
 鍵の発行と取り消しの経路は、ここにはない（画面だけ）。

@@ -1,6 +1,4 @@
 // 招待した人も使うハブ（F20）：人ごとのログインと、招待されたワークスペースと自分の端末だけの権限
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { KEY_PREFIX, SUBPROTOCOL } from '../../shared/protocol.ts';
 import { startFakeAccess } from './fake-access.ts';
@@ -475,84 +473,46 @@ describe('共有アーティファクト', () => {
     expect((await db({ op: 'add', data: { big: 'x'.repeat(300_000) } })).status).toBe(413);
   });
 
-  it('接続先は管理者が登録し、許した範囲だけをハブが呼ぶ', async () => {
-    const seen: { method: string | undefined; url: string | undefined; key: string | undefined }[] = [];
-    const upstream = createServer((request, response) => {
-      const key = request.headers['x-key'];
-      seen.push({ method: request.method, url: request.url, key: typeof key === 'string' ? key : undefined });
-      // `Bearer` の後ろだけを返す相手もいる
-      const token = String(key).split(' ')[1];
-      response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ echo: key, token }));
-    });
-    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
-    const base = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/api`;
-    try {
-      const email = 'caller@example.com';
-      const member = as(email);
-      const joined = await workspace('呼ぶ');
-      const closed = await workspace('呼ばない');
-      const link = linkOf(await text(admin('/admin/people/invite', { workspace: idOf(joined) })));
-      await member(link, { name: '呼ぶ人' });
-      const page = await text(admin('/admin/people'));
-      await admin('/admin/people/approve', { invite: /name="invite" value="([0-9a-f]+)"/.exec(page)?.[1] ?? '' });
-      const save = (email_: string, url: string) =>
-        as(email_)('/admin/connections', [
-          ['name', 'echo'],
-          ['base', url],
-          ['method', 'GET'],
-          ['header', 'X-Key'],
-          ['secret', 'Bearer top-secret-value'],
-          ['perMinute', '5'],
-          ['workspace', idOf(joined)],
-        ]);
-      expect((await save(email, base)).status).toBe(404);
-      expect(await status(member('/admin/connections'))).toBe(404);
-      expect((await save(OWNER, 'http://example.com/')).status).toBe(400);
-      expect((await save(OWNER, base)).status).toBe(303);
-      expect(await text(admin('/admin/connections?name=echo'))).not.toContain('top-secret-value');
-      // 値を入れ直さずに、送り先の相手は変えられない
-      const moved = await admin('/admin/connections', [
-        ['name', 'echo'],
-        ['base', 'https://elsewhere.example.com/'],
-        ['method', 'GET'],
-        ['header', 'X-Key'],
-        ['perMinute', '5'],
-      ]);
-      expect(moved.status).toBe(400);
+  it('外部との通信は、管理者が許可した版の枠だけに開く', async () => {
+    const email = 'net@example.com';
+    const member = as(email);
+    const joined = await workspace('通信');
+    const link = linkOf(await text(admin('/admin/people/invite', { workspace: idOf(joined) })));
+    await member(link, { name: '通信の人' });
+    const page = await text(admin('/admin/people'));
+    await admin('/admin/people/approve', { invite: /name="invite" value="([0-9a-f]+)"/.exec(page)?.[1] ?? '' });
+    const path = (await upload(email, idOf(joined), '天気', '<p>v1</p>')).headers.get('Location') ?? '';
+    const policy = async (v: number | null) =>
+      (await member(`${path}/frame${v === null ? '' : `?v=${v}`}`)).headers.get('Content-Security-Policy') ?? '';
 
-      const path = (await upload(email, idOf(joined), '呼ぶアプリ', '<p>a</p>')).headers.get('Location') ?? '';
-      const call = (request: object, at = path, who = email) =>
-        post(who, `${at}/api`, { connection: 'echo', ...request });
+    expect(await policy(null)).toContain("default-src 'none'");
+    expect(await policy(null)).not.toContain('https:');
+    // 招待した人は、許可できない
+    expect(await status(member(`${path}/network`, { version: '1', allow: 'on' }))).toBe(404);
+    expect(await status(member(`${path}/source?v=1`))).toBe(404);
+    const source = await admin(`${path}/source?v=1`);
+    expect(source.headers.get('Content-Type')).toContain('text/plain');
+    expect(await source.text()).toBe('<p>v1</p>');
+    expect(await text(member(path))).not.toContain('外部通信を許可');
+    expect(await status(admin(`${path}/network`, { version: '9', allow: 'on' }))).toBe(404);
 
-      // キーはハブが足し、相手が返しても伏せる
-      expect(await json(call({ path: 'v1?q=1' }))).toMatchObject({ body: '{"echo":"***","token":"***"}' });
-      expect(seen).toEqual([{ method: 'GET', url: '/api/v1?q=1', key: 'Bearer top-secret-value' }]);
-      // 移動（3xx）を追わないことは、ここでは確かめられない：テストの環境は、外向きの通信を Node が中継して追う。
-      // `wrangler dev` で確かめた（docs/verification.md）
-      for (const request of [
-        { path: '..%2\tf..%2\tfoutside' },
-        { method: 'POST', path: 'v1' },
-        { path: '../outside' },
-        { path: '%2e%2e/outside' },
-        { path: '..%2foutside' },
-        { path: 'https://example.com/' },
-        { connection: 'nothing', path: 'v1' },
-      ]) {
-        expect([request.path, (await call(request)).status]).toEqual([request.path, 400]);
-      }
-      expect(seen).toHaveLength(1);
+    expect(await status(admin(`${path}/network`, { version: '1', allow: 'on' }))).toBe(303);
+    const allowed = await policy(1);
+    expect(allowed).toContain('connect-src https:');
+    expect(allowed).toContain("script-src 'unsafe-inline' https:");
+    // 許可しても、隔離と送信の禁止は変わらない
+    expect(allowed).toContain('sandbox allow-scripts allow-forms;');
+    expect(allowed).toContain("form-action 'none'");
+    expect(allowed).not.toContain('unsafe-eval');
+    expect(await text(member(path))).toContain('外部通信を許可中');
 
-      // 許していないワークスペースのアプリからは、呼べない
-      const other = (await upload(OWNER, idOf(closed), 'x', '<p>x</p>')).headers.get('Location') ?? '';
-      expect((await call({ path: 'v1' }, other, OWNER)).status).toBe(400);
+    // 新しい版には引き継がない
+    await upload(email, idOf(joined), '', '<p>v2</p>', idOf(path));
+    expect(await policy(null)).not.toContain('https:');
+    expect(await policy(1)).toContain('connect-src https:');
 
-      // 1 分の上限（5 回）
-      for (let i = 0; i < 4; i += 1) expect((await call({ path: 'v1' })).status).toBe(200);
-      expect((await call({ path: 'v1' })).status).toBe(400);
-      expect(seen).toHaveLength(5);
-    } finally {
-      upstream.close();
-    }
+    await admin(`${path}/network`, { version: '1' });
+    expect(await policy(1)).not.toContain('https:');
   });
 
   it('会話の HTML を、そのまま保存できる', async () => {

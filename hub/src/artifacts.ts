@@ -7,6 +7,8 @@ export interface Artifact {
   readonly name: string;
   /** 最新の版の番号 */
   readonly version: number;
+  /** 外部との通信を許可した版（F22）。許可していなければ null */
+  readonly network: number | null;
   readonly updatedAt: number;
 }
 
@@ -36,12 +38,14 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS artifact_state (
     artifact TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (artifact, key)
   );
+  CREATE TABLE IF NOT EXISTS artifact_network (artifact TEXT PRIMARY KEY, version INTEGER NOT NULL);
 `;
 
-type Row = { id: string; workspace: string; name: string; updated_at: number; version: number };
+type Row = { id: string; workspace: string; name: string; updated_at: number; version: number; network: number | null };
 
 const SELECT = `SELECT a.id, a.workspace, a.name, a.updated_at,
-    (SELECT MAX(version) FROM artifact_versions v WHERE v.artifact = a.id) AS version
+    (SELECT MAX(version) FROM artifact_versions v WHERE v.artifact = a.id) AS version,
+    (SELECT version FROM artifact_network n WHERE n.artifact = a.id) AS network
   FROM artifacts a`;
 
 const toArtifact = (r: Row): Artifact => ({
@@ -49,6 +53,7 @@ const toArtifact = (r: Row): Artifact => ({
   workspace: r.workspace,
   name: r.name,
   version: r.version,
+  network: r.network,
   updatedAt: r.updated_at,
 });
 
@@ -125,12 +130,19 @@ export class ArtifactStore {
 
   remove(id: string): void {
     this.sql.exec('DELETE FROM artifact_state WHERE artifact = ?', id);
+    this.sql.exec('DELETE FROM artifact_network WHERE artifact = ?', id);
     this.sql.exec('DELETE FROM artifact_versions WHERE artifact = ?', id);
     this.sql.exec('DELETE FROM artifacts WHERE id = ?', id);
   }
 
   removeWorkspace(workspace: string): void {
     for (const { id } of this.list(workspace)) this.remove(id);
+  }
+
+  /** 許可する版は 1 つだけ。null で取り消す */
+  setNetwork(id: string, version: number | null): void {
+    this.sql.exec('DELETE FROM artifact_network WHERE artifact = ?', id);
+    if (version !== null) this.sql.exec('INSERT INTO artifact_network (artifact, version) VALUES (?, ?)', id, version);
   }
 
   revision(id: string): number {

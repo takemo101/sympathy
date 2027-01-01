@@ -496,7 +496,7 @@ const AddAdminKey = ({ error }: { error: string | null }) => (
 
 const RemoveAdminKey = ({ adminKey }: { adminKey: AdminKey }) => (
   <Modal id="remove-admin-key" title={`管理者の鍵 ${adminKey.name} を取り消しますか`} open back="/admin">
-    <p>この鍵では管理できなくなります。この鍵で追加した端末・招待・接続先は残ります。</p>
+    <p>この鍵では管理できなくなります。この鍵で追加した端末と招待、許可した外部通信は残ります。</p>
     <form class="modal-actions" method="post" action={`/admin/admin-keys/${adminKey.id}/delete`}>
       <a class="button quiet" href="/admin">
         やめる
