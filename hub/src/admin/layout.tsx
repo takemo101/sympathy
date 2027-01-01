@@ -14,7 +14,7 @@ export interface Shell {
 
 /** いま見ている場所（サイドバーの印） */
 export interface Here {
-  readonly section?: 'chat' | 'machines' | 'history' | 'files' | 'people';
+  readonly section?: 'chat' | 'machines' | 'history' | 'files' | 'people' | 'connections';
   readonly workspace?: string;
   readonly session?: string;
 }
@@ -145,6 +145,11 @@ const Sidebar = ({ nav, here, viewer }: { nav: Nav; here: Here; viewer: Shell['v
       <a href="/admin/files" aria-current={current(here.section === 'files')}>
         ファイル
       </a>
+      {viewer.admin && (
+        <a href="/admin/connections" aria-current={current(here.section === 'connections')}>
+          接続先
+        </a>
+      )}
       {viewer.team && viewer.admin && (
         <a href="/admin/people" aria-current={current(here.section === 'people')}>
           メンバー
@@ -207,7 +212,7 @@ export function scopeQuery(scope: Scope | null): string {
   return `?${new URLSearchParams(session === null ? { workspace } : { workspace, session })}`;
 }
 
-const VIEWS = { chat: 'チャット', files: 'ファイル', history: '履歴' } as const;
+const VIEWS = { chat: 'チャット', files: 'ファイル', artifacts: 'アーティファクト', history: '履歴' } as const;
 
 /** ワークスペースかセッションの中の、表示の切り替え */
 export const Tabs = ({ scope, view }: { scope: Scope; view: keyof typeof VIEWS }) => {
@@ -216,10 +221,12 @@ export const Tabs = ({ scope, view }: { scope: Scope; view: keyof typeof VIEWS }
     chat,
     files: `/admin/files${scopeQuery(scope)}`,
     history: `/admin/messages${scopeQuery(scope)}`,
+    // アーティファクトは、セッションではなくワークスペースのもの
+    artifacts: `/admin/artifacts${scopeQuery({ workspace: scope.workspace, session: null })}`,
   };
   return (
     <nav class="tabs" aria-label="表示の切り替え">
-      {(['chat', 'files', 'history'] as const).map((key) => (
+      {(['chat', 'files', 'artifacts', 'history'] as const).map((key) => (
         <a href={hrefs[key]} aria-current={current(key === view)}>
           {VIEWS[key]}
         </a>
@@ -340,6 +347,7 @@ export const Page = ({
   refresh,
   script,
   tools,
+  fill,
   children,
 }: PropsWithChildren<{
   shell: Shell;
@@ -348,6 +356,8 @@ export const Page = ({
   refresh?: number | undefined;
   script?: string;
   tools?: Child;
+  /** 本文を読み幅に収めず、残りの高さいっぱいに使う */
+  fill?: boolean;
 }>) => (
   <AppShell shell={shell} here={here} title={title} refresh={refresh} script={script}>
     <header class="bar">
@@ -355,8 +365,12 @@ export const Page = ({
       <h1>{title}</h1>
       {tools}
     </header>
-    <div class="scroll">
-      <div class="page">{children}</div>
-    </div>
+    {fill ? (
+      <div class="fill">{children}</div>
+    ) : (
+      <div class="scroll">
+        <div class="page">{children}</div>
+      </div>
+    )}
   </AppShell>
 );

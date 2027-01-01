@@ -25,6 +25,8 @@ import {
   SUBPROTOCOL,
   utf8Length,
 } from '../../shared/protocol.ts';
+import { ArtifactDb } from './artifact-db.ts';
+import { type Artifact, type ArtifactState, ArtifactStore, type ArtifactVersion } from './artifacts.ts';
 import {
   ChatStore,
   fitHistory,
@@ -35,7 +37,9 @@ import {
   titleFrom,
   type Workspace,
 } from './chat.ts';
+import { type ApiResponse, type Connection, type ConnectionInput, Connections } from './connections.ts';
 import type { Env } from './env.ts';
+import { parseMarkdown } from './fences.ts';
 import { type FileList, FileStore, fileType, type StoredFile } from './files.ts';
 import { ADMIN, type Invite, type Member as Joined, PeopleStore, type Person } from './people.ts';
 import { generateKey, sha256Hex } from './secret.ts';
@@ -194,6 +198,7 @@ export interface ChatView {
     /** 宛先ごとの、モデルと思考の深さの選択肢 */
     readonly options: Record<string, AgentOptions>;
     /** 開いているセッション（なければワークスペース全体）を消したときの影響 */
+    readonly artifacts: Artifact[];
     readonly impact: Impact;
   };
 }
@@ -275,11 +280,24 @@ function drop(ws: WebSocket, code: number, reason: string): void {
   ws.close(code, reason);
 }
 
+/** アプリからの要求（JSON の文字列）。形は、受け取る側が確かめる */
+function appRequest(text: string): { value: unknown } | { error: string } {
+  if (text.length > LIMITS.appRequest) return { error: '要求が大きすぎます' };
+  try {
+    return { value: JSON.parse(text) as unknown };
+  } catch {
+    return { error: '要求は JSON にしてください' };
+  }
+}
+
 export class Hub extends DurableObject<Env> {
   private readonly store: Store;
   private readonly chatStore: ChatStore;
   private readonly fileStore: FileStore;
   private readonly people: PeopleStore;
+  private readonly artifacts: ArtifactStore;
+  private readonly records: ArtifactDb;
+  private readonly connections: Connections;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -287,6 +305,9 @@ export class Hub extends DurableObject<Env> {
     this.chatStore = new ChatStore(ctx.storage.sql);
     this.fileStore = new FileStore(ctx.storage.sql);
     this.people = new PeopleStore(ctx.storage.sql);
+    this.artifacts = new ArtifactStore(ctx.storage.sql);
+    this.records = new ArtifactDb(ctx.storage.sql);
+    this.connections = new Connections(ctx.storage.sql);
     // 生存確認で休止を解かない
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
   }
@@ -519,6 +540,192 @@ export class Hub extends DurableObject<Env> {
     for (const member of this.chatStore.members(workspace)) {
       if (this.owns(email, member.machine)) this.chatStore.removeMember(workspace, member);
     }
+  }
+
+  // 共有アーティファクト（F21）。ワークスペースを使える人と端末が、版を足し、状態を読み書きする
+
+  private artifactFor(person: Person, id: string): Artifact | null {
+    const artifact = this.artifacts.find(id);
+    return artifact !== null && this.sees(person, artifact.workspace) ? artifact : null;
+  }
+
+  artifactList(person: Person, workspace: string): Artifact[] | null {
+    return this.sees(person, workspace) && this.chatStore.hasWorkspace(workspace)
+      ? this.artifacts.list(workspace)
+      : null;
+  }
+
+  artifactPage(person: Person, id: string): { artifact: Artifact; versions: ArtifactVersion[] } | null {
+    const artifact = this.artifactFor(person, id);
+    return artifact === null ? null : { artifact, versions: this.artifacts.versions(id) };
+  }
+
+  /** `version` を省くと最新 */
+  artifactHtml(person: Person, id: string, version: number | null): string | null {
+    const artifact = this.artifactFor(person, id);
+    return artifact === null ? null : this.artifacts.html(id, version ?? artifact.version);
+  }
+
+  /** 新しく作るか、`id` のものに版を足す。見えないワークスペースやアーティファクトは null */
+  publishArtifact(input: {
+    person: Person;
+    workspace: string;
+    id: string | null;
+    name: string;
+    html: string;
+    /** 端末からなら、その呼び名。画面からは null（人の名前） */
+    by: string | null;
+  }): { id: string; version: number } | { error: string } | null {
+    const { person, workspace, name, html } = input;
+    if (!this.sees(person, workspace) || !this.chatStore.hasWorkspace(workspace)) return null;
+    if (html === '' || utf8Length(html) > LIMITS.artifact) {
+      return { error: `HTML は ${LIMITS.artifact / 1_000_000}MB までです（空にはできません）` };
+    }
+    if (this.artifactRoom() < utf8Length(html)) {
+      return { error: 'アーティファクトの保管がいっぱいです。管理者が不要なものを削除してください' };
+    }
+    const now = Date.now();
+    let id = input.id;
+    if (id === null) {
+      if (name === '') return { error: '名前を入力してください' };
+      if (this.artifacts.list(workspace).length >= LIMITS.artifacts) {
+        return { error: `アーティファクトは、ワークスペースごとに ${LIMITS.artifacts} 件までです` };
+      }
+      id = crypto.randomUUID();
+      this.artifacts.create(id, workspace, name, now);
+    } else if (this.artifacts.find(id)?.workspace !== workspace) return null;
+    const by = input.by ?? this.nameOf(person);
+    return { id, version: this.artifacts.addVersion(id, html, by, now, LIMITS.artifactVersions) };
+  }
+
+  /** 発言の ` ```html ` の n 番目と、そのワークスペース。セッションの発言でなければ null */
+  messageHtml(person: Person, id: string, n: number): { workspace: string; html: string } | null {
+    const message = this.message(person, id);
+    const workspace = message?.session == null ? null : this.chatStore.workspaceOf(message.session);
+    const fence = message === null ? undefined : parseMarkdown(message.body).html[n];
+    return workspace === null || fence === undefined ? null : { workspace, html: fence.text };
+  }
+
+  deleteArtifact(person: Person, id: string): string | null {
+    const artifact = this.artifacts.find(id);
+    if (person !== ADMIN || artifact === null) return null;
+    this.records.remove(id);
+    this.artifacts.remove(id);
+    return artifact.workspace;
+  }
+
+  /** `since` から変わっていなければ、番号だけ（`entries` は null） */
+  artifactState(
+    person: Person,
+    id: string,
+    since: number | null,
+  ): { revision: number; entries: ArtifactState['entries'] | null } | null {
+    if (this.artifactFor(person, id) === null) return null;
+    const revision = this.artifacts.revision(id);
+    return since === revision ? { revision, entries: null } : this.artifacts.state(id);
+  }
+
+  /** `value` は JSON の文字列。null なら項目を消す */
+  setArtifactState(
+    person: Person,
+    id: string,
+    key: string,
+    value: string | null,
+  ): { revision: number } | { error: string } | null {
+    if (this.artifactFor(person, id) === null) return null;
+    if (key === '' || key.length > LIMITS.stateKey) return { error: `項目の名前は 1〜${LIMITS.stateKey} 文字です` };
+    if (value !== null) {
+      if (value.length > LIMITS.stateValue) return { error: '値が大きすぎます' };
+      try {
+        JSON.parse(value);
+      } catch {
+        return { error: '値は JSON にしてください' };
+      }
+      const { count, size } = this.artifacts.others(id, key);
+      if (count >= LIMITS.stateKeys || size + key.length + value.length > LIMITS.stateTotal) {
+        return { error: '状態がいっぱいです。不要な項目を消してください' };
+      }
+    }
+    return { revision: this.artifacts.set(id, key, value) };
+  }
+
+  /** アーティファクト全体で、あと書き足せるバイト数（版と記録で共通） */
+  private artifactRoom(): number {
+    return LIMITS.artifactStorage - this.artifacts.used() - this.records.used();
+  }
+
+  // アーティファクトの表と、接続先（F22）
+
+  /** `request` は表の操作（JSON の文字列）。応答も JSON の文字列 */
+  artifactDb(person: Person, id: string, request: string): { value: string } | { error: string } | null {
+    if (this.artifactFor(person, id) === null) return null;
+    const parsed = appRequest(request);
+    if ('error' in parsed) return parsed;
+    const result = this.records.run(id, parsed.value, () => this.artifactRoom());
+    if ('error' in result) return result;
+    if (result.changed) this.artifacts.touch(id);
+    return { value: JSON.stringify(result.value) };
+  }
+
+  /** そのアーティファクトのワークスペースで使える接続先を呼ぶ */
+  async artifactApi(person: Person, id: string, request: string): Promise<ApiResponse | { error: string } | null> {
+    const artifact = this.artifactFor(person, id);
+    if (artifact === null) return null;
+    const parsed = appRequest(request);
+    return 'error' in parsed ? parsed : this.connections.call(artifact.workspace, parsed.value);
+  }
+
+  /**
+   * 端末に見せる接続先。URL は相手の名前（origin）まで：経路に秘密を含む URL（Webhook など）を渡さない
+   */
+  connectionsOf(person: Person, workspace: string): { name: string; origin: string; methods: string[] }[] {
+    if (!this.sees(person, workspace)) return [];
+    return this.connections
+      .of(workspace)
+      .map((c) => ({ name: c.name, origin: new URL(c.base).origin, methods: c.methods }));
+  }
+
+  connectionList(): { connections: Connection[]; workspaces: Workspace[] } {
+    return { connections: this.connections.list(), workspaces: this.chatStore.workspaces() };
+  }
+
+  /** 管理者が呼ぶ（画面の経路は管理者だけ） */
+  saveConnection(input: ConnectionInput): string | null {
+    return this.connections.save({
+      ...input,
+      workspaces: input.workspaces.filter((w) => this.chatStore.hasWorkspace(w)),
+    });
+  }
+
+  removeConnection(name: string): void {
+    this.connections.remove(name);
+  }
+
+  /**
+   * 端末の要求が使えるワークスペース。エージェント（`session` と `project`）は、そのセッションで参加しているもの。
+   * CLI は、持ち主が使えるもので、依頼か操作の許可が要る
+   */
+  artifactScope(
+    machine: string,
+    ask: { session: string | null; project: string | null; workspace: string | null; id: string | null },
+  ): { person: Person; workspace: string; by: string } | null {
+    const person = this.store.ownerOf(machine);
+    if (person === null) return null;
+    let workspace: string | null;
+    let by = `${machine}/${CLI_PROJECT}`;
+    if (ask.session !== null) {
+      const address = { machine, project: ask.project ?? '' };
+      workspace = this.chatStore.workspaceOf(ask.session);
+      if (workspace === null || !this.chatStore.hasMember(workspace, address)) return null;
+      by = formatAddress(address);
+    } else {
+      if (!this.store.mayReach(machine) && !this.store.mayManage(machine)) return null;
+      workspace = ask.workspace ?? (ask.id === null ? null : (this.artifacts.find(ask.id)?.workspace ?? null));
+    }
+    if (workspace === null || !this.sees(person, workspace)) return null;
+    // 別のワークスペースのものは、ID を知っていても使えない
+    if (ask.id !== null && this.artifacts.find(ask.id)?.workspace !== workspace) return null;
+    return { person, workspace, by };
   }
 
   // ここから下の public は、Worker（ファイルの HTTP と管理画面）が呼ぶ RPC
@@ -816,6 +1023,7 @@ export class Hub extends DurableObject<Env> {
         thread,
         options: this.store.options(),
         impact: this.impact(sessionId === null ? this.sessionIds(workspaceId) : [sessionId]),
+        artifacts: this.artifacts.list(workspaceId),
       },
     };
   }
@@ -860,6 +1068,9 @@ export class Hub extends DurableObject<Env> {
     const sessions = this.sessionIds(workspaceId);
     this.chatStore.deleteWorkspace(workspaceId);
     this.people.removeWorkspace(workspaceId);
+    for (const { id } of this.artifacts.list(workspaceId)) this.records.remove(id);
+    this.artifacts.removeWorkspace(workspaceId);
+    this.connections.removeWorkspace(workspaceId);
     await this.discard(sessions);
     return true;
   }

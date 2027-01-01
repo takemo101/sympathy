@@ -113,6 +113,10 @@ function filesBlock(files: readonly Received[]): string[] {
   ];
 }
 
+/** 共有アーティファクトはワークスペースのものなので、セッションの中でだけ案内する */
+const ARTIFACT_HINT =
+  '皆で使うページやアプリは、HTML ファイルを作って sympathy の publish_artifact で公開できます（list_artifacts で今あるものを確かめる）。';
+
 const ATTACH_HINT =
   '回答にファイルを添えるには、sympathy の attach_file(path) を使います（このプロジェクトの中のファイルを 5 個まで）。';
 
@@ -127,7 +131,7 @@ export function promptFor(
   files: readonly Received[],
 ): string {
   const hint = access === 'read' ? [readHint(readsByCommand)] : [];
-  const attachHint = rules?.attach === false ? [] : [ATTACH_HINT];
+  const attachHint = rules?.attach === false ? [] : [ATTACH_HINT, ...(message.session === null ? [] : [ARTIFACT_HINT])];
   const tail = [...historyBlock(history), ...filesBlock(files), '', fenced('BODY', message.body)];
   if (message.kind === 'reply')
     return [

@@ -44,6 +44,8 @@
 | F18 | 端末の認証：キーの入れ替えとサービストークン | [hub-admin](docs/features/hub-admin.md#f18-端末の認証キーの入れ替えとサービストークン) |
 | F19 | 端末からの投稿とワークスペースの操作 | [device-ops](docs/features/device-ops.md#f19-端末からの投稿とワークスペースの操作) |
 | F20 | 招待と、人ごとの権限 | [team](docs/features/team.md#f20-招待と人ごとの権限) |
+| F21 | 共有アーティファクト | [artifacts](docs/features/artifacts.md#f21-共有アーティファクト) |
+| F22 | アプリの表と外部 API | [artifacts](docs/features/artifacts.md#f22-アプリの表と外部-api) |
 
 ## 4. 非機能要件
 

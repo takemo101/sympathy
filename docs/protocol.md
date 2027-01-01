@@ -93,6 +93,21 @@
 | `POST /v1/workspaces/:id/sessions` | 作成。`title`・`talk` → `id` | 操作 |
 | `POST /v1/workspaces/:id/sessions/:session` | `title`・`talk` | 操作 |
 
+## 共有アーティファクト（HTTP）
+
+`/v1/artifacts`。認証は接続と同じ。エージェントは常駐が `session` と `project` を付けて呼び（そのセッションに参加しているものだけ）、CLI は `workspace` か ID で呼ぶ（依頼か操作の許可が要る）。指定は、GET は問い合わせ文字列、POST は本文。
+
+| 要求 | 内容 |
+|---|---|
+| `GET /v1/artifacts` | `artifacts`（一覧）と `connections`（使える接続先の `name`・`origin`・`methods`。経路とキーは含まない） |
+| `POST /v1/artifacts` | 公開。`name`・`html`・`id`（版を足すとき）→ `id`・`version` |
+| `GET /v1/artifacts/:id` | 最新の版の `html` |
+| `GET /v1/artifacts/:id/state` | `revision` と `state` |
+| `POST /v1/artifacts/:id/state` | `key` と `value`（JSON の文字列。null で消す） |
+| `POST /v1/artifacts/:id/db` | `request`（表の操作の JSON の文字列：`op`・`collection` と、`id`・`data`・`where`・`sort`・`desc`・`limit`・`offset`）→ `result`（JSON の文字列） |
+
+接続先の呼び出し（`sympathy.api`）は画面だけが行う。端末の経路はない。
+
 ## 監視
 
 - ハブは、機械ごとの接続開始・切断の時刻・常駐の版と、接続の出来事（接続・切断・置き換え・失効。新しい 100 件）を持つ。

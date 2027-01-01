@@ -35,6 +35,12 @@ export const USAGE = `使い方:
                                        [--model 値] [--effort 値]
   sympathy session create <ワークスペースID> [--title 題] [--talk on|off]
   sympathy session update <ワークスペースID> <セッションID> [--title 題] [--talk on|off]
+  sympathy artifact list <ワークスペースID>
+  sympathy artifact publish <ワークスペースID> <HTMLファイル> [--name 名前] [--id アーティファクトID]
+  sympathy artifact get <アーティファクトID>          最新の版の HTML を出す
+  sympathy artifact state <アーティファクトID>        共有状態を JSON で出す
+  sympathy artifact set <アーティファクトID> <項目> [JSONの値]    値を省くと消す
+  sympathy artifact db <アーティファクトID> <JSONの要求>    表の操作（{"op":"list","collection":"tasks"} など）
   sympathy log [-n 件数]
   sympathy access-token                Cloudflare Access のサービストークンを標準入力から読んで保存する（空で削除）
   sympathy claude-token                claude setup-token のトークンを標準入力から読んで保存する（空で削除）
@@ -281,10 +287,15 @@ function onOff(value: string, option: string): boolean {
 
 const workspacePath = (id: string): string => `/v1/workspaces/${encodeURIComponent(id)}`;
 
+/** 他の人が書いた文字を含む。JSON が逃がさない制御文字もあるので、端末に出すときは落とす */
+export function printJson(value: unknown): void {
+  const text = JSON.stringify(value, null, 2);
+  console.log(process.stdout.isTTY === true ? visible(text) : text);
+}
+
 async function workspaces(args: readonly string[]): Promise<void> {
   only(parseArgs(args, [], []), 0);
-  // 制御文字は、JSON の書き方で逃がされる
-  console.log(JSON.stringify(listField(await hubRequest('GET', '/v1/workspaces', null), 'workspaces'), null, 2));
+  printJson(listField(await hubRequest('GET', '/v1/workspaces', null), 'workspaces'));
 }
 
 async function workspace(args: readonly string[]): Promise<void> {
@@ -340,6 +351,37 @@ async function session(args: readonly string[]): Promise<void> {
   } else if (action === 'update') {
     const [id = '', sessionId = ''] = only(options, 2);
     await hubRequest('POST', `${workspacePath(id)}/sessions/${encodeURIComponent(sessionId)}`, body);
+  } else throw new Error(USAGE);
+}
+
+async function artifact(args: readonly string[]): Promise<void> {
+  const action = args[0] ?? '';
+  const options = parseArgs(args.slice(1), ['--name', '--id'], []);
+  const [first = '', second = '', third] = options.positional;
+  if (first === '') throw new Error(USAGE);
+  const of = (id: string): string => `/v1/artifacts/${encodeURIComponent(id)}`;
+  if (action === 'list') {
+    printJson(await hubRequest('GET', `/v1/artifacts?workspace=${encodeURIComponent(first)}`, null));
+  } else if (action === 'publish') {
+    const html = readFileSync(second, 'utf8');
+    if (utf8Length(html) > LIMITS.artifact) throw new Error('HTML は 1MB までです');
+    const name = options.values.get('--name') ?? basename(second).replace(/\.html?$/i, '');
+    const id = options.values.get('--id') ?? '';
+    const done = await hubRequest('POST', '/v1/artifacts', { workspace: first, id, name, html });
+    console.log(textField(done, 'id'));
+  } else if (action === 'get') {
+    const raw = textField(await hubRequest('GET', of(first), null), 'html');
+    // 端末に出すときは、他の人が書いた制御文字で端末を操作させない
+    process.stdout.write(process.stdout.isTTY === true ? visible(raw) : raw);
+  } else if (action === 'state') {
+    printJson(field(await hubRequest('GET', `${of(first)}/state`, null), 'state'));
+  } else if (action === 'db') {
+    const done = await hubRequest('POST', `${of(first)}/db`, { request: second });
+    const result = textField(done, 'result');
+    console.log(process.stdout.isTTY === true ? visible(result) : result);
+  } else if (action === 'set') {
+    if (second === '') throw new Error(USAGE);
+    await hubRequest('POST', `${of(first)}/state`, { key: second, value: third ?? null });
   } else throw new Error(USAGE);
 }
 
@@ -416,6 +458,7 @@ export async function runCli(command: string, args: readonly string[]): Promise<
     else if (command === 'workspaces') await workspaces(args);
     else if (command === 'workspace') await workspace(args);
     else if (command === 'session') await session(args);
+    else if (command === 'artifact') await artifact(args);
     else if (command === 'log') showLog(args);
     else if (command === 'access-token') await accessToken(args);
     else if (command === 'claude-token') await claudeToken(args);

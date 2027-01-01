@@ -159,6 +159,14 @@ function drawMermaid(box: HTMLElement, source: string): void {
   });
 }
 
+/** この HTML を、ワークスペースのアーティファクトに残す（F21） */
+function saveLink(messageId: string, index: number): HTMLElement {
+  const link = el('a', 'button quiet sm', '保存');
+  link.href = `/admin/artifacts/new?message=${encodeURIComponent(messageId)}&n=${index}`;
+  link.title = 'アーティファクトに保存';
+  return link;
+}
+
 function htmlFrame(messageId: string, index: number, source: string): HTMLElement {
   const box = el('div', 'htmlbox');
   const frame = document.createElement('iframe');
@@ -181,6 +189,7 @@ function htmlFrame(messageId: string, index: number, source: string): HTMLElemen
     el('span', '', 'HTML（隔離して実行）'),
     toggle,
     copyButton(() => source),
+    saveLink(messageId, index),
   );
   box.append(bar, frame, code);
   return box;

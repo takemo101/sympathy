@@ -51,6 +51,27 @@ export const LIMITS = {
   storage: 8_000_000_000,
   /** 保管の日数 */
   fileDays: 30,
+  /** 共有アーティファクト（F21）：HTML 1 版の大きさ・残す版の数・ワークスペースあたりの数 */
+  artifact: 1_000_000,
+  artifactVersions: 100,
+  artifacts: 200,
+  /** 全部の版の合計。ハブの保存（全員で 1 つ）を埋めさせない */
+  artifactStorage: 500_000_000,
+  /** アーティファクトの表（F22）：件数・1 件の大きさ */
+  records: 10_000,
+  record: 64_000,
+  /** 1 回の一覧で返す記録の合計（文字数） */
+  listed: 2_000_000,
+  /** アプリからの要求（表の操作・接続先の呼び出し） */
+  appRequest: 256_000,
+  /** 接続先の呼び出し（F22）：送る本文・受ける応答 */
+  apiRequest: 64_000,
+  apiResponse: 1_000_000,
+  /** 共有状態：項目の名前と値の大きさ・項目の数・合計 */
+  stateKey: 100,
+  stateValue: 64_000,
+  stateKeys: 500,
+  stateTotal: 256_000,
   /** ファイル名の UTF-8 のバイト数 */
   fileName: 200,
 } as const;

@@ -11,6 +11,9 @@ export const jst = (at: number): string =>
 
 const Time = ({ at }: { at: number }) => <span class="nowrap">{`${jst(at)} JST`}</span>;
 
+/** 一覧用の短い時刻（日本時間の `MM/DD HH:MM`） */
+export const shortTime = (at: number): string => jst(at).slice(5, 16).replace('-', '/');
+
 /** 常駐の時計とハブの時計がずれても、負の値は出さない */
 function duration(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));

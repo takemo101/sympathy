@@ -164,7 +164,11 @@ async function turn(body: string, prompt: string): Promise<string> {
       if (chosen !== 'allow_once') return 'cancelled';
       say(`ran ${rest}\n`);
     } else if (name === '@claude-token') say(`token=${process.env.CLAUDE_CODE_OAUTH_TOKEN ?? '-'}\n`);
-    else if (name === '@keychain')
+    else if (name === '@mcp') {
+      // @mcp <道具> <引数の JSON>
+      const gap = rest.indexOf(' ');
+      say(`${await mcp(rest.slice(0, gap), JSON.parse(rest.slice(gap + 1)))}\n`);
+    } else if (name === '@keychain')
       throw new Error("Internal error: Failed to refresh OAuth token: can't save to the Keychain");
     else if (name === '@sh') {
       const result = spawnSync('/bin/sh', ['-c', rest], { encoding: 'utf8' });

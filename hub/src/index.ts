@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { passesAccess } from './access.ts';
 import { admin } from './admin/routes.tsx';
+import { artifacts } from './artifact-http.ts';
 import { type Env, hubOf } from './env.ts';
 import { downloadByMachine, uploadFromMachine } from './file-http.ts';
 import { manage } from './manage-http.ts';
@@ -28,6 +29,7 @@ app.post('/v1/files', (c) => uploadFromMachine(c.env, c.req.raw));
 app.get('/v1/files/:id', (c) => downloadByMachine(c.env, c.req.raw, c.req.param('id')));
 
 app.route('/v1/workspaces', manage);
+app.route('/v1/artifacts', artifacts);
 app.route('/admin', admin);
 
 export default app;

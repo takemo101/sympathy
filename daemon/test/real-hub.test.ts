@@ -187,6 +187,43 @@ describe.skipIf(process.platform !== 'darwin')('compiled daemons against the rea
     expect(page).toContain('受けた');
   });
 
+  it('publishes a shared artifact from an agent and shares its state with the command line', async () => {
+    await hub.admin('/admin/machines/mac1/manage', { manage: 'on' });
+    const workspace = (await output(a, ['workspace', 'create', '共有'])).trim();
+    await a.cli(['workspace', 'add', workspace, 'mac2/api']);
+    const session = (await output(a, ['session', 'create', workspace])).trim();
+    writeFileSync(join(apiDir, 'board.html'), '<h1>板</h1>');
+    /** api のエージェントに道具を使わせて、結果の文を返す */
+    const ask = async (tool: string, args: object): Promise<string> => {
+      const line = `@mcp ${tool} ${JSON.stringify(args)}`;
+      const { stdout } = await a.cli(['send', 'mac2/api', line, '--session', session, '--wait']);
+      const result: { content: { text: string }[]; isError?: boolean } = JSON.parse(stdout);
+      expect(result.isError ?? false).toBe(false);
+      return result.content[0]?.text ?? '';
+    };
+    // 読み取り専用のプロジェクトでも、作った HTML は公開できる
+    const published = await ask('publish_artifact', { path: 'board.html', name: '進捗' });
+    const id = /id: ([0-9a-f-]+)/.exec(published)?.[1] ?? '';
+    expect(published).toContain('版 1');
+    expect(await ask('list_artifacts', {})).toContain(`${id}\t進捗\t版 1`);
+    expect(await ask('read_artifact', { id })).toContain('<h1>板</h1>');
+    await ask('set_artifact_state', { id, key: 'agent', value: '{"ok":true}' });
+
+    expect((await a.cli(['artifact', 'set', id, 'cli', '2'])).code).toBe(0);
+    expect(JSON.parse(await output(a, ['artifact', 'state', id]))).toEqual({ agent: { ok: true }, cli: 2 });
+    expect(await ask('artifact_state', { id })).toContain('"cli":2');
+    writeFileSync(join(webDir, 'next.html'), '<h1>次</h1>');
+    await a.cli(['artifact', 'publish', workspace, join(webDir, 'next.html'), '--id', id]);
+    expect(await output(a, ['artifact', 'get', id])).toBe('<h1>次</h1>');
+    expect(await output(a, ['artifact', 'list', workspace])).toContain('"version": 2');
+
+    // 表は、エージェントと CLI で同じもの
+    const added = await ask('artifact_db', { id, request: '{"op":"add","collection":"tasks","data":{"title":"PV"}}' });
+    expect(JSON.parse(added)).toMatchObject({ title: 'PV' });
+    const listed = await output(a, ['artifact', 'db', id, '{"op":"list","collection":"tasks"}']);
+    expect(JSON.parse(listed)).toMatchObject([{ title: 'PV' }]);
+  });
+
   it('cancels a running request when the owner deletes it', async () => {
     const id = (await output(a, ['send', 'mac2/api', '@sleep 60000'])).trim();
     await appears(b, ['status'], `処理中 ${id}`);

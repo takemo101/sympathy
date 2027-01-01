@@ -34,9 +34,9 @@ import {
 import { checkAttachment, inboxDir, pruneInbox, type Received, readAttachment, receiveFiles } from './attachments.ts';
 import { type Config, loadConfig, type Project, saveConfig } from './config.ts';
 import { ensureHome, selfCommand, socketPath, VERSION } from './files.ts';
-import { connectHub, type HubClient, uploadFile } from './hub.ts';
+import { connectHub, type HubClient, hubJson, uploadFile } from './hub.ts';
 import { IpcError, type IpcRequest, serveIpc } from './ipc.ts';
-import { messageOf, textField } from './json.ts';
+import { field, messageOf, textField } from './json.ts';
 import { promptFor } from './prompt.ts';
 import {
   conversationKey,
@@ -827,6 +827,45 @@ export async function runDaemon(): Promise<void> {
     return {};
   };
 
+  /** 共有アーティファクト（F21）。セッションと送り主は、ここで決める（道具の引数は信じない） */
+  const artifactCall = async (slot: Slot, turn: Turn, call: IpcRequest, action: string): Promise<unknown> => {
+    const session = turn.message.session;
+    if (session === null) throw new IpcError(409, 'アーティファクトは、ワークスペースのセッションの中でだけ使えます');
+    const project = slot.name;
+    const context = `session=${encodeURIComponent(session)}&project=${encodeURIComponent(project)}`;
+    const api = async (method: string, path: string, body: Record<string, unknown> | null): Promise<unknown> => {
+      try {
+        return await hubJson(config.hub ?? '', config.key ?? '', config.access, method, path, body);
+      } catch (e) {
+        throw new IpcError(502, messageOf(e));
+      }
+    };
+    if (action === 'list') return api('GET', `/v1/artifacts?${context}`, null);
+    const id = textField(call.body, 'id');
+    if (action === 'publish') {
+      assertAttachable(turn);
+      const { file } = checkAttachment(turn.root, textField(call.body, 'path'));
+      const bytes = await readAttachment(turn.root, home, file);
+      if (bytes.length > LIMITS.artifact) throw new IpcError(413, 'HTML は 1MB までです');
+      const html = Buffer.from(bytes).toString('utf8');
+      return api('POST', '/v1/artifacts', { session, project, id, name: textField(call.body, 'name'), html });
+    }
+    if (id === '') throw new IpcError(400, 'id がありません');
+    const path = `/v1/artifacts/${encodeURIComponent(id)}`;
+    if (action === 'read') return api('GET', `${path}?${context}`, null);
+    if (action === 'state') return api('GET', `${path}/state?${context}`, null);
+    if (action === 'db')
+      return api('POST', `${path}/db`, { session, project, request: textField(call.body, 'request') });
+    if (action !== 'set') throw new IpcError(404, `知らない要求です：${action}`);
+    const value = field(call.body, 'value');
+    return api('POST', `${path}/state`, {
+      session,
+      project,
+      key: textField(call.body, 'key'),
+      value: typeof value === 'string' ? value : null,
+    });
+  };
+
   /** `sympathy mcp` の要求。送り主と cause は、ここで決める（道具の引数は信じない） */
   const asAgent = async (slot: Slot, call: IpcRequest): Promise<unknown> => {
     const turn = slot.turn;
@@ -840,6 +879,8 @@ export async function runDaemon(): Promise<void> {
       return sendMessage(slot.name, call, turn.message.id, 0, attach);
     }
     if (route === 'POST /agent/attach') return attachToReply(slot, turn, call);
+    const artifact = /^POST \/agent\/artifacts\/([a-z]+)$/.exec(route)?.[1];
+    if (artifact !== undefined) return artifactCall(slot, turn, call, artifact);
     throw new IpcError(404, `知らない要求です：${route}`);
   };
 

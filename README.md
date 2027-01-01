@@ -40,6 +40,10 @@ claude setup-token && ./dist/sympathy claude-token   # Claude を使う場合。
 
 管理者が招待した人も、招待されたワークスペースで使える（ログインは Cloudflare Access）。招待した人は、参加させた端末のエージェントに依頼でき、その端末のファイルを読めるので、信頼できる人だけを招待する。[招待と権限](docs/features/team.md)。手元では `pnpm run demo -- --team` で試せる。
 
+## 共有アーティファクト
+
+ワークスペースの皆が開ける HTML のページやアプリ（チェックリストや進捗ボードなど）を残し、状態を共有できる。エージェントに「公開して」と頼むか、会話の HTML の「保存」を使う。アプリは記録の表を持てるほか、管理者が「接続先」の画面で登録した外部 API を呼べる。[共有アーティファクト](docs/features/artifacts.md)。
+
 ## エージェントから使う
 
 エージェントに [skills/sympathy](skills/sympathy/SKILL.md) を渡すと、依頼・セッションへの投稿・ワークスペースの用意を CLI でできる。たとえば Claude Code では次のとおり。

@@ -7,19 +7,26 @@ import { receiveFile, serveFile } from '../file-http.ts';
 import type { Scope } from '../hub.ts';
 import { sameSecret } from '../secret.ts';
 import { OWNER_ADDRESS } from '../store.ts';
+import { artifactPages } from './artifact-routes.tsx';
 import { signIn } from './auth.tsx';
 import { chat } from './chat-routes.tsx';
 import { type AdminEnv, notFound, shellOf } from './common.tsx';
+import { connectionPages } from './connection-routes.tsx';
 import { FilesPage } from './file-views.tsx';
+import { FRAME_CSP, FRAME_HEAD } from './frame.ts';
 import { people } from './people-routes.tsx';
 import { endSession, startSession } from './session.ts';
 import { KeyPage, LoginPage, MessagePage, MessagesPage, NoticePage, OverviewPage } from './views.tsx';
 
 export const admin = new Hono<AdminEnv>();
 
-function contentPolicy(page: 'chat' | undefined, nonce: string, origin: string): string {
+function contentPolicy(page: 'chat' | 'artifact' | undefined, nonce: string, origin: string): string {
   // スクリプトは、同じサーバーの静的ファイルだけ。インラインと eval は許さない
   const base = "default-src 'none'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+  // アーティファクトの画面は、状態の読み書きと、自分の枠だけ。枠が別の場所へ移るのも止める
+  if (page === 'artifact') {
+    return `${base}; style-src 'nonce-${nonce}'; connect-src 'self'; frame-src ${origin}/admin/artifacts/`;
+  }
   if (page !== 'chat') return `${base}; style-src 'nonce-${nonce}'`;
   // Mermaid は、図の中に `<style>` と `style` 属性を作るので、style だけ緩める。
   // 本文の `style` は無害化で落とし、外への読み込みは `default-src 'none'` が止める。
@@ -27,12 +34,6 @@ function contentPolicy(page: 'chat' | undefined, nonce: string, origin: string):
   const files = `${origin}/admin/files/`;
   return `${base}; style-src 'unsafe-inline'; connect-src 'self'; img-src data: ${files}; media-src ${files}; frame-src ${origin}/admin/messages/`;
 }
-
-/** 本文の HTML を動かす枠（ADR-0012）。オリジンのない文書にし、通信と外の読み込みを止める */
-const FRAME_CSP =
-  "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
-/** 枠の高さを中身に合わせるために知らせる */
-const FRAME_HEAD = `<!doctype html><meta charset="utf-8"><script>addEventListener('load',()=>{const send=()=>parent.postMessage({sympathyHeight:Math.ceil(document.documentElement.getBoundingClientRect().height)},'*');new ResizeObserver(send).observe(document.documentElement);send()})</script>`;
 
 admin.use('*', async (c, next) => {
   const nonce = crypto.randomUUID();
@@ -254,5 +255,7 @@ admin.post('/files/:id/delete', async (c) => {
 
 admin.route('/chat', chat);
 admin.route('/', people);
+admin.route('/artifacts', artifactPages);
+admin.route('/connections', connectionPages);
 
 admin.all('*', notFound);

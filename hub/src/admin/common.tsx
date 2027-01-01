@@ -16,7 +16,7 @@ export type AdminEnv = {
     /** 誰として操作するか（`ADMIN` は管理者）と、招待した人も使うハブでのログインのメールアドレス */
     person: Person;
     email: string | null;
-    page?: 'chat' | 'frame' | 'file';
+    page?: 'chat' | 'frame' | 'file' | 'artifact';
   };
 };
 

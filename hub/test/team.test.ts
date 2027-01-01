@@ -1,4 +1,6 @@
 // 招待した人も使うハブ（F20）：人ごとのログインと、招待されたワークスペースと自分の端末だけの権限
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { KEY_PREFIX, SUBPROTOCOL } from '../../shared/protocol.ts';
 import { startFakeAccess } from './fake-access.ts';
@@ -288,5 +290,273 @@ describe('招待した人も使うハブ', () => {
     const detail = await text(member('/admin/projects/second-mac/app'));
     expect(detail).not.toContain('端末あて');
     expect(await status(member(session))).toBe(404);
+  });
+});
+
+describe('共有アーティファクト', () => {
+  /** 画面と同じ、HTML ファイルの追加 */
+  const upload = (email: string, workspaceId: string, name: string, html: string, id = '') => {
+    const form = new FormData();
+    form.set('workspace', workspaceId);
+    form.set('name', name);
+    form.set('id', id);
+    form.set('file', new File([html], 'app.html', { type: 'text/html' }));
+    return fetch(`${hub.origin}/admin/artifacts`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'Cf-Access-Jwt-Assertion': access.token({ aud: [AUDIENCE], email }), Origin: hub.origin },
+      body: form,
+    });
+  };
+  const write = (email: string, path: string, key: string, value: string | null) =>
+    fetch(`${hub.origin}${path}/state`, {
+      method: 'POST',
+      headers: {
+        'Cf-Access-Jwt-Assertion': access.token({ aud: [AUDIENCE], email }),
+        Origin: hub.origin,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ key, value }),
+    });
+
+  it('ワークスペースを使える人と端末だけが、版を足し、状態を共有する', async () => {
+    const email = 'maker@example.com';
+    const member = as(email);
+    const joined = await workspace('作る');
+    const closed = await workspace('よそ');
+    const link = linkOf(await text(admin('/admin/people/invite', { workspace: idOf(joined) })));
+    await member(link, { name: '作り手' });
+    const invite = /name="invite" value="([0-9a-f]+)"/.exec(await text(admin('/admin/people')))?.[1] ?? '';
+    await admin('/admin/people/approve', { invite });
+
+    const created = await upload(email, idOf(joined), '進捗', '<h1>v1</h1>');
+    const path = created.headers.get('Location') ?? '';
+    expect(path).toMatch(/^\/admin\/artifacts\//);
+    expect((await upload(email, idOf(closed), 'x', '<p>x</p>')).status).toBe(404);
+    await upload(OWNER, idOf(joined), '', '<h1>v2</h1>', idOf(path));
+
+    // 枠は、通信できない隔離した文書で、状態の橋渡しを持つ
+    const frame = await member(`${path}/frame`);
+    expect(frame.headers.get('Content-Security-Policy')).toContain(
+      "sandbox allow-scripts allow-forms; default-src 'none'",
+    );
+    expect(frame.headers.get('Content-Security-Policy')).toContain("form-action 'none'");
+    const document = await frame.text();
+    expect(document).toContain('window.sympathy=');
+    expect(document).toContain('<h1>v2</h1>');
+    expect(await text(member(`${path}/frame?v=1`))).toContain('<h1>v1</h1>');
+    expect(await text(member(path))).toContain('版 2（管理者');
+
+    expect((await write(email, path, 'task1', '{"done":true}')).status).toBe(200);
+    expect((await write(OWNER, path, 'note', '"hi"')).status).toBe(200);
+    expect((await write(email, path, 'bad', 'not json')).status).toBe(400);
+    expect((await write(email, path, 'big', JSON.stringify('x'.repeat(70_000)))).status).toBe(400);
+    const state: { revision: number; state?: unknown } = await (await member(`${path}/state`)).json();
+    expect(state.state).toEqual({ note: 'hi', task1: { done: true } });
+    const unchanged: object = await (await member(`${path}/state?since=${state.revision}`)).json();
+    expect(unchanged).toEqual({ revision: state.revision });
+    await write(email, path, 'note', null);
+    const after: { state: unknown } = await (await member(`${path}/state?since=${state.revision}`)).json();
+    expect(after.state).toEqual({ task1: { done: true } });
+
+    // 招待されていないワークスペースのものは、見えも触れもしない
+    const other = (await upload(OWNER, idOf(closed), '内緒', '<p>secret</p>')).headers.get('Location') ?? '';
+    for (const p of [other, `${other}/frame`, `${other}/state`, `/admin/artifacts?workspace=${idOf(closed)}`]) {
+      expect([p, await status(member(p))]).toEqual([p, 404]);
+    }
+    expect((await write(email, other, 'k', '1')).status).toBe(404);
+    expect(await status(member(`${path}/delete`, {}))).toBe(404);
+
+    // 端末：エージェントは参加しているセッションで、CLI は許可があるときに使える
+    const device = await machine(email, 'maker-mac', 'app', 'outside');
+    await member(`${joined}/members`, { member: 'maker-mac/app' });
+    const session = idOf((await member(joined, {})).headers.get('Location') ?? '');
+    const call = (route: string, body?: object) =>
+      fetch(`${hub.origin}/v1/artifacts${route}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { Authorization: `Bearer ${device.key}` },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    const agent = { session, project: 'app' };
+    const query = `session=${session}&project=app`;
+    const published: { id: string } = await (await call('', { ...agent, name: '端末から', html: '<p>d</p>' })).json();
+    expect(await (await call(`/${published.id}?${query}`)).json()).toEqual({ html: '<p>d</p>' });
+    expect((await call(`/${published.id}/state`, { ...agent, key: 'k', value: '1' })).status).toBe(200);
+    expect(await (await call(`/${published.id}/state?${query}`)).json()).toMatchObject({ state: { k: 1 } });
+    expect((await call(`/${published.id}?session=${session}&project=outside`)).status).toBe(404);
+    expect((await call(`/${idOf(other)}?${query}`)).status).toBe(404);
+    expect((await call(`?workspace=${idOf(joined)}`)).status).toBe(404);
+    await member('/admin/machines/maker-mac/reach', { reach: 'on' });
+    expect((await call(`?workspace=${idOf(joined)}`)).status).toBe(200);
+    expect((await call(`?workspace=${idOf(closed)}`)).status).toBe(404);
+    expect((await call(`/${idOf(other)}`)).status).toBe(404);
+
+    // 管理者は削除できる。ワークスペースを消すと、一緒に消える
+    expect(await status(admin(`${path}/delete`, {}))).toBe(303);
+    expect(await status(member(path))).toBe(404);
+    await admin(`${closed}/delete`, {});
+    expect(await status(admin(other))).toBe(404);
+  });
+
+  /** 画面の橋渡しと同じ、JSON の要求 */
+  const post = (email: string, path: string, body: object) =>
+    fetch(`${hub.origin}${path}`, {
+      method: 'POST',
+      headers: {
+        'Cf-Access-Jwt-Assertion': access.token({ aud: [AUDIENCE], email }),
+        Origin: hub.origin,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  const json = async (response: Promise<Response>): Promise<unknown> => (await response).json();
+
+  it('表は、ワークスペースを使える人が読み書きする', async () => {
+    const email = 'table@example.com';
+    const member = as(email);
+    const joined = await workspace('表');
+    const closed = await workspace('表のよそ');
+    const link = linkOf(await text(admin('/admin/people/invite', { workspace: idOf(joined) })));
+    await member(link, { name: '表の人' });
+    const page = await text(admin('/admin/people'));
+    await admin('/admin/people/approve', { invite: /name="invite" value="([0-9a-f]+)"/.exec(page)?.[1] ?? '' });
+    const path = (await upload(email, idOf(joined), '在庫', '<p>t</p>')).headers.get('Location') ?? '';
+    const other = (await upload(OWNER, idOf(closed), '内緒', '<p>s</p>')).headers.get('Location') ?? '';
+    const db = (request: object) => post(email, `${path}/db`, { collection: 'items', ...request });
+
+    const revision = async () => ((await json(member(`${path}/state`))) as { revision: number }).revision;
+    const before = await revision();
+    const apple = (await json(db({ op: 'add', data: { name: 'りんご', count: 3, sold: false } }))) as { id: string };
+    expect(await revision()).toBeGreaterThan(before);
+    await db({ op: 'add', data: { name: 'みかん', count: 10, sold: true } });
+    await db({ op: 'add', data: { name: 'ぶどう', count: 1, sold: false } });
+
+    const names = async (query: object) =>
+      ((await json(db({ op: 'list', ...query }))) as { name: string }[]).map((r) => r.name);
+    expect(await names({})).toEqual(['りんご', 'みかん', 'ぶどう']);
+    expect(await names({ where: { sold: false }, sort: 'count' })).toEqual(['ぶどう', 'りんご']);
+    expect(await names({ sort: 'count', desc: true, limit: 2 })).toEqual(['みかん', 'りんご']);
+    expect(await names({ where: { count: 10 } })).toEqual(['みかん']);
+
+    // 更新は、指定した項目だけ。id は書き換わらない
+    await db({ op: 'update', id: apple.id, data: { count: 2, id: 'x' } });
+    expect(await json(db({ op: 'get', id: apple.id }))).toEqual({
+      id: apple.id,
+      name: 'りんご',
+      count: 2,
+      sold: false,
+    });
+    expect(await json(db({ op: 'remove', id: apple.id }))).toBe(true);
+    expect(await names({})).toEqual(['みかん', 'ぶどう']);
+
+    for (const bad of [
+      { op: 'add', data: 'text' },
+      { op: 'add', data: { big: 'x'.repeat(70_000) } },
+      { op: 'list', where: { 'a"]': 1 } },
+      { op: 'list', collection: 'Bad Name' },
+      { op: 'update', id: apple.id, data: {} },
+      { op: 'drop', id: apple.id },
+    ]) {
+      expect([bad.op, (await db(bad)).status]).toEqual([bad.op, 400]);
+    }
+    expect((await post(email, `${other}/db`, { op: 'list', collection: 'items' })).status).toBe(404);
+    expect((await db({ op: 'add', data: { big: 'x'.repeat(300_000) } })).status).toBe(413);
+  });
+
+  it('接続先は管理者が登録し、許した範囲だけをハブが呼ぶ', async () => {
+    const seen: { method: string | undefined; url: string | undefined; key: string | undefined }[] = [];
+    const upstream = createServer((request, response) => {
+      const key = request.headers['x-key'];
+      seen.push({ method: request.method, url: request.url, key: typeof key === 'string' ? key : undefined });
+      // `Bearer` の後ろだけを返す相手もいる
+      const token = String(key).split(' ')[1];
+      response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ echo: key, token }));
+    });
+    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/api`;
+    try {
+      const email = 'caller@example.com';
+      const member = as(email);
+      const joined = await workspace('呼ぶ');
+      const closed = await workspace('呼ばない');
+      const link = linkOf(await text(admin('/admin/people/invite', { workspace: idOf(joined) })));
+      await member(link, { name: '呼ぶ人' });
+      const page = await text(admin('/admin/people'));
+      await admin('/admin/people/approve', { invite: /name="invite" value="([0-9a-f]+)"/.exec(page)?.[1] ?? '' });
+      const save = (email_: string, url: string) =>
+        as(email_)('/admin/connections', [
+          ['name', 'echo'],
+          ['base', url],
+          ['method', 'GET'],
+          ['header', 'X-Key'],
+          ['secret', 'Bearer top-secret-value'],
+          ['perMinute', '5'],
+          ['workspace', idOf(joined)],
+        ]);
+      expect((await save(email, base)).status).toBe(404);
+      expect(await status(member('/admin/connections'))).toBe(404);
+      expect((await save(OWNER, 'http://example.com/')).status).toBe(400);
+      expect((await save(OWNER, base)).status).toBe(303);
+      expect(await text(admin('/admin/connections?name=echo'))).not.toContain('top-secret-value');
+      // 値を入れ直さずに、送り先の相手は変えられない
+      const moved = await admin('/admin/connections', [
+        ['name', 'echo'],
+        ['base', 'https://elsewhere.example.com/'],
+        ['method', 'GET'],
+        ['header', 'X-Key'],
+        ['perMinute', '5'],
+      ]);
+      expect(moved.status).toBe(400);
+
+      const path = (await upload(email, idOf(joined), '呼ぶアプリ', '<p>a</p>')).headers.get('Location') ?? '';
+      const call = (request: object, at = path, who = email) =>
+        post(who, `${at}/api`, { connection: 'echo', ...request });
+
+      // キーはハブが足し、相手が返しても伏せる
+      expect(await json(call({ path: 'v1?q=1' }))).toMatchObject({ body: '{"echo":"***","token":"***"}' });
+      expect(seen).toEqual([{ method: 'GET', url: '/api/v1?q=1', key: 'Bearer top-secret-value' }]);
+      // 移動（3xx）を追わないことは、ここでは確かめられない：テストの環境は、外向きの通信を Node が中継して追う。
+      // `wrangler dev` で確かめた（docs/verification.md）
+      for (const request of [
+        { path: '..%2\tf..%2\tfoutside' },
+        { method: 'POST', path: 'v1' },
+        { path: '../outside' },
+        { path: '%2e%2e/outside' },
+        { path: '..%2foutside' },
+        { path: 'https://example.com/' },
+        { connection: 'nothing', path: 'v1' },
+      ]) {
+        expect([request.path, (await call(request)).status]).toEqual([request.path, 400]);
+      }
+      expect(seen).toHaveLength(1);
+
+      // 許していないワークスペースのアプリからは、呼べない
+      const other = (await upload(OWNER, idOf(closed), 'x', '<p>x</p>')).headers.get('Location') ?? '';
+      expect((await call({ path: 'v1' }, other, OWNER)).status).toBe(400);
+
+      // 1 分の上限（5 回）
+      for (let i = 0; i < 4; i += 1) expect((await call({ path: 'v1' })).status).toBe(200);
+      expect((await call({ path: 'v1' })).status).toBe(400);
+      expect(seen).toHaveLength(5);
+    } finally {
+      upstream.close();
+    }
+  });
+
+  it('会話の HTML を、そのまま保存できる', async () => {
+    const owner = await machine(OWNER, 'html-mac', 'app');
+    const joined = await workspace('保存');
+    await admin(`${joined}/members`, { member: 'html-mac/app' });
+    const session = (await admin(joined, {})).headers.get('Location') ?? '';
+    await admin(session, { to: 'html-mac/app', body: '作って' });
+    const asked = await owner.client.delivered();
+    await owner.client.done(asked.id, true, 'できました\n\n```html\n<title>投票</title><button>はい</button>\n```\n');
+    const live = await text(admin(`${session}/live`));
+    const answer = [...live.matchAll(/data-id="([0-9a-f-]+)"/g)].at(-1)?.[1] ?? '';
+    const form = await text(admin(`/admin/artifacts/new?message=${answer}&n=0`));
+    expect(form).toContain('value="投票"');
+    const saved = await admin('/admin/artifacts/from-message', { message: answer, n: '0', name: '投票', id: '' });
+    expect(await text(admin(`${saved.headers.get('Location')}/frame`))).toContain('<button>はい</button>');
+    expect(await status(admin(`/admin/artifacts/new?message=${answer}&n=5`))).toBe(404);
   });
 });

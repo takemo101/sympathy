@@ -369,6 +369,28 @@ const Detail = ({
         </p>
       </section>
       <section>
+        <h2>アーティファクト</h2>
+        {current.artifacts.length === 0 ? (
+          <p class="muted">会話の HTML は「保存」で追加できます。</p>
+        ) : (
+          <ul class="plain">
+            {current.artifacts.slice(0, 5).map((a) => (
+              <li>
+                <a href={`/admin/artifacts/${a.id}`}>{a.name}</a>
+                <span class="muted">版 {a.version}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <a
+          class="button ghost sm"
+          href={`/admin/artifacts${scopeQuery({ workspace: current.workspace.id, session: null })}`}
+        >
+          すべて見る
+          <Icon name="chevron" />
+        </a>
+      </section>
+      <section>
         <h2>ファイル</h2>
         <SessionFiles files={thread.files} />
         <a
