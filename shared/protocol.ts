@@ -66,6 +66,8 @@ export const LIMITS = {
   held: 50,
   /** 開いた画面から集めるエラーの数（版ごと） */
   artifactErrors: 20,
+  /** 画面のエラー 1 件の文字数 */
+  artifactErrorText: 500,
   /** アプリからの要求（表の操作） */
   appRequest: 256_000,
   /** 共有状態：項目の名前と値の大きさ・項目の数・合計 */
@@ -85,14 +87,15 @@ export type Access = 'read' | 'write';
 export const ACTIVITIES = ['think', 'read', 'search', 'edit', 'execute', 'fetch', 'tool', 'answer'] as const;
 export type Activity = (typeof ACTIVITIES)[number];
 
-const NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+/** 端末とプロジェクトの名前の形（正規表現の本体）。画面の経路の許可と、入力欄の pattern も、ここから作る */
+export const NAME_PATTERN = '[a-z0-9][a-z0-9_-]{0,31}';
+const NAME = new RegExp(`^${NAME_PATTERN}$`);
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const VERSION = /^[0-9A-Za-z.+-]{1,32}$/;
 
 /** 機械・プロジェクトの名前 */
 export const isName = (v: unknown): v is string => typeof v === 'string' && NAME.test(v);
-export const isAgentKind = (v: unknown): v is AgentKind =>
-  v === 'claude' || v === 'codex' || v === 'agy' || v === 'omp' || v === 'opencode' || v === 'pi' || v === 'grok';
+export const isAgentKind = (v: unknown): v is AgentKind => (AGENTS as readonly unknown[]).includes(v);
 
 export interface Address {
   readonly machine: string;
