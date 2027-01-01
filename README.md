@@ -52,6 +52,12 @@ claude setup-token && ./dist/sympathy claude-token   # Claude を使う場合。
 ln -s "$PWD/skills/sympathy" ~/.claude/skills/sympathy
 ```
 
+シェルを使えないアプリや、引数をそのまま渡したい場合は、MCP サーバーとして登録する（権限は CLI と同じ。依頼の送信と公開は、毎回の確認を残すのがよい）。
+
+```bash
+claude mcp add sympathy-user -- "$PWD/dist/sympathy" mcp --user
+```
+
 ## 手元で試す
 
 ```bash

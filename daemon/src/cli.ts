@@ -42,6 +42,7 @@ export const USAGE = `使い方:
   sympathy artifact set <アーティファクトID> <項目> [JSONの値]    値を省くと消す
   sympathy artifact db <アーティファクトID> <JSONの要求>    表の操作（{"op":"list","collection":"tasks"} など）
   sympathy log [-n 件数]
+  sympathy mcp --user                  手元の対話エージェント向けの MCP サーバー（権限は CLI と同じ）
   sympathy access-token                Cloudflare Access のサービストークンを標準入力から読んで保存する（空で削除）
   sympathy claude-token                claude setup-token のトークンを標準入力から読んで保存する（空で削除）
   sympathy service plist`;
@@ -76,10 +77,10 @@ function only(options: Options, count: number): string[] {
   return options.positional;
 }
 
-type Call = (method: string, path: string, body: Record<string, unknown>) => Promise<unknown>;
+export type Call = (method: string, path: string, body: Record<string, unknown>) => Promise<unknown>;
 
 /** 常駐への要求の口。常駐がいなければ理由を言う */
-function daemonCall(): Call {
+export function daemonCall(): Call {
   const home = ensureHome();
   const socket = socketPath(home);
   const token = loadConfig(home).token;
@@ -255,18 +256,22 @@ async function send(args: readonly string[]): Promise<void> {
     console.log(id);
     return;
   }
+  const reply = await waitReply(call, id, deadline);
+  if (reply === null)
+    throw new Error(`返信を待ちきれませんでした（依頼は送ってあります。id: ${id}。あとで sympathy log）`);
+  // 端末に出すときは、他の PC から来た制御文字で端末を操作させない
+  const raw = textField(reply, 'body');
+  const answer = process.stdout.isTTY === true ? visible(raw) : raw;
+  if (field(reply, 'ok') !== true) throw new Error(`${textField(reply, 'from')} は失敗しました：\n${answer}`);
+  console.log(answer);
+}
+
+/** 常駐が受け取った返信。`deadline` まで待って、来なければ null */
+export async function waitReply(call: Call, id: string, deadline: number): Promise<unknown> {
   for (;;) {
     const reply = field(await call('POST', '/reply', { id }), 'reply');
-    if (reply !== null && reply !== undefined) {
-      // 端末に出すときは、他の PC から来た制御文字で端末を操作させない
-      const raw = textField(reply, 'body');
-      const answer = process.stdout.isTTY === true ? visible(raw) : raw;
-      if (field(reply, 'ok') !== true) throw new Error(`${textField(reply, 'from')} は失敗しました：\n${answer}`);
-      console.log(answer);
-      return;
-    }
-    if (Date.now() >= deadline)
-      throw new Error(`返信を待ちきれませんでした（依頼は送ってあります。id: ${id}。あとで sympathy log）`);
+    if (reply !== null && reply !== undefined) return reply;
+    if (Date.now() >= deadline) return null;
     const pause = Promise.withResolvers<void>();
     setTimeout(pause.resolve, POLL_MS);
     await pause.promise;
@@ -274,7 +279,7 @@ async function send(args: readonly string[]): Promise<void> {
 }
 
 /** ハブの HTTP の口を呼ぶ。キーは設定にあるので、制限の中のエージェントは使えない */
-async function hubRequest(method: string, path: string, body: Record<string, unknown> | null): Promise<unknown> {
+export async function hubRequest(method: string, path: string, body: Record<string, unknown> | null): Promise<unknown> {
   const config = loadConfig(ensureHome());
   if (config.hub === null || config.key === null) throw new Error('先に sympathy login してください');
   return hubJson(config.hub, config.key, config.access, method, path, body);

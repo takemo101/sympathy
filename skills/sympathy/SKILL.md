@@ -10,7 +10,7 @@ description: Use when asked to request work from an agent on another computer, p
 ## 始める前に
 
 ```bash
-sympathy status    # 常駐がハブにつながっているか
+sympathy status    # 常駐がハブにつながっているか（MCP の道具 `send` などが登録されていれば、そちらでもよい）
 sympathy peers     # 宛先 <機械>/<プロジェクト>・エージェント・read/write・接続状態・役割
 ```
 

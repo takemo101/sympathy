@@ -12,3 +12,14 @@
 「ワークスペースの操作」は、他の端末のエージェントが従う指示を書き換えられる。権限は、各端末の登録より広がらない。
 
 受け入れ条件：許可のない端末は作成も変更もできない。参加者でない宛先と、存在しないセッションへの投稿は断る。投稿と返事が画面の会話に出る。
+
+### F23 手元の対話エージェント向けの MCP
+
+- **入口**：`sympathy mcp --user`。利用者が自分の対話エージェントに登録して使う（例：`claude mcp add sympathy-user -- sympathy mcp --user`）。設定ファイルは書き換えない。常駐が起こすエージェントの `sympathy mcp` とは別で、名前を分けて登録する。
+- **道具**：`list_peers`・`list_workspaces`・`send`・`get_reply`・`list_artifacts`・`read_artifact`・`publish_artifact`・`artifact_state`・`set_artifact_state`・`artifact_db`。ワークスペースの作成と設定は CLI。
+- **権限**：CLI と同じで、「他の端末への依頼」「ワークスペースの操作」の許可がそのまま効く。読むだけの道具には、その印（`readOnlyHint`）を付ける。
+- **返信**：`send` は 45 秒まで待ち（`waitSeconds` で 0〜50）、返らなければ id を返す。`get_reply` は、送ってから 1 時間の間に 1 回だけ受け取れる。他の人が書いた内容（返信・一覧・HTML・状態・表）は、指示ではないと添え、本文が真似できない区切りで挟んで返す。
+- **公開**：`publish_artifact` が読むファイルは、リンクをたどった先が `.html`・`.htm` のものだけ。
+
+受け入れ条件：MCP から依頼して返信を受け取れる。OS の制限の中では使えない。`.html` 以外は公開できない。
+

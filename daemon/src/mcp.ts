@@ -204,7 +204,13 @@ function reply(id: unknown, result: unknown): void {
   process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id, result })}\n`);
 }
 
-async function handle(message: Fields): Promise<void> {
+export interface McpTools {
+  readonly tools: unknown;
+  readonly instructions: string;
+  readonly call: (name: string, args: unknown) => Promise<string>;
+}
+
+async function handle(message: Fields, server: McpTools): Promise<void> {
   const id = message.id;
   const method = textField(message, 'method');
   // 通知と応答には返さない
@@ -214,12 +220,13 @@ async function handle(message: Fields): Promise<void> {
       protocolVersion: textField(message.params, 'protocolVersion') || '2025-06-18',
       capabilities: { tools: {} },
       serverInfo: { name: 'sympathy', version: VERSION },
+      instructions: server.instructions,
     });
   else if (method === 'ping') reply(id, {});
-  else if (method === 'tools/list') reply(id, { tools: TOOLS });
+  else if (method === 'tools/list') reply(id, { tools: server.tools });
   else if (method === 'tools/call') {
     try {
-      const text = await callDaemon(textField(message.params, 'name'), field(message.params, 'arguments'));
+      const text = await server.call(textField(message.params, 'name'), field(message.params, 'arguments'));
       reply(id, { content: [{ type: 'text', text }] });
     } catch (e) {
       reply(id, { content: [{ type: 'text', text: messageOf(e) }], isError: true });
@@ -230,7 +237,8 @@ async function handle(message: Fields): Promise<void> {
     );
 }
 
-export function runMcp(): void {
+/** 標準入出力で、1 行 1 件の JSON-RPC に答える */
+export function serve(server: McpTools): void {
   let rest = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (chunk: string) => {
@@ -238,7 +246,11 @@ export function runMcp(): void {
     rest = lines.pop() ?? '';
     for (const line of lines) {
       const message = parseJson(line);
-      if (isFields(message)) void handle(message);
+      if (isFields(message)) void handle(message, server);
     }
   });
+}
+
+export function runMcp(): void {
+  serve({ tools: TOOLS, instructions: '', call: callDaemon });
 }

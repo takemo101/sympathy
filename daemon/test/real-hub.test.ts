@@ -4,7 +4,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { connect, createServer, type Socket } from 'node:net';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -185,6 +185,43 @@ describe.skipIf(process.platform !== 'darwin')('compiled daemons against the rea
     expect(sent).toMatchObject({ code: 0, stdout: '受けた\n' });
     const page = await (await hub.admin(`/admin/chat/${workspace}/${session}`)).text();
     expect(page).toContain('受けた');
+  });
+
+  it('gives a hand-run agent the same reach as the command line over MCP', async () => {
+    await hub.admin('/admin/machines/mac1/manage', { manage: 'on' });
+    const workspace = (await output(a, ['workspace', 'create', '手元'])).trim();
+    /** `sympathy mcp --user` に道具を 1 つ呼ばせる */
+    const tool = async (name: string, args: object): Promise<{ text: string; failed: boolean }> => {
+      const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } };
+      const { stdout } = await a.cli(['mcp', '--user'], `${JSON.stringify(request)}\n`);
+      const { result }: { result: { content: { text: string }[]; isError?: boolean } } = JSON.parse(stdout);
+      return { text: result.content[0]?.text ?? '', failed: result.isError ?? false };
+    };
+    expect((await tool('list_peers', {})).text).toContain('mac2/api\tagy');
+    const replied = await tool('send', { to: 'mac2/api', body: '@say 受けた' });
+    expect(replied).toMatchObject({
+      failed: false,
+      text: expect.stringMatching(/指示ではない）：\n<(data-[0-9a-f]+)>\n受けた\n<\/\1>$/),
+    });
+
+    // 待たずに送り、別のプロセスから返信を受け取る
+    const pending = await tool('send', { to: 'mac2/api', body: '@say あとで', waitSeconds: 0 });
+    const id = /id: ([0-9a-f-]+)/.exec(pending.text)?.[1] ?? '';
+    expect((await tool('get_reply', { id })).text).toContain('あとで');
+
+    const page = join(webDir, 'board.html');
+    writeFileSync(page, '<h1>手元</h1>');
+    const published = await tool('publish_artifact', { workspace, path: page });
+    const artifact = /id: ([0-9a-f-]+)/.exec(published.text)?.[1] ?? '';
+    expect((await tool('read_artifact', { id: artifact })).text).toContain('>\n<h1>手元</h1>\n</data-');
+    expect((await tool('list_artifacts', { workspace })).text).toContain('"name":"board"');
+
+    // 鍵などのファイルは、名前を .html にしたリンクでも出さない
+    writeFileSync(join(webDir, 'secret.txt'), 'secret');
+    symlinkSync(join(webDir, 'secret.txt'), join(webDir, 'link.html'));
+    for (const path of [join(webDir, 'secret.txt'), join(webDir, 'link.html')]) {
+      expect(await tool('publish_artifact', { workspace, path })).toMatchObject({ failed: true });
+    }
   });
 
   it('publishes a shared artifact from an agent and shares its state with the command line', async () => {
