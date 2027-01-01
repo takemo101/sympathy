@@ -14,7 +14,7 @@ Cloudflare への配備と Access の設定は、**実際の Cloudflare では�
 Cloudflare の画面：
 
 - **R2** を有効にする（支払い方法の登録が要る。無料枠は月 10GB で、sympathy の保管の上限は 8GB）
-- Access を使うなら、**Zero Trust** を有効にしてチーム名を決める
+- Access を使うなら、**Zero Trust** を有効にしてチーム名を決め、Access の画面に **Enable Access** のボタンがあれば押す
 
 エージェントを動かす各 Mac：
 
@@ -163,6 +163,7 @@ rm -rf ~/.sympathy      # キー・設定・受け取ったファイルが消え
 | 画面に「ログインを確かめられません」 | `ACCESS_TEAM_DOMAIN`・`ACCESS_USER_AUD`・`ADMIN_EMAIL` のどれかが違うか、`/admin` に Access アプリが掛かっていない |
 | 画面に「招待が必要です」（管理者なのに） | `ADMIN_EMAIL` がログインに使ったメールと違う |
 | 端末がつながらず、`error 1010` が出る | `workers.dev` のブラウザ検査にはじかれた可能性がある（未確認）。表示とログを添えて報告する |
-| `Cloudflare の API が断りました（403）` | API トークンの権限が足りないか、アカウントが違う |
+| `access.api.error.not_enabled: Access is not enabled` | Access が無効。[Zero Trust の画面](https://one.dash.cloudflare.com/)で有効にして、同じコマンドをやり直す（ハブは何も変わっていない） |
+| ほかの `Cloudflare の API が断りました（403）` | API トークンの権限が足りないか、アカウントが違う |
 | `sympathy: command not found` | `~/.local/bin` を `PATH` に入れる |
 | 常駐が 30 秒ごとに起動し直す | 未ログインか設定の不備。`~/.sympathy/daemon.log` を見る |
