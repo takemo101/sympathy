@@ -1,3 +1,11 @@
+/** 暗い配色の値 */
+const DARK = `--paper:oklch(20% .014 265);--paper-2:oklch(17% .014 265);--paper-3:oklch(27% .018 265);
+--ink:oklch(92% .008 265);--ink-2:oklch(72% .018 265);--rule:oklch(32% .018 265);
+--accent:oklch(74% .12 275);--accent-ink:oklch(18% .03 275);--accent-soft:oklch(29% .05 275);
+--ok:oklch(78% .13 155);--warn:oklch(80% .12 75);--bad:oklch(73% .15 27);--bad-soft:oklch(28% .05 27);
+--syn-key:oklch(78% .12 300);--syn-str:oklch(79% .11 150);--syn-num:oklch(80% .11 65);--syn-tag:oklch(76% .12 20);--syn-attr:oklch(79% .09 250);
+--av0:oklch(75% .11 25);--av1:oklch(78% .1 75);--av2:oklch(76% .11 150);--av3:oklch(76% .09 205);--av4:oklch(75% .11 300);--av5:oklch(75% .12 350)`;
+
 /** 管理画面の全部の見た目。外部の読み込みはしない（書体も OS のもの） */
 export const STYLE = `/* Hallmark · macrostructure: Workbench · genre: modern-minimal · theme: custom (cool paper, indigo accent)
  * pre-emit critique: P4 H4 E4 S4 R5 V4 */
@@ -10,13 +18,10 @@ export const STYLE = `/* Hallmark · macrostructure: Workbench · genre: modern-
 --av0:oklch(52% .13 25);--av1:oklch(52% .11 75);--av2:oklch(50% .11 150);--av3:oklch(50% .1 205);--av4:oklch(50% .14 300);--av5:oklch(51% .15 350);
 --font:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace;
 --s1:.25rem;--s2:.5rem;--s3:.75rem;--s4:1rem;--s5:1.5rem;--s6:2rem;--r:8px}
-@media (prefers-color-scheme:dark){:root{
---paper:oklch(20% .014 265);--paper-2:oklch(17% .014 265);--paper-3:oklch(27% .018 265);
---ink:oklch(92% .008 265);--ink-2:oklch(72% .018 265);--rule:oklch(32% .018 265);
---accent:oklch(74% .12 275);--accent-ink:oklch(18% .03 275);--accent-soft:oklch(29% .05 275);
---ok:oklch(78% .13 155);--warn:oklch(80% .12 75);--bad:oklch(73% .15 27);--bad-soft:oklch(28% .05 27);
---syn-key:oklch(78% .12 300);--syn-str:oklch(79% .11 150);--syn-num:oklch(80% .11 65);--syn-tag:oklch(76% .12 20);--syn-attr:oklch(79% .09 250);
---av0:oklch(75% .11 25);--av1:oklch(78% .1 75);--av2:oklch(76% .11 150);--av3:oklch(76% .09 205);--av4:oklch(75% .11 300);--av5:oklch(75% .12 350)}}
+/* 手動の指定（theme.js が data-theme を付ける）は、システムの設定より優先する */
+:root[data-theme="light"]{color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${DARK}}}
+:root[data-theme="dark"]{color-scheme:dark;${DARK}}
 *{box-sizing:border-box}
 html,body{margin:0;overflow-x:clip}
 body{background:var(--paper);color:var(--ink);font:15px/1.65 var(--font)}
@@ -27,6 +32,7 @@ a{color:var(--accent);text-underline-offset:.18em}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .muted{color:var(--ink-2)}.ok{color:var(--ok)}.off{color:var(--ink-2)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 .nowrap{white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .page td.keep,.page td[data-label="名前"],.page td[data-label="最終応答"]{white-space:nowrap}
 tr[data-href]{cursor:pointer}
 tr[data-href]:hover{background:var(--paper-2)}
@@ -143,6 +149,10 @@ button.switch[aria-checked="true"] span::after{left:calc(100% - 1.35rem + 2px)}
 .choices{max-height:45dvh;overflow-y:auto}
 .machines .name{flex:1;min-width:0}
 .machines small{color:var(--ink-2)}
+.theme{display:flex;gap:2px;width:100%;min-width:0;border:0;margin:0 0 var(--s2);padding:2px;border-radius:var(--r);background:var(--paper-3)}
+.theme button{flex:1;min-height:1.75rem;padding:0 var(--s1);gap:var(--s1);font-size:.75rem;font-weight:400;background:transparent;border-color:transparent;color:var(--ink-2);box-shadow:none}
+.theme button:hover{background:var(--paper-2);filter:none}
+.theme button[aria-pressed="true"]{background:var(--paper);color:var(--ink);font-weight:600;border-color:var(--rule)}
 .side-foot{display:flex;flex-wrap:wrap;gap:0;align-items:center;border-top:1px solid var(--rule);padding:var(--s2)}
 .side-foot a{white-space:nowrap;padding:var(--s1);font-size:.8125rem;border-radius:6px;color:var(--ink);text-decoration:none}
 .side-foot form{margin-left:auto}
@@ -225,14 +235,17 @@ pre{background:var(--paper-2);border:1px solid var(--rule);border-radius:var(--r
 .members .error{flex-basis:100%}
 .dot{width:.5rem;height:.5rem;border-radius:50%;background:currentColor;flex:none}
 
-.timeline{list-style:none;margin:0;padding:var(--s3) var(--s5) var(--s5)}
-.msg{display:grid;grid-template-columns:2rem minmax(0,1fr);gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--rule)}
-.msg:last-child{border-bottom:0}
+.chat-log{background:var(--paper-2)}
+.timeline{list-style:none;margin:0;padding:var(--s4) var(--s5) var(--s4);display:flex;flex-direction:column;gap:var(--s4)}
+.day{display:flex;gap:var(--s3);align-items:center;color:var(--ink-2);font-size:.75rem;font-weight:600}
+.day::before,.day::after{content:"";flex:1;border-top:1px solid var(--rule)}
+.msg{display:grid;grid-template-columns:2rem minmax(0,1fr);gap:var(--s3)}
 .avatar{display:grid;place-items:center;width:2rem;height:2rem;border-radius:var(--r);font-weight:700;font-size:.85rem;color:var(--paper)}
 .owner{background:var(--accent);color:var(--accent-ink)}
 .hue0{background:var(--av0)}.hue1{background:var(--av1)}.hue2{background:var(--av2)}.hue3{background:var(--av3)}.hue4{background:var(--av4)}.hue5{background:var(--av5)}
-.content{min-width:0;max-width:60rem}
-.meta{display:flex;flex-wrap:wrap;gap:0 var(--s2);align-items:center;font-size:.78rem;color:var(--ink-2);overflow-wrap:anywhere}
+.content{min-width:0;max-width:52rem}
+/* 隠した名前（.sr-only）の位置の基準。ないと、ページ全体が下に伸びる */
+.meta{position:relative;display:flex;flex-wrap:wrap;gap:0 var(--s2);align-items:center;font-size:.78rem;color:var(--ink-2);overflow-wrap:anywhere}
 .meta b{color:var(--ink);font-size:.86rem}
 summary.meta::before{content:"▸";color:var(--ink-2)}
 details[open]>summary.meta::before{content:"▾"}
@@ -240,13 +253,22 @@ summary.meta{list-style:none}
 .excerpt{flex-basis:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}
 details[open]>summary .excerpt{display:none}
 summary.meta::-webkit-details-marker{display:none}
+.between{padding-left:2.75rem}
 .between .avatar{width:1.5rem;height:1.5rem;justify-self:end;font-size:.72rem}
 .between .body{color:var(--ink-2)}
-.body{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:var(--s1)}
-.mine .body{background:var(--accent-soft);border-radius:var(--r);padding:var(--s2) var(--s3)}
-.failed .body{background:var(--bad-soft);color:var(--ink);border-radius:var(--r);padding:var(--s2) var(--s3)}
+.body{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:var(--s1);background:var(--paper);border:1px solid var(--rule);border-radius:4px var(--r) var(--r) var(--r);padding:var(--s2) var(--s4)}
+.msg.mine{display:flex;justify-content:flex-end}
+.mine .content{display:flex;flex-direction:column;align-items:flex-end;max-width:min(85%,44rem)}
+.mine .meta{justify-content:flex-end}
+.mine .body{background:var(--accent-soft);border-color:transparent;border-radius:var(--r) var(--r) 4px var(--r);padding:var(--s2) var(--s3)}
+.mine .files{justify-content:flex-end}
+.mine .files.media li{align-items:flex-end}
+.failed .body{background:var(--bad-soft);color:var(--ink);border-color:color-mix(in oklab,var(--bad) 40%,transparent)}
 .hint{color:var(--ink-2);padding:var(--s4) 0}
 .pending{list-style:none;margin:0;padding:0 var(--s5) var(--s3)}
+/* 会話の下端に浮かせる。場所を取らない */
+.jump-anchor{position:relative;height:0;z-index:3}
+.jump{position:absolute;bottom:var(--s3);left:50%;translate:-50% 0;border-radius:99px;box-shadow:0 6px 20px oklch(15% .02 265 / .25);white-space:nowrap}
 .pending li{display:grid;grid-template-columns:2rem minmax(0,1fr) auto;gap:var(--s3);align-items:center;padding:var(--s2) 0}
 .pending .doing{display:flex;flex-wrap:wrap;gap:0 var(--s2);align-items:baseline;font-size:.85rem;color:var(--ink-2)}
 .pending .doing b{color:var(--ink)}

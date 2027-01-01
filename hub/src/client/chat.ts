@@ -11,8 +11,28 @@ const atEnd = () => live.scrollHeight - live.scrollTop - live.clientHeight < 60;
 
 /** 図や枠は後から高さが決まるので、末尾を見ている間は付いていく */
 let following = true;
+
+/** 上を読んでいる間に出す「最新へ」。その間に届いた発言の数も出す */
+const jump = document.querySelector<HTMLButtonElement>('.jump');
+const jumpLabel = jump?.querySelector('span');
+let unseen = 0;
+const showJump = () => {
+  if (jump === null || jumpLabel == null) return;
+  const away = live.scrollHeight - live.scrollTop - live.clientHeight > 200;
+  if (!away) unseen = 0;
+  jump.hidden = !away;
+  const text = unseen > 0 ? `新しい発言 ${unseen} 件` : '最新へ';
+  if (jumpLabel.textContent !== text) jumpLabel.textContent = text;
+};
+jump?.addEventListener('click', () => {
+  following = true;
+  const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  live.scrollTo({ top: live.scrollHeight, behavior });
+});
+
 live.addEventListener('scroll', () => {
   following = atEnd();
+  showJump();
 });
 const follow = () => {
   if (following) live.scrollTop = live.scrollHeight;
@@ -151,6 +171,7 @@ function mergeTimeline(next: Element): void {
     if (existing === undefined) {
       timeline.append(incoming);
       renderEntry(incoming);
+      if (!following && incoming.classList.contains('msg')) unseen += 1;
       continue;
     }
     current.delete(id as string);
@@ -193,6 +214,7 @@ const poll = async () => {
       }
       compose?.refresh();
       follow();
+      showJump();
     }
   } catch {
     // 通信が切れていても、次の回で取り直す
