@@ -20,6 +20,7 @@ pnpm install
 | `pnpm run lint` | biome |
 | `pnpm test` | Vitest。ハブは手元の workerd、常駐は偽のハブと偽のエージェント。`real-hub.test.ts` はバイナリをビルドして実物のハブにつなぐ |
 | `pnpm run build` | `dist/sympathy` を作る |
+| `just install`・`just uninstall` | `~/.local/bin/sympathy` に入れる・外す |
 | `pnpm run dev:hub` | 手元でハブを起こす（`hub/.dev.vars` に `ADMIN_TOKEN=…` を置く。Git 対象外） |
 
 画面のスクリプトは `hub/build.mjs` が `hub/public/` に作る。`wrangler dev`・`deploy`（リポジトリの根で動かす）とハブのテストが自動で実行する。

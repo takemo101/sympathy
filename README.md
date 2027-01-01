@@ -8,26 +8,26 @@
 
 ## 必要なもの
 
-macOS、使うエージェントの CLI（Claude Code と Codex は ACP アダプターも）、ビルドに Node.js 24 と pnpm。
+macOS、使うエージェントの CLI（Claude Code と Codex は ACP アダプターも）、ビルドに Node.js 24 と pnpm と [just](https://just.systems)。
 
 ## 使い方
 
 1. ハブを起こすか配備し（[開発手順](docs/development.md)）、`/admin` にログインして機械を追加する。表示されるキーを控える。
-2. 各 Mac でビルドして登録する。
+2. 各 Mac でインストールして登録する。
 
 ```bash
-pnpm install && pnpm run build
-./dist/sympathy login https://<ハブ>          # キーを標準入力で渡す
-claude setup-token && ./dist/sympathy claude-token   # Claude を使う場合。出たトークンを貼る
-./dist/sympathy add ~/src/my-app --agent claude --role "実装担当"
-./dist/sympathy daemon
+just install                                  # ビルドして ~/.local/bin/sympathy に入れる（外すのは just uninstall）
+sympathy login https://<ハブ>                 # キーを標準入力で渡す
+claude setup-token && sympathy claude-token   # Claude を使う場合。出たトークンを貼る
+sympathy add ~/src/my-app --agent claude --role "実装担当"
+sympathy daemon
 ```
 
 3. 依頼を送る。
 
 ```bash
-./dist/sympathy peers
-./dist/sympathy send other-mac/my-app "テストが落ちる理由を調べて" --wait
+sympathy peers
+sympathy send other-mac/my-app "テストが落ちる理由を調べて" --wait
 ```
 
 `--agent` は `claude`・`codex`・`agy`・`omp`・`opencode`・`pi`・`grok`（[対応するエージェント](docs/features/agents.md)）。`omp` は注意点があり、`--accept-risk` が要る。
@@ -57,7 +57,7 @@ ln -s "$PWD/skills/sympathy" ~/.claude/skills/sympathy
 シェルを使えないアプリや、引数をそのまま渡したい場合は、MCP サーバーとして登録する（権限は CLI と同じ。依頼の送信と公開は、毎回の確認を残すのがよい）。
 
 ```bash
-claude mcp add sympathy-user -- "$PWD/dist/sympathy" mcp --user
+claude mcp add sympathy-user -- sympathy mcp --user
 ```
 
 ## 管理を CLI でする
