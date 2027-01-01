@@ -17,21 +17,23 @@ graph TD
 
 | 場所 | 持つもの |
 |---|---|
-| `shared/protocol.ts` | フレーム・メッセージの型、上限、境界の検査。依存なし（ハブと常駐の両方が読む） |
+| `shared/protocol.ts` | フレーム・メッセージの型と上限、名前と宛先の判定。依存なし（ハブと常駐の両方が読む） |
+| `shared/frames.ts`・`json.ts` | フレームの境界の検査、JSON を読むときの最小の判定 |
 | `hub/src/hub.ts` | Durable Object。公開する RPC の口と、下の部品の組み立て（状態と保管は、ここで 1 つずつ作る） |
-| `hub/src/hub-*.ts` | 配達の規則：`delivery`（配る・終える・転送）・`sending`（受け付け）・`connections`。画面と端末の操作：`artifacts`・`files`・`shared`・`inbox`・`machines`・`people`・`workspaces`・`screens`。誰に何が見えるかは `visibility` だけが決める |
-| `hub/src/store-*.ts`・`chat.ts` ほか | 保管（表のまとまりごと。表の定義は `store-schema.ts`）、ワークスペースと履歴 |
-| `hub/src/index.ts`・`*-http.ts`・`access.ts` | Worker の入口、端末の HTTP の口と認証（共通の読み取りは `http-common.ts`） |
-| `hub/src/admin/` | 管理画面。`*-routes.tsx` が経路、`*-views.tsx` が画面（チャットは `chat-*`）。表は `data-table.tsx` の部品で出す |
-| `hub/src/client/` | ブラウザで動くスクリプト（`hub/build.mjs` で `hub/public/` にまとめる） |
+| `hub/src/hub-*.ts` | 配達の規則：`delivery`（配る・終える・転送）・`sending`（受け付け）・`connections`。画面と端末の操作：`artifacts`・`files`・`shared`・`inbox`・`machines`・`people`・`workspaces`・`screens`。誰に何が見えるか・端末がどのワークスペースを使えるかは `visibility` だけが決め、依頼の連鎖と受信の上限は `limits` だけが持つ |
+| `hub/src/store-*.ts`・`chat.ts` ほか | 保管（表のまとまりごと。表の定義は、そのクラスが持つ）、ワークスペースと履歴 |
+| `hub/src/index.ts`・`*-http.ts`・`access.ts` | Worker の入口、端末の HTTP の口（機械のキーの認証と、値の読み取りは `http-common.ts`） |
+| `hub/src/format.ts` | サーバーの画面とブラウザで同じ表記（大きさ・経過・接続の状態） |
+| `hub/src/admin/` | 管理画面。`routes.tsx` は CSP・Origin の確認・ログインと経路の組み付けだけ。経路は `*-routes.tsx`、画面は `*-views.tsx`（チャットは `chat-*`：画面・右の欄・ダイアログ）。外枠は `layout`・`modal`・`scope`、部品は `view-common`・`data-table`、URL は `paths`、フォームの値は `form`。CSS は `styles/`（`style.ts` が順に連結する。順番に意味がある） |
+| `hub/src/client/` | ブラウザで動くスクリプト（`hub/build.mjs` で `hub/public/` にまとめる）。チャットは `chat`（組み立てと読み直し）・`chat-log`（表示と末尾の追従）・`chat-form`（書きかけと送信）・`compose`（宛先）・`suggest`（候補）・`shared-chips` |
 | `daemon/src/daemon.ts` | 常駐の組み立て：設定、ハブとの接続、停止 |
-| `daemon/src/daemon-*.ts` | 状態の持ち主ごと：`delivery`（待ちの列・二度実行しない記録）・`turn`（1 回の処理）・`sessions`（エージェントの会話）・`requests`（ハブへの問い合わせと返信待ち）・`ipc`（合言葉と経路）・`attachments`・`artifacts`・`shared`（共有ファイル）・`rotation`（キー） |
-| `daemon/src/cli.ts`・`cli-*.ts` | `cli.ts` は振り分けだけ。コマンドは `cli-<分野>.ts`、共通の部品は `cli-args`・`cli-io`・`cli-client`・`cli-usage` |
-| `daemon/src/mcp.ts`・`mcp-user.ts` | エージェントと手元の道具。権限が違うので互いに読み込まない（共通は `mcp-server.ts`・`mcp-artifact.ts`） |
+| `daemon/src/daemon-*.ts` | 状態の持ち主ごと：`delivery`（待ちの列・二度実行しない記録）・`turn`（1 回の処理。失敗の理由は `turn-failure.ts`）・`session-api`（エージェントのセッションの依頼をハブへ）・`sessions`（エージェントの会話）・`requests`（ハブへの問い合わせと返信待ち）・`ipc`（合言葉と経路）・`attachments`・`artifacts`・`shared`（共有ファイル）・`rotation`（キー） |
+| `daemon/src/cli.ts`・`cli-*.ts` | `cli.ts` は振り分けだけ。コマンドは `cli-<分野>.ts`、共通の部品は `cli-args`・`cli-io`・`cli-client`・`cli-usage`。受信箱・アーティファクト・共有ファイルの操作は `cli-*` が持ち、手元の MCP も使う |
+| `daemon/src/mcp.ts`・`mcp-user.ts` | エージェントと手元の道具。権限が違うので互いに読み込まない（共通は `mcp-server.ts`・`mcp-artifact.ts`。道具の定義と処理は 1 組で持つ。手元の道具の部品は `mcp-user-*`） |
 | `daemon/src/ipc.ts`・`config.ts`・`store.ts`・`prompt.ts` | UNIX ソケット、設定、会話の ID と記録、エージェントに渡す文 |
-| `daemon/src/hub.ts`・`ws.ts` | ハブとの接続（ファイルの HTTP を含む）、最小の WebSocket クライアント |
-| `daemon/src/attachments.ts` | 添えるファイル：OS の制限の中での写し取り、受け取りの置き場（`SYMPATHY_HOME/inbox`）と掃除 |
-| `daemon/src/acp/` | ACP の接続と会話、起動方法（`profiles`）、pi の RPC の訳し役と拡張（`pi`）、許可の回答（`permission`・`command`）、OS の制限（`sandbox`） |
+| `daemon/src/hub.ts`・`hub-http.ts`・`ws.ts` | ハブとの WebSocket の接続、HTTP（ログインの情報 `HubLogin`・JSON・ファイル）、最小の WebSocket クライアント |
+| `daemon/src/attachments.ts`・`received-files.ts`・`paths.ts` | 添えるファイルの確認と OS の制限の中での写し取り、受け取りの置き場（`SYMPATHY_HOME/inbox`）と掃除、フォルダの内側かの判定 |
+| `daemon/src/acp/` | ACP の接続と会話、起動の準備（`launch`：OS の制限の規則・環境変数・引数）、起動方法（`profiles`）、実行ファイルの探索（`locate`）、pi の RPC の訳し役と拡張（`pi`・`dialect`）、許可の回答（`permission`・`command`・`secrets`・`omp`）、OS の制限（`sandbox`） |
 
 ## 状態の所有
 
@@ -63,4 +65,4 @@ graph TD
 ## 既知の構造上の負債
 
 - `hub/src/hub.ts` は 500 行の目安を少し超える。中身は RPC の口（部品への受け渡し）と組み立てだけで、Durable Object の口を 1 つのクラスに置く必要がある。
-- 配備済みのハブはないので、`messages.session` を足す移行処理はない。配備後に形を変えるときは、移行が要る。
+- 配備済みのハブがあるので、表の形を変えるときは移行が要る（列の足し方と確かめ方は [開発手順](development.md)）。

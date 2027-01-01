@@ -1,8 +1,9 @@
 // 受信箱（F26）：配らずに保管した依頼を、端末が取り出して返し、画面が一覧・取り消しする
 import { LIMITS, utf8Length } from '../../shared/protocol.ts';
 import type { ChatStore } from './chat.ts';
-import { type HubDelivery, STOPPED, tooLarge } from './hub-delivery.ts';
+import { type HubDelivery, STOPPED } from './hub-delivery.ts';
 import type { HubFiles } from './hub-files.ts';
+import { tooLarge } from './hub-limits.ts';
 import { LIST_LIMIT } from './hub-screens.ts';
 import type { InboxItem, InboxRow, Scope } from './hub-types.ts';
 import type { HubVisibility } from './hub-visibility.ts';

@@ -1,13 +1,14 @@
 // 共有ファイル（F31）：ワークスペースの「ファイル」の節（一覧・追加・新しい版・版の一覧・削除）
 
 import { LIMITS } from '../../../shared/protocol.ts';
+import { formatSize } from '../format.ts';
 import type { SharedFile, SharedVersion } from '../hub-types.ts';
-import { formatSize } from '../size.ts';
-import { Alert } from './chat-common.tsx';
 import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
-import { Modal, type Shell, scopeQuery } from './layout.tsx';
-import { shortTime } from './view-common.tsx';
+import type { Shell } from './layout.tsx';
+import { Cancel, Modal } from './modal.tsx';
+import { filePath, scopeQuery } from './paths.ts';
+import { Alert, shortTime } from './view-common.tsx';
 
 export interface SharedView {
   readonly files: readonly SharedFile[];
@@ -32,9 +33,7 @@ const Upload = ({ id, action, file }: { id: string; action: string; file: Shared
       </p>
       <p class="bad" role="alert" hidden />
       <div class="modal-actions">
-        <button type="button" class="quiet" popovertarget={id} popovertargetaction="hide">
-          やめる
-        </button>
+        <Cancel target={id} />
         <button type="submit">{file === null ? '追加' : 'アップロード'}</button>
       </div>
     </form>
@@ -72,7 +71,7 @@ export const SharedSection = ({
           追加
         </button>
       </div>
-      <Alert text={shared.error ?? undefined} />
+      <Alert text={shared.error} />
       {shared.files.length === 0 ? (
         <NoRows>このワークスペースの共有ファイルは、まだありません。</NoRows>
       ) : (
@@ -80,7 +79,7 @@ export const SharedSection = ({
           {shared.files.map((file, i) => (
             <tr>
               <td data-label="名前">
-                <a class="file-name" href={`/admin/files/${encodeURIComponent(file.fileId)}`} download={file.name}>
+                <a class="file-name" href={filePath(file.fileId)} download={file.name}>
                   <i aria-hidden="true">#</i>
                   {file.name}
                 </a>
@@ -123,14 +122,7 @@ export const SharedSection = ({
                     <p>{file.name} のすべての版を削除します。元に戻せません。</p>
                     <form class="modal-actions" method="post" action={`/admin/shared/delete${query}`}>
                       <input type="hidden" name="name" value={file.name} />
-                      <button
-                        type="button"
-                        class="quiet"
-                        popovertarget={`shared-delete-${i}`}
-                        popovertargetaction="hide"
-                      >
-                        やめる
-                      </button>
+                      <Cancel target={`shared-delete-${i}`} />
                       <button class="danger" type="submit">
                         削除する
                       </button>
@@ -151,7 +143,7 @@ export const SharedSection = ({
             <ul class="plain">
               {history.versions.map((v) => (
                 <li>
-                  <a href={`/admin/files/${encodeURIComponent(v.fileId)}`} download={history.name}>
+                  <a href={filePath(v.fileId)} download={history.name}>
                     版 {v.version}
                   </a>
                   <span class="muted">

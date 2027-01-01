@@ -1,9 +1,9 @@
-// 入力欄の宛先（複数）と、`@` で選ぶメンション、`#` で選ぶ共有ファイル（F31）。
+// 入力欄の宛先（複数）。本文の `@` のメンション（と `#` の共有ファイル）を合わせる。
 // 宛先の正本は、フォームのチェックボックス。本文のメンションは、それに印を付ける
 
-import { mentionsIn, sharedRefsIn, withoutSharedRef } from '../../../shared/mention.ts';
-import { LIMITS } from '../../../shared/protocol.ts';
-import { typingMention, typingShared } from './mention.ts';
+import { mentionsIn, sharedRefsIn } from '../../../shared/mention.ts';
+import { sharedChips, sharedFiles } from './shared-chips.ts';
+import { type Member, suggestions } from './suggest.ts';
 
 export interface Draft {
   readonly body: string;
@@ -23,40 +23,6 @@ export interface Composer {
   refresh(): void;
 }
 
-const STATE_LABEL: Record<string, string> = {
-  online: '接続中',
-  busy: '処理中',
-  stale: '応答なし',
-  offline: '切断',
-  unregistered: '未登録',
-};
-
-interface Member {
-  readonly address: string;
-  readonly state: string;
-  readonly role: string;
-}
-
-interface Candidate {
-  /** 本文に入れる文字（`@宛先` か `#名前`） */
-  readonly text: string;
-  /** 候補の行の中身 */
-  readonly parts: () => HTMLElement[];
-}
-
-/** 打ちかけの `@` か `#` の位置と、その候補 */
-interface Suggestion {
-  readonly start: number;
-  readonly found: Candidate[];
-}
-
-function element(tag: string, text: string, className = ''): HTMLElement {
-  const node = document.createElement(tag);
-  node.textContent = text;
-  node.className = className;
-  return node;
-}
-
 export function composer(form: HTMLFormElement): Composer {
   const body = form.elements.namedItem('body') as HTMLTextAreaElement;
   const boxes = [...form.querySelectorAll<HTMLInputElement>('input[name="to"]')];
@@ -64,15 +30,9 @@ export function composer(form: HTMLFormElement): Composer {
   const at = form.querySelector('.at') as HTMLButtonElement;
   const send = form.querySelector('button[type="submit"]') as HTMLButtonElement;
   const status = form.querySelector('.recipients-note') as HTMLElement;
-  /** 添えるもののチップの列（上げたファイルと、本文の `#名前`） */
-  const picked = form.querySelector('.picked') as HTMLElement;
-  /** いま出している `#名前` のチップ（同じなら作り直さない） */
-  let shownRefs = '';
   /** 本文のメンションで入れた宛先 */
   const mentioned = new Set<string>();
   const excluded = new Set<string>();
-  let shown: Candidate[] = [];
-  let active = 0;
 
   /** 参加者の状態は、画面の上の一覧（5 秒ごとに読み直す）が持つ */
   const members = (): Member[] =>
@@ -82,54 +42,8 @@ export function composer(form: HTMLFormElement): Composer {
       role: li.dataset.role ?? '',
     }));
 
-  const sharedFiles = () =>
-    [...document.querySelectorAll<HTMLElement>('[data-part="shared"] li')].map((li) => ({
-      name: li.dataset.name ?? '',
-      version: li.dataset.version ?? '',
-      size: li.dataset.size ?? '',
-    }));
-
   const chosen = () => boxes.filter((box) => box.checked).map((box) => box.value);
-
-  /** 本文の `#名前` で添わる共有ファイルを、添付と同じ列にチップで出す */
-  const showShared = () => {
-    const files = sharedFiles();
-    const names = files.map((f) => f.name);
-    const refs = sharedRefsIn(body.value, names).map((name) => files.find((f) => f.name === name));
-    const total = refs.length + picked.querySelectorAll('li:not([data-ref])').length;
-    const key = JSON.stringify([refs, total > LIMITS.files]);
-    // 打つたびに作り直すと、読み上げとフォーカスが飛ぶ
-    if (key === shownRefs) return;
-    shownRefs = key;
-    for (const old of picked.querySelectorAll('li[data-ref]')) old.remove();
-    const chips = refs.map((file) => {
-      const item = element('li', '', 'ref');
-      item.dataset.ref = file?.name ?? '';
-      const remove = element('button', '×', 'ghost sm') as HTMLButtonElement;
-      remove.type = 'button';
-      remove.setAttribute('aria-label', `${file?.name} を外す`);
-      remove.addEventListener('click', () => {
-        body.value = withoutSharedRef(body.value, names, file?.name ?? '');
-        body.dispatchEvent(new Event('input', { bubbles: true }));
-        body.focus();
-      });
-      item.append(
-        element('i', '#'),
-        element('span', file?.name ?? ''),
-        element('small', `版 ${file?.version}・${file?.size}`, 'muted'),
-        remove,
-      );
-      return item;
-    });
-    if (total > LIMITS.files) {
-      const over = element('li', `添付は、共有ファイルと合わせて ${LIMITS.files} 個までです`, 'over');
-      over.dataset.ref = '';
-      over.setAttribute('role', 'alert');
-      // 列が溢れて隠れないように、先頭に出す
-      chips.unshift(over);
-    }
-    picked.prepend(...chips);
-  };
+  const showShared = sharedChips(body, form.querySelector('.picked') as HTMLElement);
 
   const update = () => {
     showShared();
@@ -175,94 +89,6 @@ export function composer(form: HTMLFormElement): Composer {
     update();
   };
 
-  const close = () => {
-    list.hidden = true;
-    shown = [];
-    body.setAttribute('aria-expanded', 'false');
-    body.removeAttribute('aria-activedescendant');
-  };
-
-  const highlight = () => {
-    for (const [i, option] of [...list.children].entries()) {
-      option.setAttribute('aria-selected', String(i === active));
-      if (i === active) option.scrollIntoView({ block: 'nearest' });
-    }
-    body.setAttribute('aria-activedescendant', `mention-${active}`);
-  };
-
-  const memberCandidate = (member: Member): Candidate => ({
-    text: `@${member.address}`,
-    parts: () => [
-      element('span', '', `dot state-${member.state}`),
-      element('b', member.address),
-      element('small', STATE_LABEL[member.state] ?? member.state),
-      element('span', member.role, 'role'),
-    ],
-  });
-
-  const suggestion = (): Suggestion | null => {
-    const caret = body.selectionStart;
-    const mention = typingMention(body.value, caret);
-    if (mention !== null) {
-      const found = members().filter((m) => m.address.includes(mention.query));
-      // 打ち終えた名前だけが残ったら、候補はいらない
-      if (found.length === 0 || (found.length === 1 && found[0]?.address === mention.query)) return null;
-      return { start: mention.start, found: found.map(memberCandidate) };
-    }
-    const files = sharedFiles();
-    const typing = typingShared(
-      body.value,
-      caret,
-      files.map((f) => f.name),
-    );
-    if (typing === null || (typing.found.length === 1 && typing.found[0]?.toLowerCase() === typing.query)) return null;
-    const matched = new Set(typing.found);
-    return {
-      start: typing.start,
-      found: files
-        .filter((f) => matched.has(f.name))
-        .map((f) => ({
-          text: `#${f.name}`,
-          parts: () => [element('b', f.name), element('small', `版 ${f.version}`), element('span', f.size, 'role')],
-        })),
-    };
-  };
-
-  const pick = (candidate: Candidate) => {
-    const typing = suggestion();
-    if (typing === null) return close();
-    const space = /^\s/.test(body.value.slice(body.selectionStart)) ? '' : ' ';
-    body.setRangeText(`${candidate.text}${space}`, typing.start, body.selectionStart, 'end');
-    if (space === '') body.setSelectionRange(body.selectionStart + 1, body.selectionStart + 1);
-    excluded.delete(candidate.text.slice(1));
-    close();
-    // 宛先の反映と、書きかけの控え
-    body.dispatchEvent(new Event('input', { bubbles: true }));
-    body.focus();
-  };
-
-  const suggest = () => {
-    const typing = document.activeElement === body ? suggestion() : null;
-    if (typing === null) return close();
-    shown = typing.found;
-    active = 0;
-    list.replaceChildren(
-      ...shown.map((candidate, i) => {
-        const option = document.createElement('div');
-        option.id = `mention-${i}`;
-        option.setAttribute('role', 'option');
-        option.append(...candidate.parts());
-        // 入力欄からフォーカスを移さない
-        option.addEventListener('pointerdown', (event) => event.preventDefault());
-        option.addEventListener('click', () => pick(candidate));
-        return option;
-      }),
-    );
-    list.hidden = false;
-    body.setAttribute('aria-expanded', 'true');
-    highlight();
-  };
-
   for (const box of boxes) {
     box.addEventListener('change', () => {
       mentioned.delete(box.value);
@@ -271,29 +97,13 @@ export function composer(form: HTMLFormElement): Composer {
       update();
     });
   }
+  // 候補で選び直した宛先は、除外を解く
+  const suggest = suggestions(body, list, members, (text) => excluded.delete(text.slice(1)));
   body.addEventListener('input', (event) => {
     sync();
     // 変換の途中の文字で、候補を出し直さない
     if (!(event instanceof InputEvent && event.isComposing)) suggest();
   });
-  body.addEventListener('compositionend', suggest);
-  body.addEventListener('click', suggest);
-  body.addEventListener('blur', close);
-  body.addEventListener('keydown', (event) => {
-    if (list.hidden || event.isComposing || event.keyCode === 229) return;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      active = (active + (event.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length;
-      highlight();
-    } else if ((event.key === 'Enter' && !event.metaKey && !event.ctrlKey) || event.key === 'Tab') {
-      const candidate = shown[active];
-      if (candidate !== undefined) pick(candidate);
-    } else if (event.key === 'Escape') close();
-    else return;
-    event.preventDefault();
-  });
-
-  // ファイルを添えたり外したりしたら、上限の表示を直す
-  new MutationObserver(showShared).observe(picked, { childList: true });
 
   at.hidden = false;
   at.addEventListener('pointerdown', (event) => event.preventDefault());

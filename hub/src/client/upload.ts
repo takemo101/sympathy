@@ -1,4 +1,5 @@
 // 画面からファイルを 1 つ上げる（会話の添付と、共有ファイル）
+import { loginExpired } from './dom.ts';
 
 /**
  * `name` で保管する。断られたら理由。ログインの期限が切れていたら、ログイン画面へ移って null。
@@ -10,11 +11,7 @@ export async function uploadFile(file: Blob, name: string): Promise<{ id: string
     body: file,
     redirect: 'manual',
   });
-  // ログインの期限が切れると、ログイン画面への移動が返る
-  if (response.type === 'opaqueredirect') {
-    location.assign('/admin/login');
-    return null;
-  }
+  if (loginExpired(response)) return null;
   const result = (await response.json()) as { id: string; message: string };
   return response.ok ? { id: result.id } : { error: result.message };
 }

@@ -4,7 +4,6 @@ import {
   type Address,
   CLI_PROJECT,
   type ClientFrame,
-  type ErrorCode,
   type FileRef,
   type HistoryEntry,
   LIMITS,
@@ -15,13 +14,12 @@ import {
 import { type ChatStore, fitHistory } from './chat.ts';
 import { type Attachment, emit, type HubConnections } from './hub-connections.ts';
 import type { HubFiles } from './hub-files.ts';
+import { type ChainProblem, chainProblem, recipientFull, tooLarge } from './hub-limits.ts';
 import type { HubShared } from './hub-shared.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import type { MachineStore } from './store-machines.ts';
 import type { MessageStore } from './store-messages.ts';
 import { formatAddress, OWNER_ADDRESS, type StoredMessage, toWire } from './store-types.ts';
-
-export type Rejection = { readonly code: ErrorCode; readonly message: string };
 
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -30,17 +28,10 @@ const LOST =
 const UNREGISTERED = '宛先のプロジェクトが登録から消えたため、処理できませんでした。';
 export const STOPPED = '持ち主が止めました。';
 
-export const unknownPeer = (to: string): Rejection => ({
-  code: 'unknown_peer',
-  message: `宛先 ${to} は登録されていません。宛先の一覧で確かめてください`,
-});
-export const tooLarge = (what: string): Rejection => ({
-  code: 'too_large',
-  message: `${what}が大きすぎます（UTF-8 で ${LIMITS.body} バイトまで）`,
-});
-export const BUSY: Rejection = {
-  code: 'busy',
-  message: `宛先の未完了が ${LIMITS.pending} 件あります。処理が進んでから送ってください`,
+/** 回答の @ を受け渡さないときに、画面に出す理由 */
+const CHAIN_REFUSALS: Record<ChainProblem, string> = {
+  hop_limit: `受け渡しが上限（${LIMITS.hop} 段）を超えます`,
+  chain_limit: `この指示から始まる依頼が、上限（${LIMITS.chain} 件）に達しました`,
 };
 
 /** 期限を過ぎた、セッション外の完了した依頼を消す */
@@ -179,11 +170,11 @@ export class HubDelivery {
   }
 
   /** 未完了を打ち切る。先に終わっていたら、何もしない（画面を読み直せば結果が出ている） */
-  abort(message: StoredMessage): void {
+  abort(message: StoredMessage, reason = STOPPED): void {
     if (message.state === 'done') return;
     this.messageStore.markDone(message.id, Date.now());
     this.connections.cancel(message.to.machine, message.id);
-    this.note(message, false, STOPPED, []);
+    this.note(message, false, reason, []);
   }
 
   deleteMessage(id: string): boolean {
@@ -224,17 +215,14 @@ export class HubDelivery {
       const to = skip.has(name) ? null : parseAddress(name);
       // 登録のない名前は、ただの文
       if (to === null || !this.machineStore.hasProject(to)) continue;
-      const why = !peers.includes(name)
-        ? 'ワークスペースの参加者ではありません'
-        : attached.length > LIMITS.files
-          ? `添付と #名前 の共有ファイルが、合わせて ${LIMITS.files} 個を超えます`
-          : hop > LIMITS.hop
-            ? `受け渡しが上限（${LIMITS.hop} 段）を超えます`
-            : this.messageStore.chainRequestCount(answered.root) >= LIMITS.chain
-              ? `この指示から始まる依頼が、上限（${LIMITS.chain} 件）に達しました`
-              : this.messageStore.pendingCount(to) >= LIMITS.pending
-                ? BUSY.message
-                : null;
+      let why: string | null;
+      if (!peers.includes(name)) why = 'ワークスペースの参加者ではありません';
+      else if (attached.length > LIMITS.files) {
+        why = `添付と #名前 の共有ファイルが、合わせて ${LIMITS.files} 個を超えます`;
+      } else {
+        const chain = chainProblem(this.messageStore, hop, answered.root);
+        why = chain === null ? (recipientFull(this.messageStore, to, false)?.message ?? null) : CHAIN_REFUSALS[chain];
+      }
       if (why !== null) {
         refused.push(`- ${name}：${why}`);
         continue;

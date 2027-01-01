@@ -10,7 +10,8 @@ import {
   parseAddress,
   type WorkspaceRules,
 } from '../../shared/protocol.ts';
-import type { Received } from './attachments.ts';
+import type { Delivery } from './daemon-turn.ts';
+import type { Received } from './received-files.ts';
 
 /**
  * 読み取り専用のプロジェクトで使える読み方。拒否されると、エージェントがターンごと打ち切ることがある
@@ -130,11 +131,7 @@ const ATTACH_HINT =
   '回答にファイルを添えるには、sympathy の attach_file(path) を使います（このプロジェクトの中のファイルを 5 個まで）。';
 
 export function promptFor(
-  message: Message,
-  history: readonly HistoryEntry[],
-  also: readonly string[],
-  talk: readonly string[] | null,
-  rules: WorkspaceRules | null,
+  { message, history, also, talk, rules }: Delivery,
   access: Access,
   readsByCommand: boolean,
   files: readonly Received[],

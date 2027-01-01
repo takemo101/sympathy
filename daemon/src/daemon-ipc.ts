@@ -1,11 +1,12 @@
 // UNIX ソケットの要求の振り分け：先に合言葉で CLI かエージェントかを決め、それぞれの道だけを通す。
 
-import { CLI_PROJECT } from '../../shared/protocol.ts';
+import type { Fields } from '../../shared/json.ts';
+import { CLI_PROJECT, LIMITS, parseAddress, utf8Length } from '../../shared/protocol.ts';
 import type { Config } from './config.ts';
 import { artifactCall } from './daemon-artifacts.ts';
 import { assertAttachable, filePaths, type Uploads } from './daemon-attachments.ts';
 import type { Deliveries } from './daemon-delivery.ts';
-import type { HubRequests } from './daemon-requests.ts';
+import type { HubRequests, Outgoing } from './daemon-requests.ts';
 import type { Sessions } from './daemon-sessions.ts';
 import { sharedCall } from './daemon-shared.ts';
 import type { Turns } from './daemon-turn.ts';
@@ -23,6 +24,19 @@ export interface RoutesDeps {
   readonly deliveries: Deliveries;
   readonly requests: HubRequests;
   readonly uploads: Uploads;
+}
+
+/** 宛先と本文を確かめる：ここで断るものは、ファイルを預ける前に断る */
+function outgoingOf(
+  request: Fields,
+  rest: Pick<Outgoing, 'from' | 'session' | 'cause' | 'waitMs' | 'attach'>,
+): Outgoing {
+  const to = textField(request, 'to');
+  const body = textField(request, 'body');
+  if (parseAddress(to) === null) throw new IpcError(400, `宛先は <端末>/<プロジェクト> の形にしてください：${to}`);
+  if (body === '') throw new IpcError(400, '本文が空です');
+  if (utf8Length(body) > LIMITS.body) throw new IpcError(413, '本文は 16KB までです（too_large）');
+  return { to, body, later: request.later === true, ...rest };
 }
 
 export function createRoutes(deps: RoutesDeps): (call: IpcRequest) => Promise<unknown> {
@@ -57,7 +71,8 @@ export function createRoutes(deps: RoutesDeps): (call: IpcRequest) => Promise<un
       const wait = typeof waitMs === 'number' && waitMs > 0 ? waitMs : 0;
       // 投稿先のセッションを指定できるのは、この端末の CLI だけ
       const session = textField(call.body, 'session') || null;
-      return requests.send(CLI_PROJECT, call.body, null, wait, uploads.attachFrom(call.body), session);
+      const attach = uploads.attachFrom(call.body);
+      return requests.send(outgoingOf(call.body, { from: CLI_PROJECT, session, cause: null, waitMs: wait, attach }));
     }
     // 受信箱の結果に添えるファイル（F26）
     if (route === 'POST /upload') {
@@ -78,7 +93,8 @@ export function createRoutes(deps: RoutesDeps): (call: IpcRequest) => Promise<un
       const paths = filePaths(call.body.files);
       if (paths.length > 0) assertAttachable(turn);
       const attach = (): Promise<string[]> => uploads.upload(name, turn.root, paths);
-      return requests.send(name, call.body, turn.message.id, 0, attach, null);
+      const cause = turn.message.id;
+      return requests.send(outgoingOf(call.body, { from: name, session: null, cause, waitMs: 0, attach }));
     }
     if (route === 'POST /agent/attach') return uploads.attachToReply(name, turn, call.body);
     const action = /^POST \/agent\/artifacts\/([a-z]+)$/.exec(route)?.[1];

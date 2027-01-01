@@ -1,6 +1,7 @@
 // 入力欄の添付。選んだファイルは送る直前に 1 つずつ上げ、フォームには ID だけを載せる
 import { LIMITS } from '../../../shared/protocol.ts';
-import { formatSize } from '../size.ts';
+import { formatSize } from '../format.ts';
+import { el } from './dom.ts';
 import { uploadFile } from './upload.ts';
 
 export interface Attachments {
@@ -23,21 +24,12 @@ export function attachments(form: HTMLFormElement): Attachments {
     note.textContent = text;
     note.hidden = text === '';
   };
-  const label = (file: File): HTMLElement[] => {
-    const name = document.createElement('span');
-    name.textContent = file.name;
-    const size = document.createElement('small');
-    size.className = 'muted';
-    size.textContent = formatSize(file.size);
-    return [name, size];
-  };
+  const label = (file: File): HTMLElement[] => [el('span', '', file.name), el('small', 'muted', formatSize(file.size))];
 
   const add = (file: File) => {
-    const item = document.createElement('li');
-    const remove = document.createElement('button');
+    const item = el('li', '');
+    const remove = el('button', 'ghost sm', '×');
     remove.type = 'button';
-    remove.className = 'ghost sm';
-    remove.textContent = '×';
     remove.setAttribute('aria-label', `${file.name} を外す`);
     remove.addEventListener('click', () => {
       picked.delete(item);
@@ -70,12 +62,12 @@ export function attachments(form: HTMLFormElement): Attachments {
 
   /** 上げ終えた行は、送るフォームに載るチェックボックスにする（失敗して出し直すときも残る） */
   const keep = (item: HTMLLIElement, file: File, id: string) => {
-    const box = document.createElement('input');
+    const box = el('input', '');
     box.type = 'checkbox';
     box.name = 'file';
     box.value = id;
     box.checked = true;
-    const wrap = document.createElement('label');
+    const wrap = el('label', '');
     wrap.append(box, ...label(file));
     item.replaceChildren(wrap);
     picked.delete(item);

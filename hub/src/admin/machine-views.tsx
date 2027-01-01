@@ -1,8 +1,9 @@
 import { NAME_PATTERN } from '../../../shared/protocol.ts';
+import { LINK } from '../format.ts';
 import type { MachineView } from '../hub-types.ts';
 import { DataTable } from './data-table.tsx';
-import { LINK, Modal } from './layout.tsx';
-import { duration, jst, Short } from './view-common.tsx';
+import { Cancel, Modal } from './modal.tsx';
+import { duration, jst, Short, Switch } from './view-common.tsx';
 
 export const MachineTable = ({ machines, now, owners }: { machines: MachineView[]; now: number; owners: boolean }) => (
   <DataTable heads={['名前', owners && '持ち主', '状態', '最終応答', '接続・切断', 'バージョン', '他の端末への依頼']}>
@@ -108,16 +109,7 @@ const OwnSettings = ({ machine: m }: { machine: MachineView }) => (
       <h3>他の端末への依頼</h3>
       <form method="post" action={`/admin/machines/${m.name}/reach`}>
         <input type="hidden" name="reach" value={m.reach ? 'off' : 'on'} />
-        <button
-          type="submit"
-          class="switch"
-          role="switch"
-          aria-checked={m.reach ? 'true' : 'false'}
-          aria-label={`${m.name} から他の端末への依頼を許可する`}
-        >
-          <span aria-hidden="true" />
-          {m.reach ? '許可' : '不可'}
-        </button>
+        <Switch on={m.reach} text={m.reach ? '許可' : '不可'} aria-label={`${m.name} から他の端末への依頼を許可する`} />
       </form>
       <p class="muted">この端末のコマンドやエージェントから、他の端末へ依頼できます。</p>
     </section>
@@ -125,16 +117,11 @@ const OwnSettings = ({ machine: m }: { machine: MachineView }) => (
       <h3>ワークスペースの操作</h3>
       <form method="post" action={`/admin/machines/${m.name}/manage`}>
         <input type="hidden" name="manage" value={m.manage ? 'off' : 'on'} />
-        <button
-          type="submit"
-          class="switch"
-          role="switch"
-          aria-checked={m.manage ? 'true' : 'false'}
+        <Switch
+          on={m.manage}
+          text={m.manage ? '許可' : '不可'}
           aria-label={`${m.name} からワークスペースの操作を許可する`}
-        >
-          <span aria-hidden="true" />
-          {m.manage ? '許可' : '不可'}
-        </button>
+        />
       </form>
       <p class="muted">この端末のコマンドから、ワークスペースを作成・設定できます。他の端末への指示も変えられます。</p>
     </section>
@@ -143,9 +130,7 @@ const OwnSettings = ({ machine: m }: { machine: MachineView }) => (
         いまのキーはすぐ無効になり、新しいキーでログインするまで接続できません。この端末が送った未完了の依頼は取り消されます。
       </p>
       <form class="modal-actions" method="post" action={`/admin/machines/${m.name}/rekey`}>
-        <button type="button" class="quiet" popovertarget="rekey" popovertargetaction="hide">
-          やめる
-        </button>
+        <Cancel target="rekey" />
         <button type="submit" class="danger">
           再発行する
         </button>

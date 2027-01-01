@@ -1,13 +1,15 @@
 // 共有アーティファクトの画面（F21）：ワークスペースの一覧・1 件の表示・発言からの保存
 
 import { LIMITS } from '../../../shared/protocol.ts';
-import type { Artifact } from '../artifacts.ts';
+import { ARTIFACT_NAME_MAX, type Artifact } from '../artifacts.ts';
 import { UNTITLED } from '../chat.ts';
 import type { ArtifactPageData } from '../hub-types.ts';
 import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
-import { Modal, Page, type Shell, scopeName, Tabs } from './layout.tsx';
-import { shortTime } from './view-common.tsx';
+import { Page, type Shell } from './layout.tsx';
+import { Cancel, Modal } from './modal.tsx';
+import { scopeName, Tabs } from './scope.tsx';
+import { Alert, shortTime } from './view-common.tsx';
 
 const accept = '.html,.htm,text/html';
 const limit = `${LIMITS.artifact / 1_000_000}MB までの HTML ファイル 1 つ。`;
@@ -35,7 +37,13 @@ const Upload = ({
       {artifact === null ? (
         <>
           <label for={`${id}-name`}>名前</label>
-          <input id={`${id}-name`} name="name" placeholder="例: 公開までのチェックリスト" maxlength={80} required />
+          <input
+            id={`${id}-name`}
+            name="name"
+            placeholder="例: 公開までのチェックリスト"
+            maxlength={ARTIFACT_NAME_MAX}
+            required
+          />
         </>
       ) : (
         <input type="hidden" name="id" value={artifact.id} />
@@ -44,9 +52,7 @@ const Upload = ({
       <input id={`${id}-file`} name="file" type="file" accept={accept} required />
       <p class="muted">{limit}</p>
       <div class="modal-actions">
-        <button type="button" class="quiet" popovertarget={id} popovertargetaction="hide">
-          やめる
-        </button>
+        <Cancel target={id} />
         <button type="submit">{artifact === null ? '追加' : 'アップロード'}</button>
       </div>
     </form>
@@ -71,6 +77,8 @@ export const ArtifactsPage = ({
       here={{ section: 'chat', workspace }}
       title={scopeName(shell.nav, scope) ?? 'アーティファクト'}
       tools={<Tabs scope={scope} view="artifacts" />}
+      // 行のどこを押しても開く
+      script="ui"
     >
       <section>
         <div class="section-head">
@@ -146,9 +154,7 @@ const ActionDialogs = ({
       <p class="muted" data-count />
       <p class="bad" data-failed role="alert" />
       <div class="modal-actions">
-        <button type="button" class="quiet" popovertarget="artifact-send" popovertargetaction="hide">
-          やめる
-        </button>
+        <Cancel target="artifact-send" />
         <button type="button" data-confirm>
           送る
         </button>
@@ -157,9 +163,7 @@ const ActionDialogs = ({
     <Modal id="artifact-save" title="ファイルを保存しますか">
       <p data-name />
       <div class="modal-actions">
-        <button type="button" class="quiet" popovertarget="artifact-save" popovertargetaction="hide">
-          やめる
-        </button>
+        <Cancel target="artifact-save" />
         <button type="button" data-confirm>
           保存
         </button>
@@ -172,9 +176,7 @@ const ActionDialogs = ({
       </p>
       <pre class="link-target" data-url />
       <div class="modal-actions">
-        <button type="button" class="quiet" popovertarget="artifact-open" popovertargetaction="hide">
-          やめる
-        </button>
+        <Cancel target="artifact-open" />
         <button type="button" data-confirm>
           開く
         </button>
@@ -289,9 +291,7 @@ export const ArtifactPage = ({
           <form class="modal-actions" method="post" action={`${path}/network`}>
             <input type="hidden" name="version" value={version} />
             <input type="hidden" name="allow" value="on" />
-            <button type="button" class="quiet" popovertarget="network" popovertargetaction="hide">
-              やめる
-            </button>
+            <Cancel target="network" />
             <button type="submit">許可する</button>
           </form>
         </Modal>
@@ -300,9 +300,7 @@ export const ArtifactPage = ({
         <Modal id="delete" title="このアーティファクトを削除しますか">
           <p>「{artifact.name}」のすべての版とデータを削除します。元に戻せません。</p>
           <form class="modal-actions" method="post" action={`${path}/delete`}>
-            <button type="button" class="quiet" popovertarget="delete" popovertargetaction="hide">
-              やめる
-            </button>
+            <Cancel target="delete" />
             <button type="submit" class="danger">
               削除する
             </button>
@@ -326,11 +324,7 @@ export const SaveArtifactPage = ({
 }) => (
   <Page shell={shell} here={{ section: 'chat' }} title="アーティファクトに保存">
     <section class="narrow">
-      {error !== null && (
-        <p class="alert" role="alert">
-          {error}
-        </p>
-      )}
+      <Alert text={error} />
       <form class="stack" method="post" action="/admin/artifacts/from-message">
         <input type="hidden" name="message" value={source.message} />
         <input type="hidden" name="n" value={source.n} />
@@ -347,7 +341,7 @@ export const SaveArtifactPage = ({
         )}
         <div>
           <label for="save-name">名前（新しく作るとき）</label>
-          <input id="save-name" name="name" value={source.title} maxlength={80} />
+          <input id="save-name" name="name" value={source.title} maxlength={ARTIFACT_NAME_MAX} />
         </div>
         <button type="submit">保存</button>
       </form>

@@ -3,25 +3,19 @@
 import { Hono } from 'hono';
 import { artifactName, stateJson } from './artifacts.ts';
 import { type Env, hubOf } from './env.ts';
-import { bearerKey, fail, invalid, jsonBody } from './http-common.ts';
-import type { Person } from './people.ts';
+import { fail, invalid, jsonBody, machineOf, nonEmpty, unauthorized } from './http-common.ts';
+import type { DeviceScope } from './hub-types.ts';
 
-type Device = {
-  Bindings: Env;
-  Variables: { body: Record<string, unknown>; scope: { person: Person; workspace: string; by: string } };
-};
+type Device = { Bindings: Env; Variables: { body: Record<string, unknown>; scope: DeviceScope } };
 
 export const artifacts = new Hono<Device>();
 
-const text = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
 const NOT_FOUND = 'アーティファクトかワークスペースがないか、この端末では使えません';
 
 // すべての経路で、使えるワークスペースをここで決める
 artifacts.use('*', async (c, next) => {
-  const key = bearerKey(c.req.header('Authorization'));
-  const hub = hubOf(c.env);
-  const machine = key === undefined ? null : await hub.machineOfKey(key);
-  if (machine === null) return fail(c, 401, 'unauthorized', '端末のキーが無効です');
+  const machine = await machineOf(c.env, c.req.raw);
+  if (machine === null) return unauthorized();
   let given: Record<string, unknown> = c.req.query();
   if (c.req.method === 'POST') {
     const body = await jsonBody(c);
@@ -29,11 +23,11 @@ artifacts.use('*', async (c, next) => {
     given = body;
     c.set('body', given);
   }
-  const id = /^\/v1\/artifacts\/([^/]+)/.exec(c.req.path)?.[1] ?? text(given.id);
-  const scope = await hub.artifactScope(machine, {
-    session: text(given.session),
-    project: text(given.project),
-    workspace: text(given.workspace),
+  const id = /^\/v1\/artifacts\/([^/]+)/.exec(c.req.path)?.[1] ?? nonEmpty(given.id);
+  const scope = await hubOf(c.env).artifactScope(machine, {
+    session: nonEmpty(given.session),
+    project: nonEmpty(given.project),
+    workspace: nonEmpty(given.workspace),
     id,
   });
   if (scope === null) return fail(c, 404, 'not_found', NOT_FOUND);
@@ -47,14 +41,18 @@ artifacts.get('/', async (c) => {
 });
 
 artifacts.post('/', async (c) => {
-  const { id, name, html, base } = c.get('body');
+  const { id, name, html, base = null } = c.get('body');
+  // 読めない指定を「指定なし」にすると、版の確かめを飛ばして上書きする
+  if (base !== null && !(typeof base === 'number' && Number.isInteger(base) && base > 0)) {
+    return invalid(c, 'base は、元の版の番号か、新しく作るときは null にしてください');
+  }
   const result = await hubOf(c.env).publishArtifact({
     ...c.get('scope'),
-    id: text(id),
+    id: nonEmpty(id),
     name: typeof name === 'string' ? artifactName(name) : '',
     html: typeof html === 'string' ? html : '',
-    base: typeof base === 'number' ? base : null,
-    session: text(c.get('body').session),
+    base,
+    session: nonEmpty(c.get('body').session),
   });
   if (result === null) return fail(c, 404, 'not_found', NOT_FOUND);
   return 'error' in result ? invalid(c, result.error) : c.json(result, 201);

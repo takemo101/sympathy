@@ -4,8 +4,9 @@
 // シェルは使わない。相手が終わったら、待っている要求はすべて AcpClosed で終わる。子孫も一緒に止める（プロセスのまとまりごと）。
 
 import { spawn } from 'node:child_process';
-import { type Fields, isFields, messageOf, parseJson, textField } from '../json.ts';
-import type { Dialect, Translated } from './pi.ts';
+import { type Fields, isFields } from '../../../shared/json.ts';
+import { messageOf, parseJson, textField } from '../json.ts';
+import type { Dialect, Translated } from './dialect.ts';
 
 export interface AcpLaunch {
   readonly command: string;

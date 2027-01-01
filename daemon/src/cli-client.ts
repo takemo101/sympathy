@@ -3,7 +3,7 @@
 
 import { loadConfig } from './config.ts';
 import { ensureHome, socketPath } from './files.ts';
-import { hubJson } from './hub.ts';
+import { hubJson, hubLogin } from './hub-http.ts';
 import { IpcUnavailable, ipcAlive, ipcCall } from './ipc.ts';
 import { field } from './json.ts';
 
@@ -49,7 +49,5 @@ export type HubRequest = (method: string, path: string, body: Record<string, unk
 
 /** ハブの HTTP の口を呼ぶ。キーは設定にあるので、制限の中のエージェントは使えない */
 export async function hubRequest(method: string, path: string, body: Record<string, unknown> | null): Promise<unknown> {
-  const config = loadConfig(ensureHome());
-  if (config.hub === null || config.key === null) throw new Error('先に sympathy login してください');
-  return hubJson(config.hub, config.key, config.access, method, path, body);
+  return hubJson(hubLogin(loadConfig(ensureHome())), method, path, body);
 }

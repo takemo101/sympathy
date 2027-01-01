@@ -227,6 +227,16 @@ describe.skipIf(process.platform !== 'darwin')('daemon', () => {
     expect(methods('session/prompt')).toHaveLength(1);
   });
 
+  it('does not run a request when the started record cannot be written', async () => {
+    await world.project('api');
+    await world.daemon();
+    // 置き換える先がフォルダなら、書けない
+    mkdirSync(join(world.state, 'started.json'));
+    const message = world.hub.deliver({ to: `${MACHINE}/api` });
+    expect(await done(message.id)).toMatchObject({ ok: false, body: '始めた記録を書けないので、実行しませんでした' });
+    expect(methods('session/prompt')).toHaveLength(0);
+  });
+
   it('keeps a separate conversation per session and resumes the matching one', async () => {
     await world.project('api');
     await world.daemon();

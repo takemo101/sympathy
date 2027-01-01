@@ -5,8 +5,8 @@ import { isName, isRotateDays, LIMITS } from '../../shared/protocol.ts';
 import { multiUser } from './access.ts';
 import { ADMIN_KEY_PREFIX } from './admin-keys.ts';
 import { hubOf } from './env.ts';
-import { bearerKey, fail, invalid, jsonBody } from './http-common.ts';
-import { type Manage, textOf, workspaceRoutes } from './manage-http.ts';
+import { bearerKey, fail, invalid, jsonBody, scopeOf, stringList, textOf } from './http-common.ts';
+import { type Manage, workspaceRoutes } from './manage-http.ts';
 import { ADMIN } from './people.ts';
 
 export const adminApi = new Hono<Manage>();
@@ -29,12 +29,6 @@ adminApi.use('*', async (c, next) => {
 const gone = (c: Context) => fail(c, 404, 'not_found', '対象がありません');
 const done = (c: Context, ok: boolean) => (ok ? c.json({}) : gone(c));
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
-const list = (v: unknown): string[] | null =>
-  Array.isArray(v) && v.length <= 100 && v.every((x) => typeof x === 'string') ? (v as string[]) : null;
-const scopeOf = (c: Context<Manage>) => {
-  const workspace = c.req.query('workspace');
-  return workspace === undefined ? null : { workspace, session: c.req.query('session') ?? null };
-};
 
 // 端末
 
@@ -86,7 +80,7 @@ adminApi.post('/workspaces/:workspace/sessions/:session/delete', async (c) => {
 
 adminApi.post('/workspaces/:workspace/sessions/:session/send', async (c) => {
   const { workspace, session } = c.req.param();
-  const to = list(c.get('body').to);
+  const to = stringList(c.get('body').to);
   if (to === null) return invalid(c, 'to は宛先の並びにしてください');
   const result = await hubOf(c.env).sendAsOwner(
     ADMIN,
@@ -149,7 +143,7 @@ adminApi.get('/people', async (c) => c.json(await hubOf(c.env).peopleList()));
 
 // 招待リンクは、返す経路を端末がハブの URL に足して作る
 adminApi.post('/people/invite', async (c) => {
-  const workspaces = list(c.get('body').workspaces);
+  const workspaces = stringList(c.get('body').workspaces);
   if (workspaces === null || workspaces.length === 0) return invalid(c, 'ワークスペースを 1 つ以上指定してください');
   return c.json({ path: `/admin/invite/${await hubOf(c.env).createInvite(workspaces)}` }, 201);
 });
@@ -162,7 +156,7 @@ adminApi.post('/people/reject', async (c) => {
 });
 
 adminApi.post('/people/workspaces', async (c) => {
-  const workspaces = list(c.get('body').workspaces);
+  const workspaces = stringList(c.get('body').workspaces);
   if (workspaces === null) return invalid(c, 'workspaces は ID の並びにしてください');
   return done(c, await hubOf(c.env).setPersonWorkspaces(text(c.get('body').email), workspaces));
 });

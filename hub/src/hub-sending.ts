@@ -10,8 +10,9 @@ import {
 } from '../../shared/protocol.ts';
 import { type ChatStore, titleFrom } from './chat.ts';
 import { emit } from './hub-connections.ts';
-import { BUSY, type HubDelivery, type Rejection, tooLarge, unknownPeer } from './hub-delivery.ts';
+import type { HubDelivery } from './hub-delivery.ts';
 import type { HubFiles } from './hub-files.ts';
+import { type ChainProblem, chainProblem, type Rejection, recipientFull, tooLarge, unknownPeer } from './hub-limits.ts';
 import type { HubShared } from './hub-shared.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import { ADMIN, type Person } from './people.ts';
@@ -29,7 +30,6 @@ const NOT_MEMBER: Rejection = {
   code: 'not_allowed',
   message: '宛先は、このワークスペースの参加者ではありません。参加者にだけ送れます',
 };
-const BOX_FULL: Rejection = { code: 'busy', message: `宛先の受信箱がいっぱいです（${LIMITS.held} 件まで）` };
 const NO_SESSION: Rejection = {
   code: 'not_allowed',
   message: 'そのセッションはありません。sympathy workspaces で ID を確かめてください',
@@ -44,6 +44,10 @@ const NO_CROSS: Rejection = {
 };
 const NOT_JOINED: Rejection = { code: 'not_allowed', message: 'このワークスペースの参加者ではなくなりました' };
 const TOO_MANY_FILES = `添付と #名前 の共有ファイルは、合わせて ${LIMITS.files} 個までです`;
+const CHAIN_REJECTIONS: Record<ChainProblem, Rejection> = {
+  hop_limit: { code: 'hop_limit', message: `依頼の連鎖が深さの上限（${LIMITS.hop}）を超えます` },
+  chain_limit: { code: 'chain_limit', message: `1 つの連鎖の依頼は ${LIMITS.chain} 件までです` },
+};
 
 interface Deps {
   readonly machineStore: MachineStore;
@@ -101,7 +105,7 @@ export class HubSending {
       const address = parseAddress(value);
       if (address === null || !this.chatStore.hasMember(workspaceId, address)) return refuse(choose);
       if (!this.machineStore.hasProject(address)) return refuse(unknownPeer(value).message);
-      const full = this.full(address, later);
+      const full = recipientFull(this.messageStore, address, later);
       if (full !== null) return refuse(`${value}：${full.message}`);
       addresses.push(address);
     }
@@ -152,12 +156,6 @@ export class HubSending {
     if (frame.session !== null) this.chatStore.nameIfUntitled(frame.session, titleFrom(frame.body));
     emit(ws, { type: 'sent', ref: frame.ref, id: request.id });
     this.delivery.push(request);
-  }
-
-  /** 宛先が受けられる数を超えるなら、断る理由 */
-  private full(to: Address, later: boolean): Rejection | null {
-    if (later) return this.messageStore.heldCount(to) >= LIMITS.held ? BOX_FULL : null;
-    return this.messageStore.pendingCount(to) >= LIMITS.pending ? BUSY : null;
   }
 
   /** 送ってよければ保管する依頼、だめなら断る理由 */
@@ -222,15 +220,11 @@ export class HubSending {
       if (peers === null) return NOT_ALLOWED;
       if (!peers.includes(formatAddress(to))) return NOT_MEMBER;
     }
-    if (hop > LIMITS.hop) {
-      return { code: 'hop_limit', message: `依頼の連鎖が深さの上限（${LIMITS.hop}）を超えます` };
-    }
-    if (this.messageStore.chainRequestCount(root) >= LIMITS.chain) {
-      return { code: 'chain_limit', message: `1 つの連鎖の依頼は ${LIMITS.chain} 件までです` };
-    }
+    const chain = chainProblem(this.messageStore, hop, root);
+    if (chain !== null) return CHAIN_REJECTIONS[chain];
     const attached = session === null ? files : [...files, ...this.shared.referenced(session, frame.body)];
     if (attached.length > LIMITS.files) return { code: 'too_large', message: TOO_MANY_FILES };
-    const full = this.full(to, frame.later === true);
+    const full = recipientFull(this.messageStore, to, frame.later === true);
     if (full !== null) return full;
 
     return {

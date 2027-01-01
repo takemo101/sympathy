@@ -2,9 +2,10 @@
 
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isFields } from '../../shared/json.ts';
 import type { Project } from './config.ts';
 import { readOptional, writePrivate } from './files.ts';
-import { field, isFields, messageOf, parseJson, textField } from './json.ts';
+import { field, messageOf, parseJson, textField } from './json.ts';
 
 const stateFile = (home: string): string => join(home, 'state.json');
 const recordFile = (home: string): string => join(home, 'log.jsonl');

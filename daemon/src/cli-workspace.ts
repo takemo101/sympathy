@@ -1,9 +1,8 @@
 // ワークスペースとセッションの操作。端末のキー（CLI）と管理者の鍵（`sympathy admin`）で同じ指定にする。
 
-import { readFileSync } from 'node:fs';
 import { only, onOff, parseArgs } from './cli-args.ts';
 import { type HubRequest, hubRequest } from './cli-client.ts';
-import { printJson } from './cli-io.ts';
+import { printJson, textOrStdin } from './cli-io.ts';
 import { USAGE } from './cli-usage.ts';
 import { listField, textField } from './json.ts';
 
@@ -27,7 +26,7 @@ export async function workspace(args: readonly string[], request: HubRequest, ba
     const name = options.values.get('--name');
     const instructions = options.values.get('--instructions');
     if (name !== undefined) body.name = name;
-    if (instructions !== undefined) body.instructions = instructions === '-' ? readFileSync(0, 'utf8') : instructions;
+    if (instructions !== undefined) body.instructions = textOrStdin(instructions);
     await request('POST', workspacePath(id), body);
   } else if (action === 'add' || action === 'remove') {
     const [id = '', ...addresses] = parseArgs(rest, [], []).positional;

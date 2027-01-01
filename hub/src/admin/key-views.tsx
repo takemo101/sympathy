@@ -1,7 +1,8 @@
 import type { AdminKey } from '../admin-keys.ts';
 import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
-import { Modal, Page, type Shell } from './layout.tsx';
+import { Page, type Shell } from './layout.tsx';
+import { Modal } from './modal.tsx';
 import { Short } from './view-common.tsx';
 
 /** 管理者の鍵（F24）。持つ端末の CLI は、この画面と同じ操作ができる */

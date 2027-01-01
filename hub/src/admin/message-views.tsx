@@ -3,7 +3,10 @@ import type { MessageSummary } from '../store-types.ts';
 import { DataTable, NoRows } from './data-table.tsx';
 import { Attachments } from './file-views.tsx';
 import { Icon } from './icons.tsx';
-import { Modal, Page, ScopeFilter, type Shell, scopeName, scopeQuery, Tabs } from './layout.tsx';
+import { Page, type Shell } from './layout.tsx';
+import { Cancel, Modal } from './modal.tsx';
+import { scopeQuery } from './paths.ts';
+import { ScopedPage } from './scope.tsx';
 import { Kind, party, Short, State, Time } from './view-common.tsx';
 
 export const MessagesPage = ({
@@ -15,13 +18,7 @@ export const MessagesPage = ({
   messages: MessageSummary[];
   scope: Scope | null;
 }) => (
-  <Page
-    shell={shell}
-    here={{ section: 'history' }}
-    title={scopeName(shell.nav, scope) ?? '履歴'}
-    tools={scope === null ? undefined : <Tabs scope={scope} view="history" />}
-  >
-    <ScopeFilter nav={shell.nav} path="/admin/messages" scope={scope} />
+  <ScopedPage shell={shell} view="history" scope={scope}>
     <section>
       {messages.length === 0 ? (
         <NoRows>
@@ -50,7 +47,7 @@ export const MessagesPage = ({
       )}
     </section>
     <p class="muted">直近の 100 件を表示します。完了したものは 30 日で削除されます。</p>
-  </Page>
+  </ScopedPage>
 );
 
 const INBOX: Record<InboxRow['status'], { label: string; tone: string }> = {
@@ -62,13 +59,7 @@ const INBOX: Record<InboxRow['status'], { label: string; tone: string }> = {
 };
 
 export const InboxPage = ({ shell, rows, scope }: { shell: Shell; rows: InboxRow[]; scope: Scope | null }) => (
-  <Page
-    shell={shell}
-    here={{ section: 'inbox' }}
-    title={scopeName(shell.nav, scope) ?? '受信箱'}
-    tools={scope === null ? undefined : <Tabs scope={scope} view="inbox" />}
-  >
-    <ScopeFilter nav={shell.nav} path="/admin/inbox" scope={scope} />
+  <ScopedPage shell={shell} view="inbox" scope={scope}>
     <section>
       {rows.length === 0 ? (
         <NoRows>
@@ -108,7 +99,7 @@ export const InboxPage = ({ shell, rows, scope }: { shell: Shell; rows: InboxRow
     <p class="muted">
       直近の 100 件を表示します。端末では <code>sympathy inbox</code> で取り出します。
     </p>
-  </Page>
+  </ScopedPage>
 );
 
 export const MessagePage = ({ shell, message }: { shell: Shell; message: ShownMessage }) => (
@@ -173,9 +164,7 @@ export const MessagePage = ({ shell, message }: { shell: Shell; message: ShownMe
           : '宛先の処理を中止します。返信は届きません。すでに行われた変更は戻りません。'}
       </p>
       <form class="modal-actions" method="post" action={`/admin/messages/${message.id}/delete`}>
-        <button type="button" class="quiet" popovertarget="delete" popovertargetaction="hide">
-          やめる
-        </button>
+        <Cancel target="delete" />
         <button class="danger" type="submit">
           削除する
         </button>

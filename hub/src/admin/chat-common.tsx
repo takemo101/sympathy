@@ -18,10 +18,3 @@ export interface ChatForm {
 }
 
 export type Current = NonNullable<ChatView['current']>;
-
-export const Alert = ({ text }: { text: string | undefined }) =>
-  text === undefined ? null : (
-    <p class="alert" role="alert">
-      {text}
-    </p>
-  );

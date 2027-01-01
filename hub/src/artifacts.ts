@@ -1,5 +1,6 @@
 // 共有アーティファクトの保管（F21）：ワークスペースの HTML（版を残す）と、皆で共有する状態。
 // 30 日で消えるファイルと違い、消すまで残る
+import type { ArtifactDb } from './artifact-db.ts';
 
 export interface Artifact {
   readonly id: string;
@@ -25,8 +26,11 @@ export interface ArtifactState {
   readonly entries: [string, string][];
 }
 
+/** アーティファクトの名前の文字数の上限 */
+export const ARTIFACT_NAME_MAX = 80;
+
 /** 受け取った名前の整え方。端末の口と画面で同じにする */
-export const artifactName = (name: string): string => name.trim().slice(0, 80);
+export const artifactName = (name: string): string => name.trim().slice(0, ARTIFACT_NAME_MAX);
 
 /** 状態の応答の JSON。値は保管した JSON の文字列なので、そのまま組み立てる */
 export function stateJson(revision: number, entries: readonly (readonly string[])[]): string {
@@ -80,9 +84,12 @@ export interface ArtifactError {
 
 export class ArtifactStore {
   private readonly sql: SqlStorage;
+  private readonly records: ArtifactDb;
 
-  constructor(sql: SqlStorage) {
+  /** `records` は、そのアーティファクトの表。消すときに、一緒に消す */
+  constructor(sql: SqlStorage, records: ArtifactDb) {
     this.sql = sql;
+    this.records = records;
     sql.exec(SCHEMA);
   }
 
@@ -151,6 +158,7 @@ export class ArtifactStore {
   }
 
   remove(id: string): void {
+    this.records.remove(id);
     this.sql.exec('DELETE FROM artifact_state WHERE artifact = ?', id);
     this.sql.exec('DELETE FROM artifact_network WHERE artifact = ?', id);
     this.sql.exec('DELETE FROM artifact_errors WHERE artifact = ?', id);

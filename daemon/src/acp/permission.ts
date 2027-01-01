@@ -3,48 +3,13 @@
 // エージェントの申告だけに頼らない：書き込みと秘密の読み取りは、OS の制限（sandbox.ts）でも止める。
 
 import { realpathSync } from 'node:fs';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { relative, resolve } from 'node:path';
+import { isFields } from '../../../shared/json.ts';
 import type { Access } from '../../../shared/protocol.ts';
-import { field, isFields, listField, textField } from '../json.ts';
+import { field, listField, textField } from '../json.ts';
+import { isWithin } from '../paths.ts';
 import { isReadCommand } from './command.ts';
-
-/** 秘密らしいファイルの名前（`*` は名前の中の任意の文字。大文字小文字は区別しない）。OS の制限・Claude の設定も同じもの */
-export const SECRET_GLOBS: readonly string[] = [
-  '.env*',
-  '*.env',
-  '*.pem',
-  '*.key',
-  '*.p12',
-  '*.pfx',
-  '*.jks',
-  '*.keystore',
-  'id_rsa*',
-  'id_dsa*',
-  'id_ecdsa*',
-  'id_ed25519*',
-  'credentials*',
-  '.credentials*',
-  'secret.*',
-  'secrets.*',
-  '.npmrc',
-  '.netrc',
-  '.pypirc',
-];
-/** 中のファイルがすべて秘密らしいフォルダ */
-export const SECRET_DIR_NAMES: readonly string[] = ['.ssh', '.aws', '.gnupg'];
-
-const SECRET_NAME = new RegExp(
-  `^(?:${SECRET_GLOBS.map((g) => g.replace(/\./g, '\\.').replace(/\*/g, '.*')).join('|')})$`,
-  'i',
-);
-
-/** 名前と、途中のフォルダ名だけを見る */
-export function isSecretPath(file: string): boolean {
-  const parts = file.split('/');
-  return (
-    SECRET_NAME.test(parts[parts.length - 1] ?? '') || parts.some((p) => SECRET_DIR_NAMES.includes(p.toLowerCase()))
-  );
-}
+import { isSecretPath } from './secrets.ts';
 
 export interface ToolCall {
   readonly id: string;
@@ -106,11 +71,6 @@ export interface PermissionRules {
   readonly root: string;
   /** ファイルもコマンドで読むエージェント（codex）：種類の申告ではなく、コマンドの形で決める */
   readonly readsByCommand: boolean;
-}
-
-function isWithin(dir: string, path: string): boolean {
-  const rel = relative(dir, path);
-  return !(rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel));
 }
 
 /** プロジェクトの中の秘密でないものか、受け取ったファイル。実パスで見る（外を指すリンクを通さない） */

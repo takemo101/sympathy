@@ -18,12 +18,32 @@ import {
 
 const EVENTS = 100;
 
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS machines (
+    name TEXT PRIMARY KEY, key_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL,
+    version TEXT, connected_at INTEGER, disconnected_at INTEGER, last_seen_at INTEGER,
+    reach INTEGER NOT NULL DEFAULT 0, key_at INTEGER NOT NULL DEFAULT 0, next_key_hash TEXT,
+    rotate_days INTEGER NOT NULL DEFAULT 30, manage INTEGER NOT NULL DEFAULT 0, owner TEXT NOT NULL DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS projects (
+    machine TEXT NOT NULL, name TEXT NOT NULL, agent TEXT NOT NULL, access TEXT NOT NULL, description TEXT NOT NULL,
+    running INTEGER NOT NULL DEFAULT 0, queued INTEGER NOT NULL DEFAULT 0, since INTEGER, error TEXT,
+    activity TEXT, options TEXT,
+    PRIMARY KEY (machine, name)
+  );
+  CREATE TABLE IF NOT EXISTS connection_events (machine TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS connection_events_machine ON connection_events (machine);
+  -- 失効した端末の名前。過去の依頼は名前で残るので、同じ持ち主だけが使い直せる
+  CREATE TABLE IF NOT EXISTS retired_machines (name TEXT PRIMARY KEY, owner TEXT NOT NULL);
+`;
+
 /** Durable Object の SQLite。配達の規則は持たず、読み書きだけをする */
 export class MachineStore {
   private readonly sql: SqlStorage;
 
   constructor(sql: SqlStorage) {
     this.sql = sql;
+    sql.exec(SCHEMA);
   }
 
   machineByKeyHash(hash: string): string | null {

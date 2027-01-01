@@ -4,7 +4,23 @@ import type { AdminKey } from './admin-keys.ts';
 import type { Artifact, ArtifactVersion } from './artifacts.ts';
 import type { MemberRules, Membership, ModelChoice, Session, Workspace } from './chat.ts';
 import type { StoredFile } from './files.ts';
+import type { Person } from './people.ts';
 import type { ConnectionEvent, MachineRow, MessageState, RecentRequest, StoredMessage } from './store-types.ts';
+
+/** 端末の要求が指すワークスペース。エージェントは `session` と `project`、CLI は `workspace` */
+export interface ScopeRequest {
+  readonly session: string | null;
+  readonly project: string | null;
+  readonly workspace: string | null;
+}
+
+/** 端末の要求を、誰として、どのワークスペースで行うか */
+export interface DeviceScope {
+  readonly person: Person;
+  readonly workspace: string;
+  /** 端末の呼び名 */
+  readonly by: string;
+}
 
 /** `stale` は、接続はあるが応答がない */
 export type LinkState = 'online' | 'stale' | 'offline';
@@ -178,6 +194,8 @@ export interface ChatThread {
   readonly models: Record<string, ModelChoice>;
   /** このセッションの発言に添えられて、いま残っているファイル */
   readonly files: StoredFile[];
+  /** ワークスペースの共有ファイル */
+  readonly shared: SharedFile[];
   /** 表示していない古い発言がある */
   readonly older: boolean;
 }

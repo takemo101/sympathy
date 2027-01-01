@@ -56,12 +56,32 @@ const toMessage = (r: Row): StoredMessage => ({
   person: r.person,
 });
 
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS messages (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL,
+    from_machine TEXT NOT NULL, from_project TEXT NOT NULL,
+    to_machine TEXT NOT NULL, to_project TEXT NOT NULL,
+    reply_to TEXT, ok INTEGER NOT NULL, body TEXT NOT NULL, hop INTEGER NOT NULL, root TEXT NOT NULL,
+    state TEXT NOT NULL, created_at INTEGER NOT NULL, done_at INTEGER, started_at INTEGER, session TEXT, cause TEXT,
+    files TEXT NOT NULL, person TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS messages_cause ON messages (cause) WHERE cause IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS messages_session ON messages (session) WHERE session IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS messages_open ON messages (to_machine, to_project) WHERE state != 'done';
+  CREATE INDEX IF NOT EXISTS messages_root ON messages (root);
+  CREATE INDEX IF NOT EXISTS messages_reply ON messages (reply_to) WHERE reply_to IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS messages_done ON messages (done_at) WHERE done_at IS NOT NULL;
+  -- 受信箱の依頼（F26）。配らずに、端末が取り出すのを待つ
+  CREATE TABLE IF NOT EXISTS held (id TEXT PRIMARY KEY);
+`;
+
 /** Durable Object の SQLite。配達の規則は持たず、読み書きだけをする */
 export class MessageStore {
   private readonly sql: SqlStorage;
 
   constructor(sql: SqlStorage) {
     this.sql = sql;
+    sql.exec(SCHEMA);
   }
 
   insert(m: StoredMessage): void {

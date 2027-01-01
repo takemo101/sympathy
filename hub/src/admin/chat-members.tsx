@@ -1,13 +1,13 @@
 import { type AgentOptions, type Choice, LIMITS } from '../../../shared/protocol.ts';
+import { LINK } from '../format.ts';
 import type { ChatMember } from '../hub-types.ts';
 import type { Current } from './chat-common.tsx';
 import { Icon } from './icons.tsx';
-import { LINK, Modal } from './layout.tsx';
-
-const UNREGISTERED = { label: '未登録', tone: 'off' };
+import { Cancel, Modal } from './modal.tsx';
+import { chatPath } from './paths.ts';
 
 const Member = ({ member }: { member: ChatMember }) => {
-  const link = member.link === 'unregistered' ? UNREGISTERED : LINK[member.link];
+  const link = LINK[member.link];
   return (
     <li
       data-address={member.address}
@@ -75,7 +75,7 @@ export const MemberModal = ({
           を実行してください。
         </p>
       ) : (
-        <form method="post" action={`/admin/chat/${current.workspace.id}/members`}>
+        <form method="post" action={`${chatPath(current.workspace.id)}/members`}>
           {current.thread !== null && <input type="hidden" name="session" value={current.thread.session.id} />}
 
           <div class="choices">
@@ -111,9 +111,7 @@ export const MemberModal = ({
             各端末で <code>sympathy add</code> したフォルダが並びます。
           </p>
           <div class="modal-actions">
-            <button type="button" class="quiet" popovertarget="members" popovertargetaction="hide">
-              やめる
-            </button>
+            <Cancel target="members" />
             <button type="submit">保存</button>
           </div>
         </form>
@@ -204,7 +202,7 @@ export const RulesModal = ({
   admin: boolean;
 }) => (
   <Modal id="rules" title="エージェント設定" error={error} back={back}>
-    <form method="post" action={`/admin/chat/${current.workspace.id}/rules`}>
+    <form method="post" action={`${chatPath(current.workspace.id)}/rules`}>
       {current.thread !== null && <input type="hidden" name="session" value={current.thread.session.id} />}
       <label for="rules-common">全員への指示</label>
       <textarea
@@ -256,9 +254,7 @@ export const RulesModal = ({
       ))}
       <p class="muted">次の依頼から、全セッションに適用します。書き込みの許可は、端末の登録で変えます。</p>
       <div class="modal-actions">
-        <button type="button" class="quiet" popovertarget="rules" popovertargetaction="hide">
-          やめる
-        </button>
+        <Cancel target="rules" />
         <button type="submit">保存</button>
       </div>
     </form>

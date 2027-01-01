@@ -4,7 +4,8 @@
 // エージェントの分類（読み取り・検索）は信じない。分からない字・指定・コマンドは、すべて許さない。
 
 import { resolve } from 'node:path';
-import { isFields, textField } from '../json.ts';
+import { isFields } from '../../../shared/json.ts';
+import { textField } from '../json.ts';
 
 /** `|`・`&&`・`||`・`;`・改行で区切った、語の並び。シェルが展開・解釈しうる字があれば null */
 function splitCommand(command: string): string[][] | null {

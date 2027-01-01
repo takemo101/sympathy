@@ -1,8 +1,6 @@
 // 外から来た JSON（ACP・ソケット・ファイル）を、境界で 1 欄ずつ読むための小さな道具。
 
-export type Fields = Readonly<Record<string, unknown>>;
-
-export const isFields = (v: unknown): v is Fields => typeof v === 'object' && v !== null && !Array.isArray(v);
+import { isFields } from '../../shared/json.ts';
 
 export const field = (v: unknown, key: string): unknown => (isFields(v) ? v[key] : undefined);
 

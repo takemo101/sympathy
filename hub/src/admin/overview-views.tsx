@@ -4,8 +4,10 @@ import type { ConnectionKind, MessageState } from '../store-types.ts';
 import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
 import { AddAdminKey, AdminKeys, RemoveAdminKey } from './key-views.tsx';
-import { Modal, Page, type Shell } from './layout.tsx';
+import { Page, type Shell } from './layout.tsx';
 import { AddMachine, MachineSettings, MachineTable, Revoke } from './machine-views.tsx';
+import { Modal } from './modal.tsx';
+import { chatPath } from './paths.ts';
 import { duration, party, Short, STATE, State } from './view-common.tsx';
 
 const CONNECTION: Record<ConnectionKind, string> = {
@@ -88,7 +90,7 @@ const ProjectDetail = ({ project: p, usage, now }: { project: ProjectView; usage
         <ul class="plain">
           {usage.workspaces.map((w) => (
             <li>
-              <a href={`/admin/chat/${w.id}`}>{w.name}</a>
+              <a href={chatPath(w.id)}>{w.name}</a>
               {w.readOnly && <span class="badge off">読み取りのみ</span>}
               {w.role !== '' && <span class="muted">{w.role}</span>}
             </li>

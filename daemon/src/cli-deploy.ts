@@ -6,7 +6,7 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { only, parseArgs } from './cli-args.ts';
 import { account, CONFIG, capture, deployRecord, failed, findSource, must, wrangler } from './cli-cloudflare.ts';
-import { readLine } from './cli-io.ts';
+import { confirm } from './cli-io.ts';
 import { ensureHome, readOptional, writePrivate } from './files.ts';
 import { field, listField, parseJson, textField } from './json.ts';
 import { visible } from './lines.ts';
@@ -81,11 +81,7 @@ export async function deploy(args: readonly string[]): Promise<void> {
 
   console.log(`ソース：${source}（コミット ${commit}${dirty ? '、コミットしていない変更あり' : ''}）`);
   console.log(`この Mac からの前回の配備：${textField(last, 'commit') || 'なし'}`);
-  if (!options.values.has('--yes')) {
-    if (process.stdin.isTTY !== true) throw new Error('確認できません。端末で実行するか、--yes を付けてください');
-    const answer = await readLine('Cloudflare に配備します。よろしいですか [y/N] ');
-    if (answer.toLowerCase() !== 'y') throw new Error('配備しませんでした');
-  }
+  if (!options.values.has('--yes')) await confirm('Cloudflare に配備します。よろしいですか', '配備しませんでした');
 
   await must('依存の取得（pnpm install）', source, ['install', '--frozen-lockfile']);
   const check = '保存データの表の確認（配備済みのハブを壊す変更があります）';

@@ -1,45 +1,24 @@
-// エージェントの会話 1 本：制限の中で起こし、initialize → resume／new → モード → prompt。
+// エージェントの会話 1 本：launch.ts の形で起こし、initialize → resume／new → モード → prompt。
 // 返信にする文は、ターンの最後の道具の呼び出しより後の文（F7）。
 // rikai の app/src/server/acp/runner.ts の接続の部分を移したもの。
 
-import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { ACTIVITIES, type Access, type Activity } from '../../../shared/protocol.ts';
+import { ACTIVITIES, type Activity } from '../../../shared/protocol.ts';
 import { VERSION } from '../files.ts';
 import { field, listField, textField } from '../json.ts';
 import { AcpClosed, type AcpConnection, AcpRemote, connectAcp } from './connection.ts';
+import { AgentProblem, type LaunchSpec, prepareLaunch } from './launch.ts';
 import { type ModelOptions, type Option, readOptions } from './options.ts';
 import { allows, kindLabel, outcomeOf, readToolCall, type ToolCall } from './permission.ts';
-import type { McpServer } from './pi.ts';
-import { type AgentProfile, CLAUDE_TOKEN_ENV, hasStaleLogin, locateAgent, MCP_NAME, searchDirs } from './profiles.ts';
-import { SANDBOX_EXEC, sandboxRules } from './sandbox.ts';
+import { type AgentProfile, hasStaleLogin, MCP_NAME } from './profiles.ts';
 
 const START_MS = 60_000;
 export const AUTH_REQUIRED = -32000;
 
-/** 動かせなかった理由（本文もパスも含めない。状態としてハブに出る） */
-export class AgentProblem extends Error {}
-
 /** 続きから始めようとして、エージェントが落ちた・応えなかった。本文はまだ渡していない */
 export class ResumeFailed extends Error {}
 
-export interface SessionSpec {
-  readonly profile: AgentProfile;
-  /** プロジェクトの登録名 */
-  readonly project: string;
-  /** プロジェクトの実パス */
-  readonly root: string;
-  readonly access: Access;
-  /** SYMPATHY_HOME の実パス */
-  readonly privateDir: string;
-  /** このプロジェクトの受け取ったファイルの置き場（読めるが書けない） */
-  readonly inbox: string;
-  readonly mcp: McpServer;
-  /** 続きから始める会話の ID */
-  readonly previous: string | null;
-  /** claude に渡す長期トークン（claude 以外には渡さない） */
-  readonly claudeToken: string | null;
+export interface SessionSpec extends LaunchSpec {
   readonly onSession: (id: string) => void;
   /** 指定するモデルと思考の深さ。空なら指定しない。選べない値なら動かさない */
   readonly model: string;
@@ -90,36 +69,7 @@ function checkLogin(profile: AgentProfile): void {
 export function openSession(spec: SessionSpec): AgentSession {
   const { profile, root } = spec;
   checkLogin(profile);
-  const located = locateAgent(profile, searchDirs());
-  if (!located.ok) throw new AgentProblem(located.why);
-  const bridge = profile.bridge === null ? null : profile.bridge(spec.privateDir, spec.previous, spec.mcp);
-  const relocated = profile.relocateEnv === null ? null : join(spec.privateDir, 'db', profile.id, spec.project);
-  if (relocated !== null) mkdirSync(relocated, { recursive: true, mode: 0o700 });
-  const rules = sandboxRules({
-    root,
-    access: spec.access,
-    userHome: homedir(),
-    privateDir: spec.privateDir,
-    readable: bridge === null ? [spec.inbox] : [spec.inbox, ...bridge.readable],
-    writable: relocated === null ? [] : [relocated],
-    stateDirs: profile.sessionDir === null ? profile.stateDirs : [...profile.stateDirs, profile.sessionDir(root)],
-    stateFiles: profile.stateFiles,
-    statePrefixes: profile.statePrefixes,
-  });
-  const env: Record<string, string> = {};
-  for (const name of Object.keys(process.env)) {
-    const value = process.env[name];
-    // Claude Code の中から起こした常駐でも、入れ子とみなされないように
-    if (value === undefined || name === 'CLAUDECODE') continue;
-    // claude の認証は、ほかのエージェントに渡さない
-    if (name === CLAUDE_TOKEN_ENV && profile.id !== 'claude') continue;
-    env[name] = value;
-  }
-  for (const name of Object.keys(located.env)) env[name] = located.env[name] ?? '';
-  if (bridge !== null) for (const name of Object.keys(bridge.env)) env[name] = bridge.env[name] ?? '';
-  if (profile.id === 'claude' && spec.claudeToken !== null) env[CLAUDE_TOKEN_ENV] = spec.claudeToken;
-  if (profile.relocateEnv !== null && relocated !== null) env[profile.relocateEnv] = relocated;
-  env.PWD = root;
+  const launch = prepareLaunch(spec);
 
   let sessionId = '';
   let collecting: Collecting | null = null;
@@ -167,11 +117,7 @@ export function openSession(spec: SessionSpec): AgentSession {
     return outcomeOf(allow, field(params, 'options'));
   };
 
-  const args = ['-p', rules, located.file, ...profile.args, ...(bridge === null ? [] : bridge.args)];
-  const connection: AcpConnection = connectAcp(
-    { command: SANDBOX_EXEC, args, cwd: root, env, dialect: bridge === null ? null : bridge.dialect },
-    { onRequest, onNotify },
-  );
+  const connection: AcpConnection = connectAcp(launch, { onRequest, onNotify });
 
   /** 前の会話の続きから。できなければ null（新しく始める） */
   const resume = async (init: unknown, id: string, params: Record<string, unknown>): Promise<unknown> => {

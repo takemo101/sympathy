@@ -4,13 +4,14 @@
 import { randomBytes } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import type { Activity, AgentKind, AgentOptions, ClientFrame } from '../../shared/protocol.ts';
+import { AgentProblem } from './acp/launch.ts';
 import type { ModelOptions } from './acp/options.ts';
-import { PROFILES } from './acp/profiles.ts';
-import { AgentProblem, type AgentSession, openSession, type SessionSpec } from './acp/session.ts';
-import { inboxDir } from './attachments.ts';
+import { profileOf } from './acp/profiles.ts';
+import { type AgentSession, openSession, type SessionSpec } from './acp/session.ts';
 import type { Config, Project } from './config.ts';
 import { selfCommand } from './files.ts';
 import { messageOf } from './json.ts';
+import { inboxDir } from './received-files.ts';
 import { savedSession, saveSession } from './store.ts';
 
 const IDLE_MS = 10 * 60 * 1000;
@@ -124,11 +125,9 @@ export function createSessions({ home, socket, config, welcomed, sendHub }: Sess
     // 登録のあとでリンクに差し替えられたフォルダでは起こさない
     if (real !== project.path)
       throw new AgentProblem('登録したフォルダがないか、置き換わっています。sympathy add で登録し直してください');
-    const profile = PROFILES.find((p) => p.id === project.agent);
-    if (profile === undefined) throw new AgentProblem(`知らないエージェントです：${project.agent}`);
     const self = selfCommand();
     return openSession({
-      profile,
+      profile: profileOf(project.agent),
       project: project.name,
       root: project.path,
       access: project.access,

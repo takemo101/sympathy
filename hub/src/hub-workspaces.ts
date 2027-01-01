@@ -1,11 +1,11 @@
 // ワークスペースとセッションの作成・変更・削除（画面と、端末の CLI の F19）
 import { type Address, parseAddress } from '../../shared/protocol.ts';
-import type { ArtifactDb } from './artifact-db.ts';
 import type { ArtifactStore } from './artifacts.ts';
 import type { ChatStore, MemberRules, ModelChoice } from './chat.ts';
 import type { HubConnections } from './hub-connections.ts';
-import { type HubDelivery, unknownPeer } from './hub-delivery.ts';
+import type { HubDelivery } from './hub-delivery.ts';
 import type { HubFiles } from './hub-files.ts';
+import { unknownPeer } from './hub-limits.ts';
 import type { WorkspaceInfo } from './hub-types.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import { ADMIN, type PeopleStore, type Person } from './people.ts';
@@ -20,7 +20,6 @@ interface Deps {
   readonly chatStore: ChatStore;
   readonly peopleStore: PeopleStore;
   readonly artifactStore: ArtifactStore;
-  readonly records: ArtifactDb;
   readonly sharedStore: SharedStore;
   readonly visibility: HubVisibility;
   readonly files: HubFiles;
@@ -34,7 +33,6 @@ export class HubWorkspaces {
   private readonly chatStore: ChatStore;
   private readonly peopleStore: PeopleStore;
   private readonly artifactStore: ArtifactStore;
-  private readonly records: ArtifactDb;
   private readonly sharedStore: SharedStore;
   private readonly visibility: HubVisibility;
   private readonly files: HubFiles;
@@ -47,7 +45,6 @@ export class HubWorkspaces {
     this.chatStore = deps.chatStore;
     this.peopleStore = deps.peopleStore;
     this.artifactStore = deps.artifactStore;
-    this.records = deps.records;
     this.sharedStore = deps.sharedStore;
     this.visibility = deps.visibility;
     this.files = deps.files;
@@ -135,7 +132,6 @@ export class HubWorkspaces {
     const sessions = this.visibility.sessionIds(workspaceId);
     this.chatStore.deleteWorkspace(workspaceId);
     this.peopleStore.removeWorkspace(workspaceId);
-    for (const { id } of this.artifactStore.list(workspaceId)) this.records.remove(id);
     this.artifactStore.removeWorkspace(workspaceId);
     const shared = this.sharedStore.removeWorkspace(workspaceId);
     await this.discard(sessions);
@@ -155,8 +151,10 @@ export class HubWorkspaces {
     return true;
   }
 
-  /** 参加者でない宛先の分は無視する。ワークスペースがなければ false */
-  /** 全員への指示は管理者、端末ごとの振る舞いはその端末の持ち主が変える。ほかの分は無視する */
+  /**
+   * 全員への指示は管理者、端末ごとの振る舞いはその端末の持ち主が変える。参加者でない宛先とほかの分は無視する。
+   * ワークスペースがなければ false
+   */
   setRules(person: Person, workspaceId: string, instructions: string, rules: Record<string, MemberRules>): boolean {
     const workspace = this.visibility.visibleWorkspaces(person).find((w) => w.id === workspaceId);
     if (workspace === undefined) return false;
@@ -191,7 +189,7 @@ export class HubWorkspaces {
 
   /** ワークスペースがなければ null。登録のない宛先は、すでに参加者なら残せる */
   setMembers(person: Person, workspaceId: string, addresses: readonly string[]): { error: string | null } | null {
-    if (!this.visibility.sees(person, workspaceId) || !this.chatStore.hasWorkspace(workspaceId)) return null;
+    if (!this.visibility.canUse(person, workspaceId)) return null;
     // 他人の端末の参加は、そのまま残す。管理者だけは、外せる（足せはしない）
     const submitted = new Set(addresses);
     const others = this.chatStore
@@ -199,11 +197,11 @@ export class HubWorkspaces {
       .filter((m) => !this.visibility.owns(person, m.machine) && (person !== ADMIN || submitted.has(formatAddress(m))));
     const members: Address[] = others.map(({ machine, project }) => ({ machine, project }));
     for (const value of addresses) {
-      if (!this.visibility.owns(person, parseAddress(value)?.machine ?? '') && parseAddress(value) !== null) {
+      const address = parseAddress(value);
+      if (address !== null && !this.visibility.owns(person, address.machine)) {
         if (members.some((m) => formatAddress(m) === value)) continue;
         return { error: '参加させられるのは、自分の端末のプロジェクトだけです' };
       }
-      const address = parseAddress(value);
       if (
         address === null ||
         !(this.machineStore.hasProject(address) || this.chatStore.hasMember(workspaceId, address))
@@ -218,7 +216,7 @@ export class HubWorkspaces {
 
   /** `title` が空なら名前なし。名前のないセッションがもうあれば、それを返す（空のまま増やさない） */
   createSession(person: Person, workspaceId: string, title: string): string | null {
-    if (!this.visibility.sees(person, workspaceId) || !this.chatStore.hasWorkspace(workspaceId)) return null;
+    if (!this.visibility.canUse(person, workspaceId)) return null;
     const empty = title === '' ? this.chatStore.untitled(workspaceId) : null;
     if (empty !== null) return empty;
     const id = crypto.randomUUID();
@@ -228,12 +226,10 @@ export class HubWorkspaces {
 
   /** セッションの発言を消し、処理中は止め、そこだけで使っていた添付を消す（共有ファイルは残す） */
   private async discard(sessions: readonly string[]): Promise<void> {
-    const attached = this.messageStore.fileIdsIn(sessions);
+    const attached = this.files.attachmentIdsIn(sessions);
     for (const open of this.messageStore.openIn(sessions)) this.connections.cancel(open.to.machine, open.id);
     this.messageStore.deleteSessions(sessions);
     const used = this.messageStore.referencedFileIds();
-    await this.files.discardFiles(
-      [...attached].filter((id) => !used.has(id) && this.sharedStore.workspaceOf(id) === null),
-    );
+    await this.files.discardFiles(attached.filter((id) => !used.has(id)));
   }
 }

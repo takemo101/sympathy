@@ -1,10 +1,10 @@
 // 配達のコマンド：状況・宛先・依頼の送信・送受信の記録。
 
-import { readFileSync } from 'node:fs';
 import { LIMITS, utf8Length } from '../../shared/protocol.ts';
 import { only, parseArgs, takeAll } from './cli-args.ts';
 import { daemonCall, waitReply } from './cli-client.ts';
 import { attachmentsOf } from './cli-inbox.ts';
+import { forTerminal, textOrStdin } from './cli-io.ts';
 import { homeDir } from './files.ts';
 import { field, listField, textField } from './json.ts';
 import { peerLine, visible } from './lines.ts';
@@ -37,7 +37,7 @@ export async function send(args: readonly string[]): Promise<void> {
   const attached = takeAll(args, '--file');
   const options = parseArgs(attached.rest, ['--timeout', '--session'], ['--wait', '--later']);
   const [to = '', text = ''] = only(options, 2);
-  const body = text === '-' ? readFileSync(0, 'utf8') : text;
+  const body = textOrStdin(text);
   if (utf8Length(body) > LIMITS.body) throw new Error('本文は 16KB までです');
   const seconds = Number(options.values.get('--timeout') ?? '600');
   if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 86_400)
@@ -65,9 +65,7 @@ export async function send(args: readonly string[]): Promise<void> {
   const reply = await waitReply(call, id, deadline);
   if (reply === null)
     throw new Error(`返信を待ちきれませんでした（依頼は送ってあります。id: ${id}。あとで sympathy log）`);
-  // 端末に出すときは、他の PC から来た制御文字で端末を操作させない
-  const raw = textField(reply, 'body');
-  const answer = process.stdout.isTTY === true ? visible(raw) : raw;
+  const answer = forTerminal(textField(reply, 'body'));
   if (field(reply, 'ok') !== true) throw new Error(`${textField(reply, 'from')} は失敗しました：\n${answer}`);
   console.log(answer);
 }

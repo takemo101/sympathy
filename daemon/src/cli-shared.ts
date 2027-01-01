@@ -9,7 +9,7 @@ import { printJson } from './cli-io.ts';
 import { USAGE } from './cli-usage.ts';
 import { loadConfig } from './config.ts';
 import { ensureHome, errorCode } from './files.ts';
-import { downloadFile, uploadFile } from './hub.ts';
+import { downloadFile, hubLogin, uploadFile } from './hub-http.ts';
 import { field, listField } from './json.ts';
 import { baseOf, sharedRef } from './shared-files.ts';
 
@@ -32,9 +32,7 @@ export async function saveShared(
   bytes: Uint8Array<ArrayBuffer>,
 ): Promise<number> {
   if (!isFileName(name)) throw new Error(`共有ファイルの名前にできません：${name}`);
-  const { hub, key, access } = loadConfig(ensureHome());
-  if (hub === null || key === null) throw new Error('先に sympathy login してください');
-  const file = await uploadFile(hub, key, access, CLI_PROJECT, name, bytes);
+  const file = await uploadFile(hubLogin(loadConfig(ensureHome())), CLI_PROJECT, name, bytes);
   const done = await hubRequest('POST', '/v1/shared', { workspace, name, file, base });
   return Number(field(done, 'version'));
 }
@@ -42,8 +40,7 @@ export async function saveShared(
 async function get(workspace: string, name: string, out: string | undefined): Promise<void> {
   const ref = await sharedLatest(workspace, name);
   const path = resolve(out ?? ref.name);
-  const { hub, key, access } = loadConfig(ensureHome());
-  const bytes = await downloadFile(hub ?? '', key ?? '', access, ref.id);
+  const bytes = await downloadFile(hubLogin(loadConfig(ensureHome())), ref.id);
   try {
     writeFileSync(path, bytes, { flag: 'wx' });
   } catch (e) {

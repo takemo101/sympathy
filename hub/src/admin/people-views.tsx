@@ -4,8 +4,12 @@ import type { Workspace } from '../chat.ts';
 import type { Invite, Member } from '../people.ts';
 import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
-import { Document, Modal, Page, type Shell } from './layout.tsx';
+import { Document, Page, type Shell } from './layout.tsx';
+import { Cancel, Modal } from './modal.tsx';
 import { shortTime } from './view-common.tsx';
+
+/** 招待された人が名乗る名前の文字数の上限 */
+export const JOIN_NAME_MAX = 40;
 
 /** 招待の画面と案内に、必ず出す */
 const Warning = () => (
@@ -51,9 +55,7 @@ const InviteModal = ({ workspaces, error }: { workspaces: Workspace[]; error: st
         <Warning />
         <p class="muted">リンクは 1 回限り、7 日間有効です。承認するまで相手は入れません。</p>
         <div class="modal-actions">
-          <button type="button" class="quiet" popovertarget="invite" popovertargetaction="hide">
-            やめる
-          </button>
+          <Cancel target="invite" />
           <button type="submit">招待リンクを作る</button>
         </div>
       </form>
@@ -90,9 +92,7 @@ const PersonModal = ({ person, workspaces }: { person: Member; workspaces: Works
       <p>ログインできなくなり、この人の端末は失効します。処理中の依頼は中止され、発言は残ります。</p>
       <form class="modal-actions" method="post" action="/admin/people/remove">
         <input type="hidden" name="email" value={person.email} />
-        <button type="button" class="quiet" popovertarget="remove" popovertargetaction="hide">
-          やめる
-        </button>
+        <Cancel target="remove" />
         <button type="submit" class="danger">
           外す
         </button>
@@ -256,7 +256,7 @@ export const JoinPage = ({ nonce, action, email }: { nonce: string; action: stri
       <form class="stack" method="post" action={action}>
         <div>
           <label for="join-name">表示する名前</label>
-          <input id="join-name" name="name" maxlength={40} required autofocus />
+          <input id="join-name" name="name" maxlength={JOIN_NAME_MAX} required autofocus />
         </div>
         <button type="submit">参加を申し込む</button>
       </form>

@@ -1,31 +1,32 @@
 import { LIMITS, OWNER } from '../../../shared/protocol.ts';
 import { expiresAt, type FileList, previewKind } from '../files.ts';
+import { formatSize } from '../format.ts';
 import type { Scope, ShownFile } from '../hub-types.ts';
-import { formatSize } from '../size.ts';
 import { formatAddress } from '../store-types.ts';
 import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
-import { Modal, Page, ScopeFilter, type Shell, scopeName, scopeQuery, Tabs } from './layout.tsx';
+import type { Shell } from './layout.tsx';
+import { Cancel, Modal } from './modal.tsx';
+import { filePath, scopeQuery } from './paths.ts';
+import { ScopedPage } from './scope.tsx';
 import { SharedSection, type SharedView } from './shared-views.tsx';
 import { jst } from './view-common.tsx';
-
-const url = (id: string): string => `/admin/files/${encodeURIComponent(id)}`;
 
 const Preview = ({ file }: { file: ShownFile }) => {
   const kind = previewKind(file.type);
   if (kind === 'image') {
     return (
-      <a href={url(file.id)} target="_blank" rel="noopener">
-        <img src={url(file.id)} alt={file.name} loading="lazy" />
+      <a href={filePath(file.id)} target="_blank" rel="noopener">
+        <img src={filePath(file.id)} alt={file.name} loading="lazy" />
       </a>
     );
   }
   if (kind === 'video') {
     // biome-ignore lint/a11y/useMediaCaption: 端末や持ち主が送ったファイルに、字幕はない
-    return <video src={url(file.id)} controls preload="metadata" playsinline />;
+    return <video src={filePath(file.id)} controls preload="metadata" playsinline />;
   }
   // biome-ignore lint/a11y/useMediaCaption: 同上
-  if (kind === 'audio') return <audio src={url(file.id)} controls preload="metadata" />;
+  if (kind === 'audio') return <audio src={filePath(file.id)} controls preload="metadata" />;
   return null;
 };
 
@@ -46,7 +47,7 @@ const Chip = ({ file }: { file: ShownFile }) => {
   return file.deleted ? (
     <span class={`${kind} gone`}>{label}</span>
   ) : (
-    <a class={kind} href={url(file.id)} download={file.name}>
+    <a class={kind} href={filePath(file.id)} download={file.name}>
       {label}
     </a>
   );
@@ -97,14 +98,7 @@ export const FilesPage = ({
   /** 絞り込んだワークスペースの共有ファイル。全体の一覧では null */
   shared: SharedView | null;
 }) => (
-  <Page
-    shell={shell}
-    here={{ section: 'files' }}
-    title={scopeName(shell.nav, scope) ?? 'ファイル'}
-    tools={scope === null ? undefined : <Tabs scope={scope} view="files" />}
-    script="ui"
-  >
-    <ScopeFilter nav={shell.nav} path="/admin/files" scope={scope} />
+  <ScopedPage shell={shell} view="files" scope={scope} script="ui">
     <section>
       <p>
         使用量 <b>{formatSize(data.used)}</b> / {formatSize(LIMITS.storage)}
@@ -140,7 +134,7 @@ export const FilesPage = ({
             return (
               <tr>
                 <td data-label="名前">
-                  <a class="file-name" href={url(file.id)} download={file.name}>
+                  <a class="file-name" href={filePath(file.id)} download={file.name}>
                     <Icon name="clip" />
                     {file.name}
                   </a>
@@ -168,15 +162,12 @@ export const FilesPage = ({
                   )}
                   <Modal id={`delete-${file.id}`} title="このファイルを削除しますか">
                     <p>{file.name} を削除します。元に戻せません。</p>
-                    <form class="modal-actions" method="post" action={`${url(file.id)}/delete${scopeQuery(scope)}`}>
-                      <button
-                        type="button"
-                        class="quiet"
-                        popovertarget={`delete-${file.id}`}
-                        popovertargetaction="hide"
-                      >
-                        やめる
-                      </button>
+                    <form
+                      class="modal-actions"
+                      method="post"
+                      action={`${filePath(file.id)}/delete${scopeQuery(scope)}`}
+                    >
+                      <Cancel target={`delete-${file.id}`} />
                       <button class="danger" type="submit">
                         削除する
                       </button>
@@ -189,5 +180,5 @@ export const FilesPage = ({
         </DataTable>
       )}
     </section>
-  </Page>
+  </ScopedPage>
 );

@@ -5,6 +5,7 @@ import { Parser, Renderer, type Tokens } from 'marked';
 import { parseMarkdown } from '../fences.ts';
 import { codeView } from './code.ts';
 import { copyButton } from './copy.ts';
+import { el } from './dom.ts';
 import { markMentions } from './mention.ts';
 
 const PURIFY: Config = {
@@ -43,13 +44,6 @@ const renderer = new Renderer();
 // `input` は無害化で落ちるので、文字の印にする
 renderer.checkbox = ({ checked }) => (checked ? '☑ ' : '☐ ');
 const plainCode = renderer.code.bind(renderer);
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 /** 大きさを `viewBox` で持たない図は、狭い列で切れる */
 function fitSvg(svg: Element): void {
