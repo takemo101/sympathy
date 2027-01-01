@@ -489,9 +489,16 @@ export const ChatPage = ({
           {thread.session.talk && <span class="dot warn" />}
         </button>
       </header>
-      <div id="live" class="scroll">
+      <div id="live" class="scroll chat-log">
         <Timeline thread={thread} />
         <PendingList session={back} items={thread.pending} />
+      </div>
+      {/* 末尾から離れている間だけ、スクリプトが出す */}
+      <div class="jump-anchor">
+        <button type="button" class="quiet sm jump" hidden>
+          <Icon name="down" />
+          <span aria-live="polite">最新へ</span>
+        </button>
       </div>
       <Compose current={current} shared={shared} form={form} />
       {modals}

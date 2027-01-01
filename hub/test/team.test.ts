@@ -202,7 +202,10 @@ describe('招待した人も使うハブ', () => {
     const shown = await text(admin(`${session}/live`));
     expect(shown).toContain('<b>ゲスト</b>');
     expect(shown).toContain('guest-mac/@cli（ゲスト）');
-    expect(await text(guest(`${session}/live`))).toContain('<b>あなた</b>');
+    // 自分の指示は自分の吹き出しになり、読み上げ用に名前が残る
+    expect(await text(guest(`${session}/live`))).toMatch(
+      /<li class="msg mine"[^>]*>.*?<b class="sr-only">あなた<\/b>/s,
+    );
 
     // 画面から上げて、まだ送っていないファイルは、上げた人のもの
     const draft = await fetch(`${hub.origin}/admin/files?name=draft.txt`, {

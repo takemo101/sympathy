@@ -41,27 +41,29 @@ const Entry = ({ messages }: { messages: readonly [ShownMessage, ...ShownMessage
   const [message] = messages;
   const from = formatAddress(message.from);
   const to = formatAddress(message.to);
-  // 画面の指示・画面への回答・端末どうしのやりとりを、見た目で分ける
-  const tone = from === OWNER ? 'mine' : to === OWNER ? 'answer' : 'between';
+  // 自分の指示は右の吹き出し、ほかの人と端末は左の札、端末どうしは字下げ
+  const tone = from === OWNER ? (message.mine ? 'mine' : 'person') : to === OWNER ? 'answer' : 'between';
   const name = from === OWNER ? message.fromLabel : from.slice(from.indexOf('/') + 1);
   const at = jst(message.createdAt);
+  // 終わったものは、状態を出さない。持ち主への回答は配らないので、状態がない
+  const waiting = (m: ShownMessage) => tone !== 'answer' && m.state !== 'done';
   const meta = (
     <>
-      <b>{message.fromLabel}</b>
-      {messages.length === 1 && <span>→ {message.toLabel}</span>}
-      <time title={`${at} JST`}>{at.slice(5, 16)}</time>
-      {!message.ok && <span class="badge bad">失敗</span>}
-      {/* 持ち主への回答は配らないので、状態はない */}
-      {tone !== 'answer' && messages.length === 1 && <State state={message.state} later={message.later} />}
+      {/* 自分の指示は右寄せで分かる。読み上げには名前を残す */}
+      <b class={tone === 'mine' ? 'sr-only' : undefined}>{message.fromLabel}</b>
+      {/* 自分への回答の宛先は、言うまでもない */}
+      {messages.length === 1 && !(tone === 'answer' && message.toLabel === 'あなた') && (
+        <span>→ {message.toLabel}</span>
+      )}
       {messages.length > 1 &&
-        messages.map((m) => {
-          const recipient = formatAddress(m.to);
-          return (
-            <span class="rcpt">
-              → {m.toLabel} {recipient !== OWNER && <State state={m.state} later={m.later} />}
-            </span>
-          );
-        })}
+        messages.map((m) => (
+          <span class="rcpt">
+            → {m.toLabel} {waiting(m) && <State state={m.state} later={m.later} />}
+          </span>
+        ))}
+      <time title={`${at} JST`}>{at.slice(11, 16)}</time>
+      {!message.ok && <span class="badge bad">失敗</span>}
+      {messages.length === 1 && waiting(message) && <State state={message.state} later={message.later} />}
     </>
   );
   // 本文は文字のまま送り、ブラウザが無害化して描く
@@ -77,9 +79,11 @@ const Entry = ({ messages }: { messages: readonly [ShownMessage, ...ShownMessage
   );
   return (
     <li class={`msg ${tone}${message.ok ? '' : ' failed'}`} data-id={message.id}>
-      <span class={message.mine ? 'avatar owner' : `avatar hue${hue(message.fromLabel)}`} aria-hidden="true">
-        {message.mine ? '私' : name.charAt(0).toUpperCase()}
-      </span>
+      {tone !== 'mine' && (
+        <span class={`avatar hue${hue(message.fromLabel)}`} aria-hidden="true">
+          {name.charAt(0).toUpperCase()}
+        </span>
+      )}
       {tone === 'between' ? (
         <details class="content" open={!message.ok || message.body.length <= FOLD_LENGTH}>
           <summary class="meta">
@@ -98,15 +102,36 @@ const Entry = ({ messages }: { messages: readonly [ShownMessage, ...ShownMessage
   );
 };
 
-export const Timeline = ({ thread }: { thread: ChatLiveView['thread'] }) => (
-  <ol class="timeline" data-part="timeline">
-    {thread.older && <li class="hint">直近の 100 件を表示しています。</li>}
-    {thread.messages.length === 0 && <li class="hint">宛先を選んで、指示を送ってください。</li>}
-    {grouped(thread.messages).map((messages) => (
-      <Entry messages={messages} />
-    ))}
-  </ol>
-);
+const WEEKDAYS = '日月火水木金土';
+
+/** 日付の区切りの文。`date` は日本時間の `YYYY-MM-DD` */
+const dayLabel = (date: string): string => {
+  const [, month = '', day = ''] = date.split('-');
+  return `${Number(month)}月${Number(day)}日（${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]}）`;
+};
+
+export const Timeline = ({ thread }: { thread: ChatLiveView['thread'] }) => {
+  let day = '';
+  return (
+    <ol class="timeline" data-part="timeline">
+      {thread.older && <li class="hint">直近の 100 件を表示しています。</li>}
+      {thread.messages.length === 0 && <li class="hint">宛先を選んで、指示を送ってください。</li>}
+      {grouped(thread.messages).flatMap((messages) => {
+        const date = jst(messages[0].createdAt).slice(0, 10);
+        const entry = <Entry messages={messages} />;
+        if (date === day) return [entry];
+        day = date;
+        // 読み直しで場所を保てるように、区切りにも ID を付ける
+        return [
+          <li class="day" data-id={`day-${date}`}>
+            {dayLabel(date)}
+          </li>,
+          entry,
+        ];
+      })}
+    </ol>
+  );
+};
 
 const ACTIVITY: Record<Activity, string> = {
   think: '考えています',

@@ -137,7 +137,23 @@ function sanitize(html: string): DocumentFragment {
 let queue: Promise<void> = Promise.resolve();
 let diagrams = 0;
 
+/** 描いた図と、その元。配色を切り替えたら描き直す */
+const drawn = new Map<HTMLElement, string>();
+addEventListener('sympathy:theme', () => {
+  for (const [box, source] of drawn) {
+    if (box.isConnected) drawMermaid(box, source);
+    else drawn.delete(box);
+  }
+});
+
+/** いま暗い配色で出しているか（手動の指定は `data-theme`、なければシステム） */
+const dark = (): boolean => {
+  const theme = document.documentElement.dataset.theme;
+  return theme === undefined ? matchMedia('(prefers-color-scheme: dark)').matches : theme === 'dark';
+};
+
 function drawMermaid(box: HTMLElement, source: string): void {
+  drawn.set(box, source);
   queue = queue.then(async () => {
     const id = `mermaid-${++diagrams}`;
     try {
@@ -145,7 +161,7 @@ function drawMermaid(box: HTMLElement, source: string): void {
       mermaid.initialize({
         startOnLoad: false,
         securityLevel: 'strict',
-        theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral',
+        theme: dark() ? 'dark' : 'neutral',
         // 既定の光る影は、暗い地で縁が滲む
         look: 'classic',
         themeVariables: { dropShadow: 'none' },

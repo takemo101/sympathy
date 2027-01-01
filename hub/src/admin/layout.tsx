@@ -43,7 +43,8 @@ export const Document = ({
         {refresh !== undefined && <meta http-equiv="refresh" content={String(refresh)} />}
         <title>{`${title} - sympathy`}</title>
         <style nonce={nonce}>{raw(STYLE)}</style>
-        {/* 描く前に保存した幅を当てるので、module にしない */}
+        {/* 描く前に配色と幅を当てるので、module にしない */}
+        <script src="/static/theme.js" />
         {side && <script src="/static/side.js" />}
         {script !== undefined && <script type="module" src={`/static/${script}.js`} />}
       </head>
@@ -136,6 +137,21 @@ const Sidebar = ({ nav, here, viewer }: { nav: Nav; here: Here; viewer: Shell['v
       <Machines machines={nav.machines} />
     </div>
     <div class="side-foot">
+      {/* このブラウザの配色。スクリプト（theme.js）がなければ、システムの設定のまま */}
+      <fieldset class="theme" aria-label="配色" hidden>
+        <button type="button" data-theme-set="light" aria-pressed="false">
+          <Icon name="sun" />
+          ライト
+        </button>
+        <button type="button" data-theme-set="dark" aria-pressed="false">
+          <Icon name="moon" />
+          ダーク
+        </button>
+        <button type="button" data-theme-set="system" aria-pressed="true">
+          <Icon name="monitor" />
+          自動
+        </button>
+      </fieldset>
       <a href="/admin" aria-current={current(here.section === 'machines')}>
         端末
       </a>
