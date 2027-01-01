@@ -2,12 +2,11 @@
 // SQLite の保管と在席は、ここで一度だけ作って渡す
 import { DurableObject } from 'cloudflare:workers';
 import { type Address, CLOSE_BAD_FRAME, type FileRef, PING, PONG, parseClientFrame } from '../../shared/protocol.ts';
-import { AdminKeys } from './admin-keys.ts';
-import { ArtifactDb } from './artifact-db.ts';
-import { type Artifact, type ArtifactError, type ArtifactState, ArtifactStore } from './artifacts.ts';
-import { ChatStore, type MemberRules, type ModelChoice, type Workspace } from './chat.ts';
+import type { AdminKeys } from './admin-keys.ts';
+import type { Artifact, ArtifactError, ArtifactState } from './artifacts.ts';
+import type { MemberRules, ModelChoice, Workspace } from './chat.ts';
 import type { Env } from './env.ts';
-import { type FileList, FileStore, type StoredFile } from './files.ts';
+import type { FileList, FileStore, StoredFile } from './files.ts';
 import { HubArtifacts } from './hub-artifacts.ts';
 import { attachmentOf, drop, emit, HubConnections } from './hub-connections.ts';
 import { HubDelivery } from './hub-delivery.ts';
@@ -32,13 +31,13 @@ import type {
 } from './hub-types.ts';
 import { HubVisibility } from './hub-visibility.ts';
 import { HubWorkspaces } from './hub-workspaces.ts';
-import { type Invite, type Member as Joined, PeopleStore, type Person } from './people.ts';
+import type { Invite, Member as Joined, PeopleStore, Person } from './people.ts';
 import { Presence, type Present } from './presence.ts';
 import { loginAttempt } from './store-login.ts';
-import { MachineStore } from './store-machines.ts';
-import { MessageStore } from './store-messages.ts';
-import { initSchema } from './store-schema.ts';
+import type { MachineStore } from './store-machines.ts';
+import type { MessageStore } from './store-messages.ts';
 import type { LoginResult, MessageSummary, StoredMessage } from './store-types.ts';
+import { createStores } from './stores.ts';
 
 export class Hub extends DurableObject<Env> {
   private readonly machineStore: MachineStore;
@@ -61,18 +60,14 @@ export class Hub extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    const sql = ctx.storage.sql;
-    initSchema(sql);
-    this.machineStore = new MachineStore(sql);
-    this.messageStore = new MessageStore(sql);
-    const chatStore = new ChatStore(sql);
-    this.fileStore = new FileStore(sql);
-    this.peopleStore = new PeopleStore(sql);
-    const artifactStore = new ArtifactStore(sql);
-    const records = new ArtifactDb(sql);
-    this.adminKeys = new AdminKeys(sql);
+    const stores = createStores(ctx.storage.sql);
+    this.machineStore = stores.machineStore;
+    this.messageStore = stores.messageStore;
+    this.fileStore = stores.fileStore;
+    this.peopleStore = stores.peopleStore;
+    this.adminKeys = stores.adminKeys;
 
-    const { machineStore, messageStore, fileStore, peopleStore, adminKeys } = this;
+    const { machineStore, messageStore, chatStore, fileStore, peopleStore, artifactStore, records, adminKeys } = stores;
     const bucket = env.FILES;
     const visibility = new HubVisibility({ machineStore, messageStore, chatStore, peopleStore });
     const connections = new HubConnections({ ctx, machineStore });

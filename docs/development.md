@@ -21,6 +21,7 @@ pnpm install
 | `pnpm test` | Vitest。ハブは手元の workerd、常駐は偽のハブと偽のエージェント。`real-hub.test.ts` はバイナリをビルドして実物のハブにつなぐ |
 | `pnpm run build` | `dist/sympathy` を作る |
 | `just install`・`just uninstall` | `~/.local/bin/sympathy` に入れる・外す |
+| `just deploy` | ハブを Cloudflare に配備する（下の「配備」） |
 | `pnpm run dev:hub` | 手元でハブを起こす（`hub/.dev.vars` に `ADMIN_TOKEN=…` を置く。Git 対象外） |
 
 画面のスクリプトは `hub/build.mjs` が `hub/public/` に作る。`wrangler dev`・`deploy`（リポジトリの根で動かす）とハブのテストが自動で実行する。
@@ -55,14 +56,14 @@ printf '%s' "$KEY" | ./dist/sympathy login http://127.0.0.1:8787
 
 ## 配備
 
-利用者の依頼があるときだけ行う。
+利用者の依頼があるときだけ行う（[F27](features/daemon.md#f27-ハブの配備)）。Cloudflare の画面で R2 を有効にしておく。
 
 ```bash
-pnpm exec wrangler secret put ADMIN_TOKEN -c hub/wrangler.jsonc
-# 初回だけ：R2 を有効にしてから、置き場を作る
-pnpm exec wrangler r2 bucket create sympathy-files
-pnpm exec wrangler deploy -c hub/wrangler.jsonc
+just deploy          # 初回も更新も。入れた後は sympathy deploy でもよい
+just install         # 更新のときは、ハブの後で各 Mac を入れ直し、常駐を起こし直す
 ```
+
+表に列を足すときは、保存するクラスで `ALTER TABLE` も行う（`hub/test/schema.test.ts` が落ちる）。表を足したら、`hub/test/schema-v1.sql` にも足す。
 
 ## mikan の Issue 進行
 

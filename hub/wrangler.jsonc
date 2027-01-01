@@ -6,6 +6,8 @@
   "build": { "command": "node build.mjs", "cwd": "hub", "watch_dir": "src" },
   "assets": { "directory": "./public" },
   "compatibility_date": "2026-12-01",
+  // 画面で設定した変数（招待制の ACCESS_* と ADMIN_EMAIL）を、配備で消さない
+  "keep_vars": true,
   // 添えたファイルの実体（ADR-0013）。一覧と上限は Durable Object が持つ。`wrangler dev` は手元で模擬する
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "sympathy-files" }],
   // 保管と配達の判定は 1 つの Durable Object が順に処理する（ADR-0002）

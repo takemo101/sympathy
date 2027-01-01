@@ -173,7 +173,9 @@ export function sandboxRules(spec: SandboxSpec): string {
   const root = quoted(spec.root);
   const within = (operation: string, pattern: string): string =>
     `(deny ${operation} (require-all (subpath ${root}) (regex #"${pattern}")))`;
-  const keys = ['.ssh', '.aws', '.gnupg'].map((d) => `(subpath ${quoted(inHome(d))})`).join(' ');
+  // wrangler のログイン情報があれば、ハブを配備し直せる
+  const credentials = ['.ssh', '.aws', '.gnupg', '.wrangler', '.config/.wrangler', 'Library/Preferences/.wrangler'];
+  const keys = credentials.map((d) => `(subpath ${quoted(inHome(d))})`).join(' ');
   const temporary = [
     '(subpath "/private/var/folders")',
     '(subpath "/private/var/tmp")',

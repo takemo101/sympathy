@@ -4,6 +4,7 @@ import { admin } from './cli-admin.ts';
 import { artifact } from './cli-artifact.ts';
 import { hubRequest } from './cli-client.ts';
 import { accessToken, add, claudeToken, list, login, plist, remove } from './cli-config.ts';
+import { deploy } from './cli-deploy.ts';
 import { inbox } from './cli-inbox.ts';
 import { peers, send, showLog, status } from './cli-message.ts';
 import { USAGE } from './cli-usage.ts';
@@ -28,6 +29,7 @@ export async function runCli(command: string, args: readonly string[]): Promise<
     else if (command === 'log') showLog(args);
     else if (command === 'access-token') await accessToken(args);
     else if (command === 'claude-token') await claudeToken(args);
+    else if (command === 'deploy') await deploy(args);
     else if (command === 'service' && args[0] === 'plist') plist(args.slice(1));
     else throw new Error(USAGE);
   } catch (e) {

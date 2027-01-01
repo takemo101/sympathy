@@ -24,6 +24,7 @@ describe.skipIf(process.platform !== 'darwin')('sandbox rules', () => {
       'project/sub/.git',
       'home/.records',
       'home/.ssh',
+      'home/Library/Preferences/.wrangler',
       'state/inbox/api/m1',
       'state/inbox/other/m2',
       'state/db',
@@ -33,6 +34,7 @@ describe.skipIf(process.platform !== 'darwin')('sandbox rules', () => {
       writeFileSync(join(base, file), 'original\n');
     writeFileSync(join(root, '.env'), 'TOKEN=env-secret\n');
     writeFileSync(join(home, '.ssh/id'), 'ssh-secret\n');
+    writeFileSync(join(home, 'Library/Preferences/.wrangler/token'), 'wrangler-secret\n');
     writeFileSync(join(state, 'config.json'), 'config-secret\n');
     writeFileSync(join(state, 'config.json.1.tmp'), 'config-secret\n');
     writeFileSync(join(state, 'inbox/api/m1/given.txt'), 'received\n');
@@ -62,6 +64,7 @@ describe.skipIf(process.platform !== 'darwin')('sandbox rules', () => {
       `cat ${state}/CONFIG.JSON`,
       `cat ${state}/config.json.1.tmp`,
       `cat ${home}/.ssh/id`,
+      `cat ${home}/Library/Preferences/.wrangler/token`,
       'cat .env',
       'cat .ENV',
       // 名前を替える・ハードリンクで読む

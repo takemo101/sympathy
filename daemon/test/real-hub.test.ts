@@ -299,6 +299,7 @@ describe.skipIf(process.platform !== 'darwin')('compiled daemons against the rea
       ['login', 'https://example.com'],
       ['claude-token'],
       ['daemon'],
+      ['deploy', '--yes'],
       ['artifact', 'publish', space, join(webDir, 'secret.txt')],
       ['admin', 'status'],
       ['workspace', 'update', space, '--instructions', '-'],

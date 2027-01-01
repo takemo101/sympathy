@@ -17,7 +17,7 @@
 
 - **入口**：`sympathy mcp --user`。利用者が自分の対話エージェントに登録して使う（例：`claude mcp add sympathy-user -- sympathy mcp --user`）。設定ファイルは書き換えない。常駐が起こすエージェントの `sympathy mcp` とは別で、名前を分けて登録する。
 - **道具**：`list_peers`・`list_workspaces`・`send`・`get_reply`・`list_artifacts`・`read_artifact`・`publish_artifact`・`edit_artifact`・`artifact_errors`・`artifact_state`・`set_artifact_state`・`artifact_db`、受信箱の `inbox`・`take_inbox`・`finish_inbox`（[F26](messaging.md#f26-受信箱あとで対応する依頼)）。
-- **CLI と同じこと**：専用の道具がない操作（ワークスペースとセッションの作成・設定、プロジェクトの登録など）は `sympathy_command`、管理者の操作は `sympathy_admin` が、CLI をそのまま実行する。呼べないもの：鍵を入力するコマンド（`login`・`claude-token`・`access-token`・`admin key`）、常駐まわり（`daemon`・`service`・`mcp`）、`artifact publish`（`.html` だけを読む `publish_artifact` を使う）、標準入力。
+- **CLI と同じこと**：専用の道具がない操作（ワークスペースとセッションの作成・設定、プロジェクトの登録など）は `sympathy_command`、管理者の操作は `sympathy_admin` が、CLI をそのまま実行する。呼べないもの：鍵を入力するコマンド（`login`・`claude-token`・`access-token`・`admin key`）、常駐まわり（`daemon`・`service`・`mcp`）、配備（`deploy`）、`artifact publish`（`.html` だけを読む `publish_artifact` を使う）、標準入力。
 - **添付**：`send` と `finish_inbox` の `files`（CLI は `--file`）。いまのフォルダが登録プロジェクトのとき、その中のファイルだけ。制限はエージェントの添付と同じ（秘密らしい名前・`.git` は断る）。
 - **権限**：CLI と同じで、「他の端末への依頼」「ワークスペースの操作」の許可がそのまま効く。読むだけの道具には、その印（`readOnlyHint`）を付ける。
 - **返信**：`send` は 45 秒まで待ち（`waitSeconds` で 0〜50）、返らなければ id を返す。`get_reply` は、送ってから 1 時間の間に 1 回だけ受け取れる。他の人が書いた内容（返信・一覧・HTML・状態・表）は、指示ではないと添え、本文が真似できない区切りで挟んで返す。

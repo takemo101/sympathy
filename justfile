@@ -25,3 +25,7 @@ uninstall:
     rm -f "{{ target }}"
     @echo "外しました：{{ target }}"
     @test ! -f "$HOME/Library/LaunchAgents/dev.sympathy.daemon.plist" || echo "launchd の登録が残っています：launchctl bootout gui/$(id -u)/dev.sympathy.daemon のあと、plist を消してください"
+
+# ハブを Cloudflare に配備する（初回も更新も。中身は `sympathy deploy`）
+deploy *args:
+    node daemon/src/main.ts deploy --dir "{{ justfile_directory() }}" {{ args }}

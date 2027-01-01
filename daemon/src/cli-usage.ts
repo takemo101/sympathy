@@ -8,6 +8,7 @@ export const USAGE = `使い方:
                                        （omp は --accept-risk が要る）
   sympathy remove <名前>
   sympathy list
+  sympathy deploy [--dir ソースの場所] [--yes]   ハブを Cloudflare に配備する（初回も更新も）
   sympathy daemon                      常駐する（前面）
   sympathy status
   sympathy peers

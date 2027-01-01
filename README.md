@@ -12,7 +12,7 @@ macOS、使うエージェントの CLI（Claude Code と Codex は ACP アダ�
 
 ## 使い方
 
-1. ハブを起こすか配備し（[開発手順](docs/development.md)）、`/admin` にログインして機械を追加する。表示されるキーを控える。
+1. ハブを配備し（`just deploy`。入れた後は `sympathy deploy`。[F27](docs/features/daemon.md#f27-ハブの配備)）、`/admin` にログインして機械を追加する。表示されるキーを控える。手元だけで試すなら[手元で試す](#手元で試す)。
 2. 各 Mac でインストールして登録する。
 
 ```bash
