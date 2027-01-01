@@ -55,6 +55,9 @@
 | F29 | 版とリリース | [daemon](docs/features/daemon.md#f29-版とリリース) |
 | F30 | sympathy の skill | [device-ops](docs/features/device-ops.md#f30-sympathy-の-skill) |
 | F31 | 共有ファイル | [files](docs/features/files.md#f31-共有ファイル) |
+| F32 | そろっているかの診断 | [daemon](docs/features/daemon.md#f32-そろっているかの診断) |
+| F33 | ログイン時の自動起動 | [daemon](docs/features/daemon.md#f33-ログイン時の自動起動) |
+| F34 | CLI の更新 | [daemon](docs/features/daemon.md#f34-cli-の更新) |
 
 ## 4. 非機能要件
 

@@ -4,11 +4,14 @@ import { access } from './cli-access.ts';
 import { admin } from './cli-admin.ts';
 import { artifact } from './cli-artifact.ts';
 import { hubRequest } from './cli-client.ts';
-import { accessToken, add, claudeToken, list, login, plist, remove } from './cli-config.ts';
+import { accessToken, add, claudeToken, list, login, remove } from './cli-config.ts';
 import { deploy } from './cli-deploy.ts';
+import { doctor } from './cli-doctor.ts';
 import { inbox } from './cli-inbox.ts';
 import { peers, send, showLog, status } from './cli-message.ts';
+import { service } from './cli-service.ts';
 import { shared } from './cli-shared.ts';
+import { update } from './cli-update.ts';
 import { USAGE } from './cli-usage.ts';
 import { session, workspace, workspaces } from './cli-workspace.ts';
 import { VERSION } from './files.ts';
@@ -36,7 +39,9 @@ export async function runCli(command: string, args: readonly string[]): Promise<
     else if (command === 'claude-token') await claudeToken(args);
     else if (command === 'deploy') await deploy(args);
     else if (command === 'access') await access(args);
-    else if (command === 'service' && args[0] === 'plist') plist(args.slice(1));
+    else if (command === 'service') await service(args);
+    else if (command === 'doctor') await doctor(args);
+    else if (command === 'update') await update(args);
     else throw new Error(USAGE);
   } catch (e) {
     console.error(messageOf(e));

@@ -53,6 +53,7 @@ just deploy
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/takemo101/sympathy/main/install.sh | sh
+# 次からの更新は sympathy update
 ```
 
 Apple シリコン版を `~/.local/bin/sympathy` に入れます。もう一度実行すると更新になります。
@@ -74,11 +75,12 @@ sympathy login https://sympathy-hub.<サブドメイン>.workers.dev
 
 ```bash
 sympathy add ~/src/my-app --agent claude --role "実装担当"
-sympathy claude-token    # Claude を使う場合：claude setup-token で出したトークンを貼る
-sympathy daemon
+sympathy claude-token      # Claude を使う場合：claude setup-token で出したトークンを貼る
+sympathy service install   # 常駐を起こし、次からはログイン時に自動で起こす
+sympathy doctor            # 足りないものがないかを調べる
 ```
 
-別のターミナルで `sympathy status` が「接続中」になれば、つながっています。ログインしたら自動で起こす方法は[設定の手順](docs/setup.md#ログイン時に自動で起こす)にあります。
+`sympathy status` が「接続中」になれば、つながっています。詳しくは[設定の手順](docs/setup.md#ログイン時に自動で起こす)にあります。
 
 ### 5. 依頼する
 

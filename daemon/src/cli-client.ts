@@ -12,8 +12,7 @@ const POLL_MS = 300;
 export type Call = (method: string, path: string, body: Record<string, unknown>) => Promise<unknown>;
 
 /** 常駐への要求の口。常駐がいなければ理由を言う */
-export function daemonCall(): Call {
-  const home = ensureHome();
+export function daemonCall(home: string = ensureHome()): Call {
   const socket = socketPath(home);
   const token = loadConfig(home).token;
   return async (method, path, body) => {

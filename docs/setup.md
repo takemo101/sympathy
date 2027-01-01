@@ -68,23 +68,21 @@ sympathy daemon                                                  # まず前面�
 
 ### ログイン時に自動で起こす
 
-前面の `sympathy daemon` を Ctrl-C で止めてから、launchd に登録する。`sympathy service plist` は内容を出すだけで、登録はしない。
+前面の `sympathy daemon` を Ctrl-C で止めてから、1 回実行する。
 
 ```bash
-sympathy service plist > ~/Library/LaunchAgents/dev.sympathy.daemon.plist
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.sympathy.daemon.plist
-sympathy status
+sympathy service install    # ログイン時に起こす。登録すると、すぐ起動する
+sympathy service status     # 自動起動の状態
+sympathy service restart    # 起こし直す
+sympathy service uninstall  # 止めて、登録を消す
+tail -f ~/.sympathy/daemon.log
 ```
 
-登録するとすぐ起動し、以後はログインするたびに起動する。異常終了しても起こし直される。
+異常終了しても起こし直される。処理中の依頼があるときは、`restart` と `uninstall` は断る（`--force` で実行する。その依頼は失敗の返信になる）。
 
-```bash
-launchctl kickstart -k gui/$(id -u)/dev.sympathy.daemon   # 起こし直す
-launchctl bootout gui/$(id -u)/dev.sympathy.daemon        # 止めて登録を外す
-tail -f ~/.sympathy/daemon.log                            # ログ
-```
+エージェントを探す `PATH` は、`service install` を実行したシェルのものが書き込まれる。CLI の場所が変わったら、もう一度 `service install` を実行する。
 
-エージェントを探す `PATH` は、`service plist` を実行したシェルのものが書き込まれる。CLI の場所が変わったら、`bootout` してから登録し直す。
+うまく動かないときは `sympathy doctor`。ハブへのログイン、常駐、エージェント（`claude` と `claude-agent-acp` など）、登録したフォルダがそろっているかを調べて、直し方を出す。
 
 ### エージェントに手伝ってもらう
 
@@ -138,13 +136,14 @@ pnpm exec wrangler secret put ACCESS_TEAM_DOMAIN -c hub/wrangler.jsonc
 
 ## 5. 更新する
 
-新しいソースを取ってから、**ハブ → 端末**の順に更新する。端末を先にすると、新しい指定（`--later` など）が古いハブに無視される。
+**ハブ → 端末**の順に更新する。端末を先にすると、新しい指定（`--later` など）が古いハブに無視される。
 
 ```bash
-sympathy deploy                                           # ハブ（just deploy でもよい）
-curl -fsSL https://raw.githubusercontent.com/takemo101/sympathy/main/install.sh | sh   # 各 Mac（ソースから入れた Mac は just install）
-launchctl kickstart -k gui/$(id -u)/dev.sympathy.daemon   # 各 Mac の常駐を起こし直す
+sympathy deploy     # ハブ（新しいソースを取ってから。just deploy でもよい）
+sympathy update     # 各 Mac（ソースから入れた Mac は just install のあと sympathy service restart）
 ```
+
+`sympathy update` は、最新の Release に入れ替えて、自動起動の常駐を起こし直す。処理中の依頼があるときは起こし直さないので、終わってから `sympathy service restart`。v0.1.1 までには `update` がないので、1 回だけ上の `install.sh` を使う。
 
 管理トークン、保存データ、設定した値は変わらない。
 
@@ -153,8 +152,7 @@ launchctl kickstart -k gui/$(id -u)/dev.sympathy.daemon   # 各 Mac の常駐を
 各 Mac：
 
 ```bash
-launchctl bootout gui/$(id -u)/dev.sympathy.daemon
-rm ~/Library/LaunchAgents/dev.sympathy.daemon.plist
+sympathy service uninstall
 rm ~/.local/bin/sympathy   # ソースから入れたなら just uninstall でもよい
 rm -rf ~/.sympathy      # キー・設定・受け取ったファイルが消える
 ```

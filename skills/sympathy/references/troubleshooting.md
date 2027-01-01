@@ -10,6 +10,10 @@ tail -n 30 ~/.sympathy/daemon.log
 launchctl print gui/$(id -u)/dev.sympathy.daemon | grep -E "state|pid|last exit"
 ```
 
+## まず `sympathy doctor`
+
+足りないもの・止まっているものと、直し方を出す（何も変えない）。
+
 ## CLI と常駐
 
 | 症状 | 原因と直し方 |

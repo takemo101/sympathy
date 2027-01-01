@@ -1,4 +1,4 @@
-// この端末の設定：キーとトークンの保存、プロジェクトの登録、launchd への登録の用意。
+// この端末の設定：キーとトークンの保存と、プロジェクトの登録。
 
 import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -9,7 +9,7 @@ import { only, parseArgs } from './cli-args.ts';
 import { reloadDaemon } from './cli-client.ts';
 import { readSecretLine } from './cli-io.ts';
 import { isKey, isTokenPart, loadConfig, normalizeHubUrl, type Project, saveConfig } from './config.ts';
-import { ensureHome, homeDir, selfCommand } from './files.ts';
+import { ensureHome } from './files.ts';
 
 export async function login(args: readonly string[]): Promise<void> {
   const [url = ''] = only(parseArgs(args, [], []), 1);
@@ -107,51 +107,4 @@ export function list(args: readonly string[]): void {
   only(parseArgs(args, [], []), 0);
   for (const p of loadConfig(ensureHome()).projects)
     console.log(`${p.name}\t${p.agent}\t${p.access}\t${p.path}${p.description === '' ? '' : `\t${p.description}`}`);
-}
-
-const xml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-/** launchd の plist（登録は利用者が launchctl で行う） */
-export function plist(args: readonly string[]): void {
-  only(parseArgs(args, [], []), 0);
-  const home = homeDir();
-  const variables: string[][] = [];
-  const path = process.env.PATH;
-  // launchd の PATH は短いので、いまのシェルのものを持っていく
-  if (path !== undefined && path !== '') variables.push(['PATH', path]);
-  if (process.env.SYMPATHY_HOME) variables.push(['SYMPATHY_HOME', home]);
-  const program = [...selfCommand(), 'daemon'].map((a) => `    <string>${xml(a)}</string>`).join('\n');
-  const environment = variables
-    .map((v) => `    <key>${xml(v[0] ?? '')}</key>\n    <string>${xml(v[1] ?? '')}</string>`)
-    .join('\n');
-  const log = xml(`${home}/daemon.log`);
-  console.log(`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>dev.sympathy.daemon</string>
-  <key>ProgramArguments</key>
-  <array>
-${program}
-  </array>
-  <key>EnvironmentVariables</key>
-  <dict>
-${environment}
-  </dict>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>KeepAlive</key>
-  <dict>
-    <key>SuccessfulExit</key>
-    <false/>
-  </dict>
-  <key>ThrottleInterval</key>
-  <integer>30</integer>
-  <key>StandardOutPath</key>
-  <string>${log}</string>
-  <key>StandardErrorPath</key>
-  <string>${log}</string>
-</dict>
-</plist>`);
 }

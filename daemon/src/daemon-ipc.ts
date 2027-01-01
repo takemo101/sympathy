@@ -10,6 +10,7 @@ import type { HubRequests, Outgoing } from './daemon-requests.ts';
 import type { Sessions } from './daemon-sessions.ts';
 import { sharedCall } from './daemon-shared.ts';
 import type { Turns } from './daemon-turn.ts';
+import { VERSION } from './files.ts';
 import { IpcError, type IpcRequest } from './ipc.ts';
 import { textField } from './json.ts';
 
@@ -47,6 +48,8 @@ export function createRoutes(deps: RoutesDeps): (call: IpcRequest) => Promise<un
     if (route === 'GET /status')
       return {
         connected: deps.connected(),
+        // 入れ替えたあとに起こし直していない常駐に、気付けるように
+        version: VERSION,
         machine: deps.machine(),
         hub: config().hub,
         projects: config().projects.map((p) => {

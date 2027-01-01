@@ -50,12 +50,13 @@ main() {
 	fi
 	mv -f "$install_dir/.sympathy.new" "$install_dir/sympathy"
 
-	echo "入れました：$install_dir/sympathy（$installed）"
+	echo "入れました：$install_dir/sympathy（${installed}）"
 	case ":$PATH:" in
 	*":$install_dir:"*) ;;
 	*) echo "warning: $install_dir が PATH にありません" >&2 ;;
 	esac
-	if [ -f "$HOME/Library/LaunchAgents/dev.sympathy.daemon.plist" ]; then
+	# `sympathy update` から呼ぶときは、起こし直しはそちらがする
+	if [ -z "${SYMPATHY_UPDATING:-}" ] && [ -f "$HOME/Library/LaunchAgents/dev.sympathy.daemon.plist" ]; then
 		echo "常駐を起こし直してください：launchctl kickstart -k gui/$(id -u)/dev.sympathy.daemon"
 	fi
 }

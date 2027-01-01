@@ -10,8 +10,17 @@ curl -fsSL https://raw.githubusercontent.com/takemo101/sympathy/main/install.sh 
 
 - `~/.local/bin/sympathy` に入る（`PATH` に無ければ足す）。版の指定は `... | VERSION=v0.1.0 sh`。
 - 配布は Apple シリコン版だけ。Intel Mac は、リポジトリを取って `just install`（Node.js 24・pnpm・just が要る）。
-- 更新は同じコマンド。**ハブを先に更新してから端末**（[deploy.md](deploy.md#更新)）。入れた後は常駐を起こし直す。
-- 起こし直す前に `sympathy status` を見て、「処理中」があれば利用者に確かめる（途中の依頼は失敗の返信になる）。
+- 更新は `sympathy update`（v0.1.1 までは同じ `curl` のコマンド）。**ハブを先に更新してから端末**（[deploy.md](deploy.md#更新)）。
+  - `--check` は調べるだけ。`--version v0.1.2` で版を指定、`--no-restart` は常駐を起こし直さない。
+  - 自動起動の常駐は、暇なら自動で起こし直す。処理中の依頼があれば起こし直さないので、終わったら `sympathy service restart`。
+
+## そろっているかを調べる
+
+```bash
+sympathy doctor
+```
+
+OS の制限・ハブへのログイン・常駐・エージェントと ACP アダプター・登録したフォルダを調べる。`✗` があると終了コード 1。何も変えない。
 
 ## 端末をつなぐ
 
@@ -57,25 +66,24 @@ sympathy remove my-app
 sympathy daemon
 ```
 
-別の端末で `sympathy status` が「接続中」になれば成功。次に、ログイン時に自動で起こす（launchd）：
+別の端末で `sympathy status` が「接続中」になれば成功。次に、ログイン時に自動で起こす（前面の常駐は Ctrl-C で止めてから）：
 
 ```bash
-sympathy service plist > ~/Library/LaunchAgents/dev.sympathy.daemon.plist
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.sympathy.daemon.plist
-sympathy status
+sympathy service install     # 登録して、すぐ起こす
+sympathy service status
+sympathy service restart
+sympathy service uninstall
 ```
 
-- plist には、実行したシェルの `PATH` と `SYMPATHY_HOME` が書き込まれる。エージェントのシェルが利用者の普段と違うときは、利用者に実行してもらう。`SYMPATHY_HOME` が意図せず設定されていないか確かめる。
-- 起こし直す：`launchctl kickstart -k gui/$(id -u)/dev.sympathy.daemon`
-- 止めて登録を外す：`launchctl bootout gui/$(id -u)/dev.sympathy.daemon`
+- 登録する内容（`sympathy service plist`）には、実行したシェルの `PATH` と `SYMPATHY_HOME` が書き込まれる。エージェントのシェルが利用者の普段と違うときは、利用者に実行してもらう。`SYMPATHY_HOME` が意図せず設定されていないか確かめる。
+- `restart`・`uninstall`・登録し直しは、処理中の依頼があると断る。`--force` はその依頼を失敗にするので、利用者に確かめる。
 - ログ：`~/.sympathy/daemon.log`
-- エージェントの CLI の場所が変わったら、`bootout` して plist を作り直す。
+- エージェントの CLI の場所が変わったら、`sympathy service install` をもう一度。
 
 ## やめる
 
 ```bash
-launchctl bootout gui/$(id -u)/dev.sympathy.daemon
-rm ~/Library/LaunchAgents/dev.sympathy.daemon.plist
+sympathy service uninstall
 rm ~/.local/bin/sympathy          # ソースから入れたなら just uninstall でもよい
 rm -rf ~/.sympathy                # キー・設定・受け取ったファイルが消える。利用者に確かめる
 ```
