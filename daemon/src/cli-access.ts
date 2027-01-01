@@ -3,12 +3,13 @@
 // API トークンは、この 1 回に使うだけで保存しない（wrangler のログインには、Access を操作する権限がない）
 
 import { only, parseArgs } from './cli-args.ts';
-import { account, CONFIG, capture, deployRecord, failed, findSource, wrangler } from './cli-cloudflare.ts';
+import { account, CONFIG, deployRecord, failed, findSource, wrangler } from './cli-cloudflare.ts';
 import { confirm, readSecretLine } from './cli-io.ts';
 import { loadConfig } from './config.ts';
 import { ensureHome } from './files.ts';
 import { field, listField, parseJson, textField } from './json.ts';
 import { visible } from './lines.ts';
+import { capture } from './process.ts';
 
 const API_MS = 60_000;
 const PAGE = 50;

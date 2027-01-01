@@ -66,8 +66,8 @@ export async function makeMachine(
       mode: 0o755,
     });
   const env = {
-    ...extraEnv,
     PATH: '/usr/bin:/bin',
+    ...extraEnv,
     HOME: home,
     SYMPATHY_HOME: state,
     SYMPATHY_AGENT_PATH_DIR: bin,

@@ -6,7 +6,7 @@ import { visible } from './lines.ts';
 import { data } from './mcp-user-data.ts';
 
 /** 常駐の実行と、鍵を標準入力から読むものは、道具から呼ばない */
-const LOCAL_ONLY = ['login', 'daemon', 'deploy', 'access', 'mcp', 'access-token', 'claude-token', 'service'];
+const LOCAL_ONLY = ['login', 'daemon', 'deploy', 'access', 'mcp', 'access-token', 'claude-token', 'service', 'update'];
 const CLI_MS = 50_000;
 
 /** 道具から標準入力は渡せない。`-` を通すと、空の内容で上書きする */

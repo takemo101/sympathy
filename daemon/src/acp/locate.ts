@@ -36,11 +36,11 @@ function commonDirs(home: string): string[] {
  * 探す場所（PATH → よくある置き場）。相対の場所は使わない：プロジェクトに置かれた実行ファイルを起こさない。
  * `SYMPATHY_AGENT_PATH_DIR` はテストで偽のエージェントに差し替えるためだけのもの
  */
-export function searchDirs(): string[] {
+export function searchDirs(path: string = process.env.PATH ?? ''): string[] {
   const only = process.env.SYMPATHY_AGENT_PATH_DIR;
   if (only !== undefined && only !== '') return [only];
   const dirs: string[] = [];
-  for (const dir of [...(process.env.PATH ?? '').split(delimiter), ...commonDirs(homedir())]) {
+  for (const dir of [...path.split(delimiter), ...commonDirs(homedir())]) {
     if (isAbsolute(dir) && !dirs.includes(dir)) dirs.push(dir);
   }
   return dirs;

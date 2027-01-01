@@ -307,3 +307,10 @@ macOS（Apple silicon）・scriptc 0.6.0。使い捨ての試作で、UNIX ソ�
 ### v0.1.1 のリリース（2027-01-02）
 
 - `v0.1.1` のタグで release の検査・テスト・ビルドが通り、Release にバイナリとチェックサムが置かれた。公開の `install.sh` で一時の場所に入れ、`sympathy --version` が `sympathy 0.1.1`。実際のハブの配備と、各 Mac の常駐の入れ替えは未実施。
+
+### doctor・service・update（2027-01-02）
+
+- `pnpm test` 358 件、typecheck・lint・scriptc のビルドが通過。
+- コンパイルしたバイナリで：`doctor` を未ログインの置き場で実行し、✗ と注意（自動起動が別の置き場・別のバイナリ）と終了コード 1。`service status` が、実際の launchd の登録と pid を読めた（読むだけ）。`service` のテスト（偽の launchctl と実物の常駐）。`update` を偽の curl と実物の `install.sh` で実行し、差し替わった。
+- `install.sh` の最後の表示が、UTF-8 のロケールで `unbound variable` になる不具合（v0.1.1 まで。入れ替えは済み、終了コードは 0）を見つけて直した。テストは、直しを外すと落ちる。
+- 未実施：実際の launchd への登録・起こし直し・解除。

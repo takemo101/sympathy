@@ -45,7 +45,12 @@ export const USAGE = `使い方:
   sympathy mcp --user                  手元の対話エージェント向けの MCP サーバー（権限は CLI と同じ）
   sympathy access-token                Cloudflare Access のサービストークンを標準入力から読んで保存する（空で削除）
   sympathy claude-token                claude setup-token のトークンを標準入力から読んで保存する（空で削除）
-  sympathy service plist`;
+  sympathy doctor                      必要なものがそろっているかを調べる
+  sympathy service install|uninstall|restart [--force]
+                                       ログイン時の自動起動を登録・解除・起こし直し（--force は処理中でも行う）
+  sympathy service status|plist        自動起動の状態・登録する内容
+  sympathy update [--check] [--version v0.1.2] [--no-restart]
+                                       最新の版に入れ替えて、暇なら常駐を起こし直す`;
 
 export const ADMIN_USAGE = `使い方（管理画面の「端末」で発行した、管理者の鍵が要ります）:
   sympathy admin key                   鍵を標準入力から読んで保存する（空で削除）

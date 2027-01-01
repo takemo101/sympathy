@@ -5,11 +5,12 @@ import { randomBytes } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { only, parseArgs } from './cli-args.ts';
-import { account, CONFIG, capture, deployRecord, failed, findSource, must, wrangler } from './cli-cloudflare.ts';
+import { account, CONFIG, deployRecord, failed, findSource, must, wrangler } from './cli-cloudflare.ts';
 import { confirm } from './cli-io.ts';
 import { ensureHome, readOptional, writePrivate } from './files.ts';
 import { field, listField, parseJson, textField } from './json.ts';
 import { visible } from './lines.ts';
+import { capture } from './process.ts';
 
 /** 何を配備するのかを、利用者が確かめられるように */
 async function revision(source: string): Promise<{ commit: string; dirty: boolean }> {

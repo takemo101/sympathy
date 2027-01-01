@@ -1,54 +1,13 @@
 // 手元の sympathy のソースと wrangler を使うコマンド（`sympathy deploy`・`sympathy access`）の共通部品
 
-import { spawn } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { ensureHome, readOptional } from './files.ts';
 import { listField, parseJson, textField } from './json.ts';
 import { visible } from './lines.ts';
+import { capture, run } from './process.ts';
 
 export const CONFIG = 'hub/wrangler.jsonc';
-
-interface Ran {
-  readonly code: number | null;
-  readonly out: string;
-  /** 失敗の理由 */
-  readonly err: string;
-}
-
-/** 端末につないで実行する（wrangler の確認やログインに答えられる）。終了コードを返す */
-export async function run(cwd: string, command: string, args: readonly string[]): Promise<number | null> {
-  const child = spawn(command, [...args], { cwd, stdio: 'inherit' });
-  const { promise, resolve: done } = Promise.withResolvers<number | null>();
-  child.on('error', () => done(null));
-  child.on('close', (code: number | null) => done(code));
-  return promise;
-}
-
-/** `input` を渡して実行し、標準出力を受け取る */
-export async function capture(cwd: string, command: string, args: readonly string[], input = ''): Promise<Ran> {
-  const child = spawn(command, [...args], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
-  const stdin = child.stdin;
-  const stdout = child.stdout;
-  const stderr = child.stderr;
-  let out = '';
-  const { promise, resolve: done } = Promise.withResolvers<number | null>();
-  child.on('error', () => done(null));
-  child.on('close', (code: number | null) => done(code));
-  // 読まずに終わる子に書いても、全体を止めない
-  stdin.on('error', () => {});
-  stdout.setEncoding('utf8');
-  stdout.on('data', (chunk: string) => {
-    out += chunk;
-  });
-  let err = '';
-  stderr.setEncoding('utf8');
-  stderr.on('data', (chunk: string) => {
-    err += chunk;
-  });
-  stdin.end(input);
-  return { code: await promise, out, err };
-}
 
 /** 環境変数（`CLOUDFLARE_ENV`）に左右されず、設定の本体を配備する */
 export const wrangler = (args: readonly string[]): string[] => ['exec', 'wrangler', ...args, '--env='];
