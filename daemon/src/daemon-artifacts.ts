@@ -3,43 +3,27 @@
 import type { Fields } from '../../shared/json.ts';
 import { LIMITS } from '../../shared/protocol.ts';
 import { checkAttachment, readAttachment } from './attachments.ts';
-import type { Config } from './config.ts';
 import { assertAttachable } from './daemon-attachments.ts';
+import { type SessionApiDeps, sessionApi } from './daemon-session-api.ts';
 import type { Turn } from './daemon-turn.ts';
 import { applyEdits } from './edits.ts';
-import { hubJson } from './hub.ts';
 import { IpcError } from './ipc.ts';
 import { field, messageOf, textField } from './json.ts';
 
-export interface ArtifactsDeps {
-  readonly home: string;
-  readonly config: () => Config;
-}
-
 export async function artifactCall(
-  { home, config }: ArtifactsDeps,
+  deps: SessionApiDeps,
   project: string,
   turn: Turn,
   request: Fields,
   action: string,
 ): Promise<unknown> {
-  const session = turn.message.session;
-  if (session === null) throw new IpcError(409, 'アーティファクトは、ワークスペースのセッションの中でだけ使えます');
-  const context = `session=${encodeURIComponent(session)}&project=${encodeURIComponent(project)}`;
-  const api = async (method: string, path: string, body: Record<string, unknown> | null): Promise<unknown> => {
-    try {
-      const { hub, key, access } = config();
-      return await hubJson(hub ?? '', key ?? '', access, method, path, body);
-    } catch (e) {
-      throw new IpcError(502, messageOf(e));
-    }
-  };
+  const { session, context, api } = sessionApi(deps, project, turn, 'アーティファクト');
   if (action === 'list') return api('GET', `/v1/artifacts?${context}`, null);
   const id = textField(request, 'id');
   if (action === 'publish') {
     assertAttachable(turn);
     const { file } = checkAttachment(turn.root, textField(request, 'path'));
-    const bytes = await readAttachment(turn.root, home, file);
+    const bytes = await readAttachment(turn.root, deps.home, file);
     if (bytes.length > LIMITS.artifact) throw new IpcError(413, 'HTML は 1MB までです');
     const html = Buffer.from(bytes).toString('utf8');
     return api('POST', '/v1/artifacts', { session, project, id, name: textField(request, 'name'), html });

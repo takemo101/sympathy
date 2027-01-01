@@ -1,4 +1,5 @@
 // 標準入出力の MCP サーバー（1 行 1 件の JSON-RPC）。道具と権限は、呼ぶ側（mcp.ts・mcp-user.ts）が決める。
+// ここは一覧・呼び分け・知らない道具の断りを持つ。
 
 import { type Fields, isFields } from '../../shared/json.ts';
 import { VERSION } from './files.ts';
@@ -8,10 +9,23 @@ function reply(id: unknown, result: unknown): void {
   process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id, result })}\n`);
 }
 
+export interface Tool {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: unknown;
+  readonly annotations?: unknown;
+  readonly run: (args: unknown) => Promise<string>;
+}
+
 export interface McpTools {
-  readonly tools: unknown;
+  readonly tools: readonly Tool[];
   readonly instructions: string;
-  readonly call: (name: string, args: unknown) => Promise<string>;
+}
+
+function call(server: McpTools, name: string, args: unknown): Promise<string> {
+  const tool = server.tools.find((t) => t.name === name);
+  if (tool === undefined) throw new Error(`知らない道具です：${name}`);
+  return tool.run(args);
 }
 
 async function handle(message: Fields, server: McpTools): Promise<void> {
@@ -27,10 +41,18 @@ async function handle(message: Fields, server: McpTools): Promise<void> {
       instructions: server.instructions,
     });
   else if (method === 'ping') reply(id, {});
-  else if (method === 'tools/list') reply(id, { tools: server.tools });
-  else if (method === 'tools/call') {
+  else if (method === 'tools/list') {
+    // `run` は載せない
+    const tools = server.tools.map((t) => ({
+      name: t.name,
+      description: t.description,
+      inputSchema: t.inputSchema,
+      annotations: t.annotations,
+    }));
+    reply(id, { tools });
+  } else if (method === 'tools/call') {
     try {
-      const text = await server.call(textField(message.params, 'name'), field(message.params, 'arguments'));
+      const text = await call(server, textField(message.params, 'name'), field(message.params, 'arguments'));
       reply(id, { content: [{ type: 'text', text }] });
     } catch (e) {
       reply(id, { content: [{ type: 'text', text: messageOf(e) }], isError: true });

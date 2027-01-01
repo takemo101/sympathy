@@ -1,4 +1,5 @@
 import { type Activity, OWNER } from '../../../shared/protocol.ts';
+import { clock } from '../format.ts';
 import type { ChatLiveView, Pending, ShownMessage } from '../hub-types.ts';
 import { formatAddress } from '../store-types.ts';
 import { Attachments } from './file-views.tsx';
@@ -153,8 +154,6 @@ const PHASE: Record<Pending['phase'], string> = {
   held: '受信箱にあります。端末で取り出すまで待ちます',
   taken: '端末で対応中です',
 };
-
-const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 /** 端末がいま何をしているか。会話の末尾に出す */
 export const PendingList = ({ session, items }: { session: string; items: readonly Pending[] }) => (

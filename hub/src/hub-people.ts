@@ -2,7 +2,6 @@
 import type { AdminKeys } from './admin-keys.ts';
 import { ADMIN_KEY_PREFIX } from './admin-keys.ts';
 import type { ChatStore, Workspace } from './chat.ts';
-import type { HubConnections } from './hub-connections.ts';
 import type { HubDelivery } from './hub-delivery.ts';
 import type { HubMachines } from './hub-machines.ts';
 import type { HubVisibility } from './hub-visibility.ts';
@@ -22,7 +21,6 @@ interface Deps {
   readonly messageStore: MessageStore;
   readonly chatStore: ChatStore;
   readonly visibility: HubVisibility;
-  readonly connections: HubConnections;
   readonly delivery: HubDelivery;
   readonly machines: HubMachines;
 }
@@ -34,7 +32,6 @@ export class HubPeople {
   private readonly messageStore: MessageStore;
   private readonly chatStore: ChatStore;
   private readonly visibility: HubVisibility;
-  private readonly connections: HubConnections;
   private readonly delivery: HubDelivery;
   private readonly machines: HubMachines;
 
@@ -45,7 +42,6 @@ export class HubPeople {
     this.messageStore = deps.messageStore;
     this.chatStore = deps.chatStore;
     this.visibility = deps.visibility;
-    this.connections = deps.connections;
     this.delivery = deps.delivery;
     this.machines = deps.machines;
   }
@@ -130,10 +126,7 @@ export class HubPeople {
           this.visibility.owns(email, m.to.machine) ||
           this.visibility.owns(email, m.from.machine),
       );
-      if (!theirs) continue;
-      this.messageStore.markDone(id, Date.now());
-      this.connections.cancel(message.to.machine, id);
-      this.delivery.note(message, false, LEFT, []);
+      if (theirs) this.delivery.abort(message, LEFT);
     }
     for (const member of this.chatStore.members(workspace)) {
       if (this.visibility.owns(email, member.machine)) this.chatStore.removeMember(workspace, member);

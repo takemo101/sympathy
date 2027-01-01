@@ -1,17 +1,8 @@
 // ハブへの要求と応えの対応づけ：`ref` を待つ send・peers と、`@cli` の send が待つ返信の受け口。
 
 import { randomBytes } from 'node:crypto';
-import type { Fields } from '../../shared/json.ts';
-import {
-  type ClientFrame,
-  LIMITS,
-  type Message,
-  parseAddress,
-  type ServerFrame,
-  utf8Length,
-} from '../../shared/protocol.ts';
+import type { ClientFrame, Message, ServerFrame } from '../../shared/protocol.ts';
 import { IpcError } from './ipc.ts';
-import { textField } from './json.ts';
 import { record } from './store.ts';
 
 const HUB_ANSWER_MS = 30_000;
@@ -27,17 +18,24 @@ interface Waiting {
   reply: Message | null;
 }
 
+/** 宛先と本文を確かめた送信 */
+export interface Outgoing {
+  /** 送り元のプロジェクト */
+  readonly from: string;
+  readonly to: string;
+  readonly body: string;
+  readonly later: boolean;
+  readonly session: string | null;
+  readonly cause: string | null;
+  /** 返信の受け口を残す時間（0 なら待たない） */
+  readonly waitMs: number;
+  /** 添えるファイルを預ける。宛先と本文が通ってから呼ぶ */
+  readonly attach: (() => Promise<string[]>) | null;
+}
+
 export interface HubRequests {
   peers(): Promise<unknown>;
-  /** `body` は IPC の要求。`attach` は宛先と本文が通ってから呼ぶ */
-  send(
-    from: string,
-    body: Fields,
-    cause: string | null,
-    waitMs: number,
-    attach: (() => Promise<string[]>) | null,
-    session: string | null,
-  ): Promise<unknown>;
+  send(outgoing: Outgoing): Promise<unknown>;
   /** ハブの sent・peers・error を、待っている要求に渡す */
   answer(frame: ServerFrame): void;
   /** 接続が切れたら、待っている要求を断る */
@@ -88,16 +86,9 @@ export function createHubRequests({ home, connected, machine, sendHub }: HubRequ
       const answer = await ask(ref, { type: 'peers', ref }, 0);
       return { peers: answer.type === 'peers' ? answer.peers : [] };
     },
-    async send(from, request, cause, waitMs, attach, session) {
-      const to = textField(request, 'to');
-      const body = textField(request, 'body');
-      if (parseAddress(to) === null) throw new IpcError(400, `宛先は <端末>/<プロジェクト> の形にしてください：${to}`);
-      if (body === '') throw new IpcError(400, '本文が空です');
-      if (utf8Length(body) > LIMITS.body) throw new IpcError(413, '本文は 16KB までです（too_large）');
-      // 宛先・本文で断るものは、ファイルを預ける前に断る
+    async send({ from, to, body, later, session, cause, waitMs, attach }) {
       const files = attach === null ? [] : await attach();
       const ref = randomBytes(12).toString('hex');
-      const later = request.later === true;
       const answer = await ask(ref, { type: 'send', ref, from, to, body, cause, files, session, later }, waitMs);
       const id = answer.type === 'sent' ? answer.id : '';
       record(home, { event: 'send', id, kind: 'request', from: `${machine()}/${from}`, to, ok: true });

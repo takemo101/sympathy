@@ -6,7 +6,7 @@ import { type FileRef, LIMITS } from '../../shared/protocol.ts';
 import type { ChatStore } from './chat.ts';
 import type { FileStore, StoredFile } from './files.ts';
 import type { HubFiles } from './hub-files.ts';
-import type { SharedFile, SharedVersion } from './hub-types.ts';
+import type { DeviceScope, SharedFile, SharedVersion } from './hub-types.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import { ADMIN, type Person } from './people.ts';
 import type { SharedStore } from './shared-files.ts';
@@ -15,13 +15,6 @@ import { formatAddress, OWNER_ADDRESS } from './store-types.ts';
 
 /** `conflict` は、`base` がいまの版と違う（読み直せば保存できる） */
 export type SharedSaved = { version: number } | { error: string; conflict: boolean };
-
-/** 保存する先と、保存した者の呼び名 */
-interface Target {
-  readonly person: Person;
-  readonly workspace: string;
-  readonly by: string;
-}
 
 const refused = (error: string) => ({ error, conflict: false });
 const NOT_UPLOADED = refused('保存するファイルがハブにありません。上げ直してください');
@@ -52,17 +45,15 @@ export class HubShared {
     this.files = deps.files;
   }
 
-  private sees(person: Person, workspace: string): boolean {
-    return this.visibility.sees(person, workspace) && this.chatStore.hasWorkspace(workspace);
-  }
-
   list(person: Person, workspace: string): SharedFile[] | null {
-    return this.sees(person, workspace) ? this.sharedStore.list(workspace) : null;
+    return this.visibility.canUse(person, workspace) ? this.sharedStore.list(workspace) : null;
   }
 
   /** 見えないか、その名前がなければ null */
   versions(person: Person, workspace: string, name: string): SharedVersion[] | null {
-    const versions = this.sees(person, workspace) ? this.sharedStore.versions(workspace, name.normalize('NFC')) : [];
+    const versions = this.visibility.canUse(person, workspace)
+      ? this.sharedStore.versions(workspace, name.normalize('NFC'))
+      : [];
     return versions.length === 0 ? null : versions;
   }
 
@@ -74,7 +65,9 @@ export class HubShared {
     fileId: string,
     base: number | null,
   ): Promise<SharedSaved | null> {
-    const target = this.sees(person, workspace) ? { person, workspace, by: this.visibility.nameOf(person) } : null;
+    const target = this.visibility.canUse(person, workspace)
+      ? { person, workspace, by: this.visibility.nameOf(person) }
+      : null;
     const mine = (file: StoredFile) => file.uploader.machine === OWNER_ADDRESS.machine && file.person === person;
     return this.save(target, mine, name, fileId, base);
   }
@@ -82,7 +75,7 @@ export class HubShared {
   /** `fileId` は、`target.by` の宛先が上げたもの。`target` が null なら、使えないワークスペース */
   saveByMachine(
     machine: string,
-    target: Target | null,
+    target: DeviceScope | null,
     name: string,
     fileId: string,
     base: number | null,
@@ -90,7 +83,7 @@ export class HubShared {
     const mine = (file: StoredFile) =>
       file.uploader.machine === machine && (target === null || formatAddress(file.uploader) === target.by);
     return this.save(
-      target !== null && this.sees(target.person, target.workspace) ? target : null,
+      target !== null && this.visibility.canUse(target.person, target.workspace) ? target : null,
       mine,
       name,
       fileId,
@@ -100,7 +93,7 @@ export class HubShared {
 
   /** 断るときは、上げたファイルを残さない */
   private async save(
-    target: Target | null,
+    target: DeviceScope | null,
     mine: (file: StoredFile) => boolean,
     name: string,
     fileId: string,

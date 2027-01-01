@@ -3,7 +3,7 @@
 import { type Address, CLI_PROJECT, isFileName, isName, LIMITS } from '../../shared/protocol.ts';
 import { type Env, hubOf } from './env.ts';
 import { previewKind } from './files.ts';
-import { bearerKey } from './http-common.ts';
+import { machineOf, unauthorized } from './http-common.ts';
 
 /**
  * 配るファイルは何も実行させない（スクリプトは許さない）。画像・映像・音声を、直に開いて見られる分だけ許す。
@@ -58,14 +58,6 @@ export async function receiveFile(env: Env, request: Request, uploader: Address,
     ? Response.json(file, { status: 201 })
     : fail(400, 'bad_frame', 'ファイルを保存できませんでした。もう一度送ってください');
 }
-
-/** 機械のキー（`Authorization: Bearer`）から機械を決める。失効したキーは null */
-async function machineOf(env: Env, request: Request): Promise<string | null> {
-  const key = bearerKey(request.headers.get('Authorization'));
-  return key === undefined ? null : hubOf(env).machineOfKey(key);
-}
-
-const unauthorized = () => fail(401, 'unauthorized', '端末のキーが無効です');
 
 export async function uploadFromMachine(env: Env, request: Request): Promise<Response> {
   const machine = await machineOf(env, request);

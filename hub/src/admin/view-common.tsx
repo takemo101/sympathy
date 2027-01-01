@@ -7,6 +7,33 @@ export const jst = (at: number): string =>
 
 export const Time = ({ at }: { at: number }) => <span class="nowrap">{`${jst(at)} JST`}</span>;
 
+/** いまの場所のリンクの印 */
+export const ariaCurrent = (on: boolean) => (on ? 'page' : undefined);
+
+export const Alert = ({ text }: { text: string | null | undefined }) =>
+  text == null ? null : (
+    <p class="alert" role="alert">
+      {text}
+    </p>
+  );
+
+/** オンとオフを切り替える送信ボタン。読み上げの名前は、`aria-label` か `aria-labelledby` で付ける */
+export const Switch = ({
+  on,
+  text,
+  ...name
+}: {
+  on: boolean;
+  text: string;
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+}) => (
+  <button type="submit" class="switch" role="switch" aria-checked={on ? 'true' : 'false'} {...name}>
+    <span aria-hidden="true" />
+    {text}
+  </button>
+);
+
 /** 一覧用の短い時刻（日本時間の `MM/DD HH:MM`） */
 export const shortTime = (at: number): string => jst(at).slice(5, 16).replace('-', '/');
 

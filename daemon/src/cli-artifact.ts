@@ -5,41 +5,62 @@ import { basename } from 'node:path';
 import { LIMITS, utf8Length } from '../../shared/protocol.ts';
 import { parseArgs } from './cli-args.ts';
 import { hubRequest } from './cli-client.ts';
-import { printJson } from './cli-io.ts';
+import { forTerminal, printJson } from './cli-io.ts';
 import { USAGE } from './cli-usage.ts';
 import { field, listField, textField } from './json.ts';
-import { visible } from './lines.ts';
+
+const of = (id: string): string => `/v1/artifacts/${encodeURIComponent(id)}`;
+
+/** ワークスペースの一覧の応え（`artifacts`） */
+export function artifactList(workspace: string): Promise<unknown> {
+  return hubRequest('GET', `/v1/artifacts?workspace=${encodeURIComponent(workspace)}`, null);
+}
+
+/** 最新の版（`html`・`version`） */
+export function artifactSource(id: string): Promise<unknown> {
+  return hubRequest('GET', of(id), null);
+}
+
+/** 新しく作るか、版を足す。ワークスペースを省くと、ハブが id から決める */
+export function saveArtifact(body: Record<string, unknown>): Promise<unknown> {
+  return hubRequest('POST', '/v1/artifacts', body);
+}
+
+export function artifactErrors(id: string): Promise<unknown> {
+  return hubRequest('GET', `${of(id)}/errors`, null);
+}
+
+export async function artifactState(id: string): Promise<unknown> {
+  return field(await hubRequest('GET', `${of(id)}/state`, null), 'state');
+}
+
+/** `value` が null なら、項目を消す */
+export async function setArtifactState(id: string, key: string, value: string | null): Promise<void> {
+  await hubRequest('POST', `${of(id)}/state`, { key, value });
+}
+
+export async function artifactDb(id: string, request: string): Promise<string> {
+  return textField(await hubRequest('POST', `${of(id)}/db`, { request }), 'result');
+}
 
 export async function artifact(args: readonly string[]): Promise<void> {
   const action = args[0] ?? '';
   const options = parseArgs(args.slice(1), ['--name', '--id'], []);
   const [first = '', second = '', third] = options.positional;
   if (first === '') throw new Error(USAGE);
-  const of = (id: string): string => `/v1/artifacts/${encodeURIComponent(id)}`;
-  if (action === 'list') {
-    const found = await hubRequest('GET', `/v1/artifacts?workspace=${encodeURIComponent(first)}`, null);
-    printJson(listField(found, 'artifacts'));
-  } else if (action === 'publish') {
+  if (action === 'list') printJson(listField(await artifactList(first), 'artifacts'));
+  else if (action === 'publish') {
     const html = readFileSync(second, 'utf8');
     if (utf8Length(html) > LIMITS.artifact) throw new Error('HTML は 1MB までです');
     const name = options.values.get('--name') ?? basename(second).replace(/\.html?$/i, '');
     const id = options.values.get('--id') ?? '';
-    const done = await hubRequest('POST', '/v1/artifacts', { workspace: first, id, name, html });
-    console.log(textField(done, 'id'));
-  } else if (action === 'get') {
-    const raw = textField(await hubRequest('GET', of(first), null), 'html');
-    // 端末に出すときは、他の人が書いた制御文字で端末を操作させない
-    process.stdout.write(process.stdout.isTTY === true ? visible(raw) : raw);
-  } else if (action === 'errors') {
-    printJson(await hubRequest('GET', `${of(first)}/errors`, null));
-  } else if (action === 'state') {
-    printJson(field(await hubRequest('GET', `${of(first)}/state`, null), 'state'));
-  } else if (action === 'db') {
-    const done = await hubRequest('POST', `${of(first)}/db`, { request: second });
-    const result = textField(done, 'result');
-    console.log(process.stdout.isTTY === true ? visible(result) : result);
-  } else if (action === 'set') {
+    console.log(textField(await saveArtifact({ workspace: first, id, name, html }), 'id'));
+  } else if (action === 'get') process.stdout.write(forTerminal(textField(await artifactSource(first), 'html')));
+  else if (action === 'errors') printJson(await artifactErrors(first));
+  else if (action === 'state') printJson(await artifactState(first));
+  else if (action === 'db') console.log(forTerminal(await artifactDb(first, second)));
+  else if (action === 'set') {
     if (second === '') throw new Error(USAGE);
-    await hubRequest('POST', `${of(first)}/state`, { key: second, value: third ?? null });
+    await setArtifactState(first, second, third ?? null);
   } else throw new Error(USAGE);
 }

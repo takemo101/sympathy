@@ -9,33 +9,7 @@ import { join } from 'node:path';
 import { type Fields, isFields } from '../../../shared/json.ts';
 import { writePrivate } from '../files.ts';
 import { field, listField, parseJson, textField } from '../json.ts';
-
-/** 訳した結果：相手へ書く行と、こちら（ACP）へ届けるもの */
-export interface Translated {
-  readonly toAgent: readonly Fields[];
-  readonly toClient: readonly Fields[];
-}
-
-export interface Dialect {
-  outgoing(message: Fields): Translated;
-  incoming(record: Fields): Translated;
-}
-
-/** `session/new` の mcpServers と同じもの（拡張が、これで `sympathy mcp` を起こす） */
-export interface McpServer {
-  readonly command: string;
-  readonly args: readonly string[];
-  readonly env: readonly { readonly name: string; readonly value: string }[];
-}
-
-/** ACP を話さない相手を起こすときに足すもの */
-export interface Bridge {
-  readonly args: readonly string[];
-  readonly env: Record<string, string>;
-  /** エージェントが読めるが書けない場所（読ませる拡張の置き場） */
-  readonly readable: readonly string[];
-  readonly dialect: Dialect;
-}
+import type { Bridge, Dialect, McpServer, Translated } from './dialect.ts';
 
 const GATE = 'sympathy-gate';
 const MCP_ENV = 'SYMPATHY_PI_MCP';

@@ -5,9 +5,8 @@ import { hubOf } from '../env.ts';
 import { ADMIN } from '../people.ts';
 import { NoticePage } from './auth-views.tsx';
 import { type AdminEnv, notFound, shellOf } from './common.tsx';
-import { InvitePage, JoinPage, PeoplePage } from './people-views.tsx';
-
-const NAME_MAX = 40;
+import { field } from './form.ts';
+import { InvitePage, JOIN_NAME_MAX, JoinPage, PeoplePage } from './people-views.tsx';
 
 export const people = new Hono<AdminEnv>();
 
@@ -34,11 +33,6 @@ people.post('/people/invite', async (c) => {
   const link = `${new URL(c.req.url).origin}/admin/invite/${secret}`;
   return c.html(<InvitePage shell={await shellOf(c)} link={link} />);
 });
-
-const field = (body: Record<string, unknown>, name: string): string => {
-  const value = body[name];
-  return typeof value === 'string' ? value : '';
-};
 
 people.post('/people/approve', async (c) => {
   if (!(await hubOf(c.env).approveInvite(field(await c.req.parseBody(), 'invite')))) return notFound(c);
@@ -89,7 +83,7 @@ people.get('/invite/:secret', async (c) => {
 people.post('/invite/:secret', async (c) => {
   const email = c.get('email') ?? '';
   const name = field(await c.req.parseBody(), 'name').trim();
-  if (name === '' || name.length > NAME_MAX || /\p{Cc}/u.test(name)) return c.redirect(c.req.path, 303);
+  if (name === '' || name.length > JOIN_NAME_MAX || /\p{Cc}/u.test(name)) return c.redirect(c.req.path, 303);
   if (c.get('person') !== ADMIN) await hubOf(c.env).claimInvite(c.req.param('secret'), email, name);
   return c.redirect(c.req.path, 303);
 });

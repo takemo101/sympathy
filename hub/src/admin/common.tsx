@@ -29,6 +29,19 @@ export const notFound = (c: Context<AdminEnv>) =>
     404,
   );
 
+/**
+ * 非信頼の HTML を動かす枠の文書。画面の CSP は付けず（`page: 'frame'`）、枠だけの CSP を付ける。
+ * 参照元と DNS の先読みで、中身が外へ知らせる経路を閉じる
+ */
+export const framed = (c: Context<AdminEnv>, csp: string, html: string) => {
+  c.set('page', 'frame');
+  c.header('Content-Security-Policy', csp);
+  c.header('X-Frame-Options', 'SAMEORIGIN');
+  c.header('Referrer-Policy', 'no-referrer');
+  c.header('X-DNS-Prefetch-Control', 'off');
+  return c.html(html);
+};
+
 /** どの画面にも要るもの：移動先と、見ている人 */
 export const shellOf = async (c: Context<AdminEnv>) => {
   const person = c.get('person');

@@ -1,4 +1,4 @@
-// ハブへの外向きの通信：WebSocket（接続・生存確認・間隔を延ばした再接続）と、ファイルの HTTP。
+// ハブへの WebSocket：接続・生存確認・間隔を延ばした再接続。HTTP は hub-http.ts。
 
 import { parseServerFrame } from '../../shared/frames.ts';
 import {
@@ -6,107 +6,18 @@ import {
   CLOSE_REVOKED,
   type ClientFrame,
   KEY_PREFIX,
-  LIMITS,
   PING,
   PONG,
   type ServerFrame,
   SUBPROTOCOL,
 } from '../../shared/protocol.ts';
 import { connectUrl, type ServiceToken } from './config.ts';
-import { parseJson, textField } from './json.ts';
 import { openWebSocket, type WebSocketClient } from './ws.ts';
-
-/** 1 ファイルの送り・取り寄せにかける上限の時間（90MB を約 2.5Mbps で運べる） */
-export const FILE_MS = 5 * 60_000;
 
 const PING_MS = 30_000;
 const PONG_TIMEOUT_MS = 90_000;
 const BACKOFF_MIN_MS = 1000;
 const BACKOFF_MAX_MS = 30_000;
-
-/** 機械のキーと、設定があれば Access のサービストークン */
-function credentials(key: string, access: ServiceToken | null): Record<string, string> {
-  const headers: Record<string, string> = { authorization: `Bearer ${key}` };
-  if (access !== null) {
-    headers['cf-access-client-id'] = access.id;
-    headers['cf-access-client-secret'] = access.secret;
-  }
-  return headers;
-}
-
-/** ハブが断った理由（`{error, message}`）。なければ状態の番号 */
-async function refusal(response: Response): Promise<Error> {
-  const value = parseJson(await response.text());
-  const code = textField(value, 'error');
-  const message = textField(value, 'message');
-  return new Error(message === '' ? `ハブが断りました（${String(response.status)}）` : `${message}（${code}）`);
-}
-
-/** ハブの HTTP の口を、この端末のキーで呼ぶ（ワークスペースの操作） */
-export async function hubJson(
-  hub: string,
-  key: string,
-  access: ServiceToken | null,
-  method: string,
-  path: string,
-  body: Record<string, unknown> | null,
-): Promise<unknown> {
-  const headers = credentials(key, access);
-  headers['content-type'] = 'application/json';
-  const response = await fetch(`${hub}${path}`, {
-    method,
-    headers,
-    body: body === null ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(FILE_MS),
-  });
-  if (!response.ok) throw await refusal(response);
-  return parseJson(await response.text());
-}
-
-/** ファイルを預けて、ID を返す。キーはヘッダーにだけ載せる（docs/protocol.md「ファイル（HTTP）」） */
-export async function uploadFile(
-  hub: string,
-  key: string,
-  access: ServiceToken | null,
-  project: string,
-  name: string,
-  bytes: Uint8Array<ArrayBuffer>,
-): Promise<string> {
-  const headers = credentials(key, access);
-  headers['content-type'] = 'application/octet-stream';
-  const response = await fetch(
-    `${hub}/v1/files?project=${encodeURIComponent(project)}&name=${encodeURIComponent(name)}`,
-    {
-      method: 'POST',
-      headers,
-      body: bytes,
-      signal: AbortSignal.timeout(FILE_MS),
-    },
-  );
-  if (response.status !== 201) throw await refusal(response);
-  const id = textField(parseJson(await response.text()), 'id');
-  if (id === '') throw new Error('ハブの応えの形が違います');
-  return id;
-}
-
-export async function downloadFile(
-  hub: string,
-  key: string,
-  access: ServiceToken | null,
-  id: string,
-): Promise<Uint8Array> {
-  const response = await fetch(`${hub}/v1/files/${encodeURIComponent(id)}`, {
-    headers: credentials(key, access),
-    signal: AbortSignal.timeout(FILE_MS),
-  });
-  if (response.status === 404) throw new Error('ハブにありません（削除済みか、保管の期限切れ）');
-  if (response.status !== 200) throw await refusal(response);
-  // 長さの分かるものは、読み込む前に断る
-  if (Number(response.headers.get('content-length') ?? '0') > LIMITS.file) throw new Error('大きすぎます');
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.length > LIMITS.file) throw new Error('大きすぎます');
-  return bytes;
-}
 
 export interface HubHandlers {
   readonly onOpen: () => void;

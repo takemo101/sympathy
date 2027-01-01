@@ -17,7 +17,8 @@ import {
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LIMITS } from '../../shared/protocol.ts';
-import { checkAttachment, pruneInbox, readAttachment } from '../src/attachments.ts';
+import { checkAttachment, readAttachment } from '../src/attachments.ts';
+import { pruneInbox } from '../src/received-files.ts';
 
 const BYTES = Buffer.from([0, 255, 10, 13, 128, 0, 7]);
 
@@ -100,6 +101,23 @@ describe.skipIf(process.platform !== 'darwin')('attaching project files', () => 
     renameSync(join(root, 'out'), join(root, 'old'));
     symlinkSync(join(base, 'outside'), join(root, 'out'));
     await expect(readAttachment(root, home, file)).rejects.toThrow();
+  });
+
+  it('removes old inbox downloads saved directly under the message id', () => {
+    const day = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    const dir = join(home, 'inbox/m1');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, age] of [
+      ['1-old', LIMITS.fileDays + 1],
+      ['2-new', LIMITS.fileDays - 1],
+    ] as const) {
+      writeFileSync(join(dir, name), 'x');
+      const at = new Date(now - age * day);
+      utimesSync(join(dir, name), at, at);
+    }
+    pruneInbox(home, now);
+    expect(readdirSync(dir)).toEqual(['2-new']);
   });
 
   it('removes received files only after the retention days', () => {

@@ -1,15 +1,29 @@
 // アーティファクトの枠の橋渡し（F21・F22）。枠はハブと直接は話せないので、この画面が代わりに読み書きする。
 // 扱うのは、この画面が持つアーティファクトだけ（どれを対象にするかを、枠は選べない）
 import { download, open, send } from './artifact-actions.ts';
+import { presenceBeacon } from './artifact-presence.ts';
 import { autosubmit } from './autosubmit.ts';
 
 /** 終わっていない要求の上限（暴走した枠を止める） */
 const PENDING_MAX = 100;
 const POLL_MS = 2000;
-const PRESENCE_MS = 4000;
-const PRESENCE_GAP_MS = 500;
 /** 1 回開いている間に、ハブへ知らせるエラーの数 */
 const ERRORS_MAX = 20;
+
+/** 枠から届くメッセージ。どの欄も非信頼で、使う所で確かめる */
+interface FrameMessage {
+  readonly sympathy?: unknown;
+  readonly id?: unknown;
+  readonly key?: unknown;
+  readonly value?: unknown;
+  readonly request?: { readonly op?: unknown };
+  readonly uri?: unknown;
+  readonly text?: unknown;
+  readonly to?: unknown;
+  readonly name?: unknown;
+  readonly blob?: unknown;
+  readonly url?: unknown;
+}
 
 autosubmit();
 const box = document.querySelector<HTMLElement>('[data-artifact]');
@@ -109,50 +123,14 @@ function bridge(box: HTMLElement): void {
     void ask('errors', JSON.stringify({ version, text })).catch(() => {});
   };
 
-  // 在席は、アプリが使う時だけ知らせる
-  // `randomUUID` は https か localhost でしか使えない
-  const client = crypto.getRandomValues(new Uint32Array(4)).join('-');
-  let here: string | null = null;
-  let present = false;
-  // 知らせは 1 つずつ。続けて変わる値は、まとめて次の 1 回で送る（枠が回し続けても、要求を増やさない）
-  let beating = false;
-  let changed = false;
-  const beat = async (): Promise<void> => {
-    if (document.hidden || closed) return;
-    if (beating) {
-      changed = true;
-      return;
-    }
-    beating = true;
-    try {
-      const found = (await ask('presence', JSON.stringify({ client, value: here }))) as { people: unknown };
-      post({ sympathy: 'presence', people: found.people });
-    } finally {
-      setTimeout(() => {
-        beating = false;
-        if (!changed) return;
-        changed = false;
-        void beat().catch(() => {});
-      }, PRESENCE_GAP_MS);
-    }
-  };
-  const presence = (value: unknown): void => {
-    if (value !== undefined) here = value === null ? null : JSON.stringify(value);
-    if (present && value === undefined) return;
-    if (!present) setInterval(() => void beat().catch(() => {}), PRESENCE_MS);
-    present = true;
-    void beat().catch(() => {});
-  };
+  const presence = presenceBeacon({
+    send: (body) => ask('presence', body),
+    show: (people) => post({ sympathy: 'presence', people }),
+    closed: () => closed,
+  });
 
   /** 本人の確認が要る操作。返すのは、行ったかどうか */
-  const act = (data: {
-    sympathy: unknown;
-    value?: unknown;
-    to?: unknown;
-    name?: unknown;
-    blob?: unknown;
-    url?: unknown;
-  }) => {
+  const act = (data: FrameMessage) => {
     if (data.sympathy === 'send') {
       return send(data.value, data.to, (body) => ask('send', JSON.stringify({ ...body, version })));
     }
@@ -161,19 +139,7 @@ function bridge(box: HTMLElement): void {
 
   window.addEventListener('message', (event) => {
     if (closed || event.source !== frame.contentWindow) return;
-    const data = event.data as {
-      sympathy?: unknown;
-      id?: unknown;
-      key?: unknown;
-      value?: unknown;
-      request?: { op?: unknown };
-      uri?: unknown;
-      text?: unknown;
-      to?: unknown;
-      name?: unknown;
-      blob?: unknown;
-      url?: unknown;
-    } | null;
+    const data = event.data as FrameMessage | null;
     // 枠に最初に足したスクリプトが、1 回だけ名乗る。2 回目は、別の文書へ移った
     if (data?.sympathy === 'ready') {
       if (ready) closed = true;
@@ -186,7 +152,7 @@ function bridge(box: HTMLElement): void {
     if (data === null || typeof data.id !== 'number') return;
     const { sympathy, id, key, value, request } = data;
     if (sympathy === 'send' || sympathy === 'download' || sympathy === 'open') {
-      void answer(id, () => act({ ...data, sympathy }));
+      void answer(id, () => act(data));
       return;
     }
     if (sympathy !== 'set' && sympathy !== 'db') return;

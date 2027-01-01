@@ -1,7 +1,7 @@
 // 誰が何を使えるか（F20）と、見ている人への呼び方。管理者はすべて。招待された人は、招待されたワークスペースと自分の端末
 import { type Address, CLI_PROJECT } from '../../shared/protocol.ts';
 import type { ChatStore, Session, Workspace } from './chat.ts';
-import type { Scope } from './hub-types.ts';
+import type { DeviceScope, Scope, ScopeRequest } from './hub-types.ts';
 import { ADMIN, type PeopleStore, type Person } from './people.ts';
 import type { MachineStore } from './store-machines.ts';
 import type { MessageStore } from './store-messages.ts';
@@ -29,6 +29,31 @@ export class HubVisibility {
 
   sees(person: Person, workspace: string): boolean {
     return person === ADMIN || this.peopleStore.workspacesOf(person).has(workspace);
+  }
+
+  /** 見えて、いまもあるワークスペース（管理者は、ないものも `sees` になる） */
+  canUse(person: Person, workspace: string): boolean {
+    return this.sees(person, workspace) && this.chatStore.hasWorkspace(workspace);
+  }
+
+  /**
+   * 端末の要求が使えるワークスペース。エージェント（`session` と `project`）は、そのセッションで参加しているもの。
+   * CLI は、持ち主が使えるもので、依頼か操作の許可が要る
+   */
+  deviceScope(machine: string, ask: ScopeRequest): DeviceScope | null {
+    const person = this.machineStore.ownerOf(machine);
+    if (person === null) return null;
+    let workspace = ask.workspace;
+    let by = `${machine}/${CLI_PROJECT}`;
+    if (ask.session !== null) {
+      const address = { machine, project: ask.project ?? '' };
+      workspace = this.chatStore.workspaceOf(ask.session);
+      if (workspace === null || !this.chatStore.hasMember(workspace, address)) return null;
+      by = formatAddress(address);
+    } else if (!this.machineStore.mayReach(machine) && !this.machineStore.mayManage(machine)) {
+      return null;
+    }
+    return workspace !== null && this.sees(person, workspace) ? { person, workspace, by } : null;
   }
 
   visibleWorkspaces(person: Person): Workspace[] {
@@ -71,7 +96,7 @@ export class HubVisibility {
   }
 
   sessionsIn(person: Person, { workspace, session }: Scope): string[] | null {
-    if (!this.sees(person, workspace) || !this.chatStore.hasWorkspace(workspace)) return null;
+    if (!this.canUse(person, workspace)) return null;
     if (session === null) return this.sessionIds(workspace);
     return this.chatStore.session(workspace, session) === null ? null : [session];
   }

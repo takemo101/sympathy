@@ -5,7 +5,7 @@ import { LIMITS } from '../../shared/protocol.ts';
 import { checkAttachment, readAttachment } from './attachments.ts';
 import type { Config } from './config.ts';
 import type { Turn } from './daemon-turn.ts';
-import { uploadFile } from './hub.ts';
+import { type HubLogin, hubLogin, uploadFile } from './hub-http.ts';
 import { IpcError } from './ipc.ts';
 import { messageOf, textField } from './json.ts';
 
@@ -41,18 +41,27 @@ export function assertAttachable(turn: Turn): void {
   if (!turn.attach) throw new IpcError(403, 'このワークスペースでは、ファイルの添付が許可されていません');
 }
 
+/** ハブに預けて、ID を返す */
+export async function deposit(
+  login: HubLogin,
+  project: string,
+  name: string,
+  bytes: Uint8Array<ArrayBuffer>,
+): Promise<string> {
+  try {
+    return await uploadFile(login, project, name, bytes);
+  } catch (e) {
+    throw new IpcError(502, `ファイルをハブに預けられません（${name}）：${messageOf(e)}`);
+  }
+}
+
 export function createUploads({ home, config, currentTurn }: UploadsDeps): Uploads {
   const upload = async (project: string, root: string, paths: readonly string[]): Promise<string[]> => {
     const found = paths.map((path) => checkAttachment(root, path));
     const ids: string[] = [];
     for (const { file, name } of found) {
       const bytes = await readAttachment(root, home, file);
-      try {
-        const { hub, key, access } = config();
-        ids.push(await uploadFile(hub ?? '', key ?? '', access, project, name, bytes));
-      } catch (e) {
-        throw new IpcError(502, `ファイルをハブに預けられません（${name}）：${messageOf(e)}`);
-      }
+      ids.push(await deposit(hubLogin(config()), project, name, bytes));
     }
     return ids;
   };

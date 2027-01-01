@@ -3,28 +3,25 @@
 import { type Context, Hono } from 'hono';
 import { isFileName } from '../../shared/protocol.ts';
 import { type Env, hubOf } from './env.ts';
-import { bearerKey, fail, invalid, jsonBody } from './http-common.ts';
+import { fail, invalid, jsonBody, machineOf, nonEmpty, unauthorized } from './http-common.ts';
 
 type Device = { Bindings: Env; Variables: { machine: string } };
 
 export const shared = new Hono<Device>();
 
-const text = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
 const NOT_FOUND = 'ワークスペースがないか、この端末では使えません';
 const notFound = (c: Context) => fail(c, 404, 'not_found', NOT_FOUND);
 
 /** 要求が指すワークスペース（エージェントは `session` と `project`、CLI は `workspace`） */
 const askOf = (given: Record<string, unknown>) => ({
-  session: text(given.session),
-  project: text(given.project),
-  workspace: text(given.workspace),
-  id: null,
+  session: nonEmpty(given.session),
+  project: nonEmpty(given.project),
+  workspace: nonEmpty(given.workspace),
 });
 
 shared.use('*', async (c, next) => {
-  const key = bearerKey(c.req.header('Authorization'));
-  const machine = key === undefined ? null : await hubOf(c.env).machineOfKey(key);
-  if (machine === null) return fail(c, 401, 'unauthorized', '端末のキーが無効です');
+  const machine = await machineOf(c.env, c.req.raw);
+  if (machine === null) return unauthorized();
   c.set('machine', machine);
   await next();
 });
@@ -32,7 +29,7 @@ shared.use('*', async (c, next) => {
 /** 使えるワークスペースの一覧。なければ null */
 async function filesOf(c: Context<Device>) {
   const hub = hubOf(c.env);
-  const scope = await hub.artifactScope(c.get('machine'), askOf(c.req.query()));
+  const scope = await hub.deviceScope(c.get('machine'), askOf(c.req.query()));
   return scope === null ? null : hub.sharedList(scope.person, scope.workspace);
 }
 

@@ -1,11 +1,13 @@
 // 画面と端末の一覧に出す形の組み立て（読み出しだけ。書くのは、古い完了分の掃除）
+
 import type { Address } from '../../shared/protocol.ts';
 import type { AdminKeys } from './admin-keys.ts';
 import type { ArtifactStore } from './artifacts.ts';
 import type { ChatStore } from './chat.ts';
-import type { FileStore, StoredFile } from './files.ts';
+import type { FileStore } from './files.ts';
 import type { HubConnections } from './hub-connections.ts';
 import { purgeExpired } from './hub-delivery.ts';
+import type { HubFiles } from './hub-files.ts';
 import type {
   ChatLiveView,
   ChatMember,
@@ -45,11 +47,12 @@ interface Deps {
   readonly messageStore: MessageStore;
   readonly chatStore: ChatStore;
   readonly fileStore: FileStore;
-  readonly sharedStore: SharedStore;
   readonly artifactStore: ArtifactStore;
+  readonly sharedStore: SharedStore;
   readonly adminKeys: AdminKeys;
   readonly visibility: HubVisibility;
   readonly connections: HubConnections;
+  readonly files: HubFiles;
 }
 
 export class HubScreens {
@@ -57,22 +60,24 @@ export class HubScreens {
   private readonly messageStore: MessageStore;
   private readonly chatStore: ChatStore;
   private readonly fileStore: FileStore;
-  private readonly sharedStore: SharedStore;
   private readonly artifactStore: ArtifactStore;
+  private readonly sharedStore: SharedStore;
   private readonly adminKeys: AdminKeys;
   private readonly visibility: HubVisibility;
   private readonly connections: HubConnections;
+  private readonly files: HubFiles;
 
   constructor(deps: Deps) {
     this.machineStore = deps.machineStore;
     this.messageStore = deps.messageStore;
     this.chatStore = deps.chatStore;
     this.fileStore = deps.fileStore;
-    this.sharedStore = deps.sharedStore;
     this.artifactStore = deps.artifactStore;
+    this.sharedStore = deps.sharedStore;
     this.adminKeys = deps.adminKeys;
     this.visibility = deps.visibility;
     this.connections = deps.connections;
+    this.files = deps.files;
   }
 
   /** 宛先がどのワークスペースにいて、最近何を頼まれたか */
@@ -134,11 +139,7 @@ export class HubScreens {
   nav(person: Person): Nav {
     const visible = this.visibility.visibleWorkspaces(person);
     const workspaces = visible.map((w) => ({ ...w, sessions: this.chatStore.sessions(w.id) }));
-    const states = this.machineStates(this.machineStore.projects());
-    if (person === ADMIN) return { workspaces, machines: states };
-    // 自分の端末と、一緒のワークスペースにいる端末だけ
-    const shared = new Set(visible.flatMap((w) => this.chatStore.members(w.id).map((m) => m.machine)));
-    return { workspaces, machines: states.filter((m) => shared.has(m.name) || this.visibility.owns(person, m.name)) };
+    return { workspaces, machines: this.visibleMachines(person, this.machineStore.projects(), visible) };
   }
 
   /** チャット画面。指定したワークスペースやセッションがなければ null */
@@ -180,16 +181,14 @@ export class HubScreens {
     if (thread === null) return null;
     const projects = this.machineStore.projects();
     const members = this.chatMembers(person, workspaceId, projects);
-    return { machines: this.nav(person).machines, members, thread };
+    return { machines: this.visibleMachines(person, projects), members, thread };
   }
 
   private impact(sessions: readonly string[]): Impact {
     return {
       messages: this.messageStore.countIn(sessions),
       open: this.messageStore.openIn(sessions).length,
-      // 共有ファイルは、セッションを消しても残る
-      files: [...this.messageStore.fileIdsIn(sessions)].filter((id) => this.sharedStore.workspaceOf(id) === null)
-        .length,
+      files: this.files.attachmentIdsIn(sessions).length,
     };
   }
 
@@ -215,14 +214,10 @@ export class HubScreens {
       messages: (older ? messages.slice(1) : messages).map((m) => this.shown(viewer, m)),
       pending: this.pending(sessionId),
       models: this.chatStore.sessionModels(sessionId),
-      files: this.sessionFiles(sessionId),
+      files: this.files.filesIn([sessionId]),
+      shared: this.sharedStore.list(workspaceId),
       older,
     };
-  }
-
-  private sessionFiles(sessionId: string): StoredFile[] {
-    const ids = this.messageStore.fileIdsIn([sessionId]);
-    return ids.size === 0 ? [] : this.fileStore.list(Date.now()).filter((file) => ids.has(file.id));
   }
 
   private pending(sessionId: string): Pending[] {
@@ -253,14 +248,22 @@ export class HubScreens {
     });
   }
 
-  private machineStates(projects: readonly ProjectRow[]): MachineState[] {
+  /** 管理者にはすべて。ほかの人には、自分の端末と、一緒のワークスペースにいる端末だけ */
+  private visibleMachines(
+    person: Person,
+    projects: readonly ProjectRow[],
+    workspaces = this.visibility.visibleWorkspaces(person),
+  ): MachineState[] {
     const now = Date.now();
     const busy = new Set(projects.filter((p) => p.running).map((p) => p.machine));
-    return this.machineStore.machines().map((m) => {
+    const states = this.machineStore.machines().map((m) => {
       const { link } = this.connections.linkOf(m, now);
       // 切断した機械の状態は古い
       return { name: m.name, link, busy: link !== 'offline' && busy.has(m.name) };
     });
+    if (person === ADMIN) return states;
+    const shared = new Set(workspaces.flatMap((w) => this.chatStore.members(w.id).map((m) => m.machine)));
+    return states.filter((m) => shared.has(m.name) || this.visibility.owns(person, m.name));
   }
 
   private chatMembers(person: Person, workspaceId: string, projects: readonly ProjectRow[]): ChatMember[] {

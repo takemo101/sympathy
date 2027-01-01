@@ -4,7 +4,17 @@ import { type Context, Hono } from 'hono';
 import { LIMITS } from '../../shared/protocol.ts';
 import { type MemberRules, NAME_MAX } from './chat.ts';
 import { type Env, hubOf } from './env.ts';
-import { bearerKey, fail, invalid, jsonBody } from './http-common.ts';
+import {
+  fail,
+  invalid,
+  jsonBody,
+  machineOf,
+  NAME_ERROR,
+  nameOf,
+  stringList,
+  textOf,
+  unauthorized,
+} from './http-common.ts';
 import { ADMIN, type Person } from './people.ts';
 
 /** `person` は、端末の持ち主。操作は、持ち主の画面でできる範囲に限る */
@@ -19,11 +29,9 @@ const missing = (c: Context) => fail(c, 404, 'not_found', 'ワークスペース
 
 // 一覧は、投稿できる端末にも見せる。作る・変えるは、操作を許可した端末だけ
 manage.use('*', async (c, next) => {
-  const key = bearerKey(c.req.header('Authorization'));
-  const hub = hubOf(c.env);
-  const machine = key === undefined ? null : await hub.machineOfKey(key);
-  if (machine === null) return fail(c, 401, 'unauthorized', '端末のキーが無効です');
-  const grants = await hub.grants(machine);
+  const machine = await machineOf(c.env, c.req.raw);
+  if (machine === null) return unauthorized();
+  const grants = await hubOf(c.env).grants(machine);
   const reading = c.req.method === 'GET';
   if (!(grants.manage || (reading && grants.reach))) {
     const need = reading ? '「ワークスペースの操作」か「他の端末への依頼」' : '「ワークスペースの操作」';
@@ -39,17 +47,8 @@ manage.use('*', async (c, next) => {
   await next();
 });
 
-/** 前後の空白を落とした名前。使えなければ null */
-export const nameOf = (v: unknown): string | null => {
-  const text = typeof v === 'string' ? v.trim() : '';
-  return text === '' || text.length > NAME_MAX ? null : text;
-};
-export const textOf = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length <= max ? v : null);
-export const addresses = (v: unknown): string[] | null => {
-  if (v === undefined) return [];
-  return Array.isArray(v) && v.length <= 100 && v.every((a) => typeof a === 'string') ? (v as string[]) : null;
-};
-export const NAME_ERROR = `名前は 1〜${NAME_MAX} 文字にしてください`;
+/** 省いた並びは、空にする */
+const addresses = (v: unknown): string[] | null => (v === undefined ? [] : stringList(v));
 
 workspaceRoutes.get('/', async (c) => {
   const workspaces = await hubOf(c.env).workspaceList(c.get('person'), c.get('detail'));

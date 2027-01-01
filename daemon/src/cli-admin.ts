@@ -1,14 +1,13 @@
 // `sympathy admin …`（F24）：管理者の鍵で、管理画面と同じ操作をする。
 // この端末で CLI を使えるもの（手元のエージェントも）は、管理者の操作ができる。常駐が起こすエージェントは config.json を読めない
-import { readFileSync } from 'node:fs';
 import { only, onOff, parseArgs } from './cli-args.ts';
 import type { HubRequest } from './cli-client.ts';
-import { printJson, readSecretLine } from './cli-io.ts';
+import { printJson, readSecretLine, textOrStdin } from './cli-io.ts';
 import { ADMIN_USAGE } from './cli-usage.ts';
 import { session, workspace } from './cli-workspace.ts';
 import { isKey, loadConfig, saveConfig } from './config.ts';
 import { ensureHome } from './files.ts';
-import { hubJson } from './hub.ts';
+import { hubJson } from './hub-http.ts';
 import { textField } from './json.ts';
 
 const ROOT = '/v1/admin';
@@ -64,7 +63,7 @@ async function sessionAdmin(args: readonly string[], request: HubRequest): Promi
   const of = (what: string): string => at('workspaces', workspaceId, 'sessions', sessionId, what);
   if (action === 'delete') await request('POST', of('delete'), {});
   else if (action === 'send') {
-    const body = third === '-' ? readFileSync(0, 'utf8') : third;
+    const body = textOrStdin(third);
     const later = options.values.has('--later');
     await request('POST', of('send'), { to: comma(options.values.get('--to') ?? ''), body, later });
   } else if (action === 'stop') await request('POST', of('stop'), { id: third });
@@ -134,5 +133,6 @@ export async function admin(args: readonly string[]): Promise<void> {
   if (hub === null || adminKey === null) {
     throw new Error('管理者の鍵がありません。画面の「端末」で発行して、sympathy admin key で保存してください');
   }
-  await run(noun, args.slice(1), (method, path, body) => hubJson(hub, adminKey, access, method, path, body));
+  const login = { hub, key: adminKey, access };
+  await run(noun, args.slice(1), (method, path, body) => hubJson(login, method, path, body));
 }

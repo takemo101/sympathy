@@ -49,8 +49,19 @@ export function readLine(prompt: string): Promise<string> {
   return promise;
 }
 
+/** `-` なら、標準入力の全部 */
+export const textOrStdin = (text: string): string => (text === '-' ? readFileSync(0, 'utf8') : text);
+
+/** 取り返しのつかない操作の確認。端末で y と答えなければ `refused` を投げる */
+export async function confirm(question: string, refused: string): Promise<void> {
+  if (process.stdin.isTTY !== true) throw new Error('確認できません。端末で実行するか、--yes を付けてください');
+  if ((await readLine(`${question} [y/N] `)).toLowerCase() !== 'y') throw new Error(refused);
+}
+
+/** 端末に出すときは、他の人が書いた制御文字で端末を操作させない */
+export const forTerminal = (text: string): string => (process.stdout.isTTY === true ? visible(text) : text);
+
 /** 他の人が書いた文字を含む。JSON が逃がさない制御文字もあるので、端末に出すときは落とす */
 export function printJson(value: unknown): void {
-  const text = JSON.stringify(value, null, 2);
-  console.log(process.stdout.isTTY === true ? visible(text) : text);
+  console.log(forTerminal(JSON.stringify(value, null, 2)));
 }

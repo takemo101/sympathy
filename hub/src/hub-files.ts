@@ -1,6 +1,6 @@
 // ファイルの使用量の予約・見える範囲・期限（本体は R2、記録は FileStore）
 import { type Address, type FileRef, LIMITS } from '../../shared/protocol.ts';
-import { type FileList, type FileStore, fileType } from './files.ts';
+import { type FileList, type FileStore, fileType, type StoredFile } from './files.ts';
 import type { Scope } from './hub-types.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import { ADMIN, type Person } from './people.ts';
@@ -79,14 +79,22 @@ export class HubFiles {
 
   /** `scope` があれば、その中の発言に添えたファイルだけ（使用量は全体）。範囲がなければ null */
   fileList(person: Person, scope: Scope | null): FileList | null {
-    const files = this.fileStore.list(Date.now());
     const used = this.fileStore.used();
-    if (scope === null && person === ADMIN) return { files, used };
+    if (scope === null && person === ADMIN) return { files: this.fileStore.list(Date.now()), used };
     const sessions =
       scope === null ? this.visibility.visibleSessions(person) : this.visibility.sessionsIn(person, scope);
-    if (sessions === null) return null;
+    return sessions === null ? null : { files: this.filesIn(sessions), used };
+  }
+
+  /** そのセッションの発言に添えて、いま残っているファイル。新しい順（共有ファイルの版は含まない） */
+  filesIn(sessions: readonly string[]): StoredFile[] {
     const ids = this.messageStore.fileIdsIn(sessions);
-    return { files: files.filter((file) => ids.has(file.id)), used };
+    return ids.size === 0 ? [] : this.fileStore.list(Date.now()).filter((file) => ids.has(file.id));
+  }
+
+  /** そのセッションの発言に添えたファイルの ID。共有ファイルの版は、セッションを消しても残るので含まない */
+  attachmentIdsIn(sessions: readonly string[]): string[] {
+    return [...this.messageStore.fileIdsIn(sessions)].filter((id) => this.sharedStore.workspaceOf(id) === null);
   }
 
   /** 添えたファイルを消す。共有ファイルの版は、ここでは消せない */

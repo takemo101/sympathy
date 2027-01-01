@@ -4,7 +4,7 @@ import { chmodSync, existsSync, unlinkSync } from 'node:fs';
 import { createServer, request } from 'node:http';
 import { type Fields, isFields } from '../../shared/json.ts';
 import { LIMITS } from '../../shared/protocol.ts';
-import { FILE_MS } from './hub.ts';
+import { FILE_MS } from './hub-http.ts';
 import { messageOf, parseJson, textField } from './json.ts';
 
 const CALL_MS = 60_000;

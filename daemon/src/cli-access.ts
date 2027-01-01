@@ -4,7 +4,7 @@
 
 import { only, parseArgs } from './cli-args.ts';
 import { account, CONFIG, capture, deployRecord, failed, findSource, wrangler } from './cli-cloudflare.ts';
-import { readLine, readSecretLine } from './cli-io.ts';
+import { confirm, readSecretLine } from './cli-io.ts';
 import { loadConfig } from './config.ts';
 import { ensureHome } from './files.ts';
 import { field, listField, parseJson, textField } from './json.ts';
@@ -134,10 +134,7 @@ async function setup(args: readonly string[]): Promise<void> {
 通す人：${existing !== null ? '既にあるアプリのポリシーのまま（あなたが通れるかは確かめていません）' : allowed.length === 0 ? 'ログインできた人（使えるかはハブが決める）' : allowed.join('、')}
 管理者：${email}
 設定すると、管理トークンではログインできなくなります`);
-  if (!options.values.has('--yes')) {
-    if (process.stdin.isTTY !== true) throw new Error('確認できません。端末で実行するか、--yes を付けてください');
-    if ((await readLine('よろしいですか [y/N] ')).toLowerCase() !== 'y') throw new Error('何も変えませんでした');
-  }
+  if (!options.values.has('--yes')) await confirm('よろしいですか', '何も変えませんでした');
 
   const app = existing ?? (await createApp(token, chosen.id, target, allowed));
   const audience = textField(app, 'aud');

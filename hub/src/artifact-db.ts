@@ -1,5 +1,6 @@
 // アーティファクトの表（F22）：アプリとエージェントが使う、項目のある記録。SQL は直接使わせない。
 // 要求は非信頼の JSON なので、ここで形を確かめる
+import { type Fields, isFields } from '../../shared/json.ts';
 import { LIMITS } from '../../shared/protocol.ts';
 
 const COLLECTION = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -13,9 +14,6 @@ const SCHEMA = `
     PRIMARY KEY (artifact, collection, id)
   );
 `;
-
-type Fields = Record<string, unknown>;
-const isFields = (v: unknown): v is Fields => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export type DbResult =
   /** `changed` なら、開いている画面に知らせる */

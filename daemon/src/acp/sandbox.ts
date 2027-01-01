@@ -6,7 +6,7 @@ import { type Dirent, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Access } from '../../../shared/protocol.ts';
 import { errorCode } from '../files.ts';
-import { isSecretPath, SECRET_DIR_NAMES, SECRET_GLOBS } from './permission.ts';
+import { isSecretPath, SECRET_DIR_NAMES, SECRET_GLOBS } from './secrets.ts';
 
 export const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 

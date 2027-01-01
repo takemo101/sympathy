@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process';
 import { type Fields, isFields } from '../../../shared/json.ts';
 import { messageOf, parseJson, textField } from '../json.ts';
-import type { Dialect, Translated } from './pi.ts';
+import type { Dialect, Translated } from './dialect.ts';
 
 export interface AcpLaunch {
   readonly command: string;

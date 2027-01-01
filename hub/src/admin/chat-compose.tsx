@@ -1,7 +1,8 @@
+import { formatSize } from '../format.ts';
 import type { SharedFile } from '../hub-types.ts';
-import { formatSize } from '../size.ts';
-import { Alert, type ChatForm, type Current } from './chat-common.tsx';
+import type { ChatForm, Current } from './chat-common.tsx';
 import { Icon } from './icons.tsx';
+import { Alert } from './view-common.tsx';
 
 /** `#` の候補と添える版（F31）のための、共有ファイルの一覧。画面の読み直しで入れ替える */
 export const SharedNames = ({ files }: { files: readonly SharedFile[] }) => (

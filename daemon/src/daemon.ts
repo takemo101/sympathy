@@ -5,10 +5,9 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ClientFrame, ProjectInfo, ServerFrame } from '../../shared/protocol.ts';
 import { killAllAgents } from './acp/connection.ts';
-import { pruneInbox } from './attachments.ts';
 import { type Config, findProject, loadConfig } from './config.ts';
 import { createUploads } from './daemon-attachments.ts';
-import { createDeliveries, type Deliveries } from './daemon-delivery.ts';
+import { createDeliveries } from './daemon-delivery.ts';
 import { createRoutes } from './daemon-ipc.ts';
 import { createHubRequests } from './daemon-requests.ts';
 import { createKeyRotation } from './daemon-rotation.ts';
@@ -18,6 +17,7 @@ import { ensureHome, socketPath, VERSION } from './files.ts';
 import { connectHub, type HubClient } from './hub.ts';
 import { IpcError, serveIpc } from './ipc.ts';
 import { messageOf } from './json.ts';
+import { pruneInbox } from './received-files.ts';
 
 const PRUNE_MS = 60 * 60 * 1000;
 
@@ -38,16 +38,8 @@ export async function runDaemon(): Promise<void> {
 
   const sessions = createSessions({ home, socket, config: currentConfig, welcomed: connected, sendHub });
   const requests = createHubRequests({ home, connected, machine: machineName, sendHub });
-  // 配達と実行は互いを呼ぶので、呼ぶときに引く
-  let deliveries: Deliveries;
-  const turns = createTurns({
-    home,
-    config: currentConfig,
-    sessions,
-    markStarted: (id) => deliveries.markStarted(id),
-    noteActivity: (name, activity) => deliveries.noteActivity(name, activity),
-  });
-  deliveries = createDeliveries({
+  const turns = createTurns({ home, config: currentConfig, sessions });
+  const deliveries = createDeliveries({
     home,
     config: currentConfig,
     welcomed: connected,

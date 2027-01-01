@@ -16,6 +16,7 @@ import type { Sessions } from './daemon-sessions.ts';
 import type { Delivery, Outcome } from './daemon-turn.ts';
 import { messageOf } from './json.ts';
 import { readStarted, record, writeStarted } from './store.ts';
+import { failure } from './turn-failure.ts';
 
 const ACTIVITY_MS = 2000;
 const CUT_NOTE = '\n…（16KB を超えた分は切りました）';
@@ -37,9 +38,6 @@ export interface Deliveries {
   cancel(id: string): void;
   /** ハブが done を受け取った */
   acknowledge(id: string): void;
-  /** 実行の前に呼ぶ。残せなければ投げる */
-  markStarted(id: string): void;
-  noteActivity(name: string, activity: Activity): void;
   /** 状況が変わっていれば、ハブに知らせる */
   report(): void;
   /** 次の report で、変わっていなくても知らせる */
@@ -62,7 +60,7 @@ export interface DeliveriesDeps {
   readonly welcomed: () => boolean;
   readonly sendHub: (frame: ClientFrame) => boolean;
   readonly sessions: Sessions;
-  readonly run: (name: string, delivery: Delivery) => Promise<Outcome>;
+  readonly run: (name: string, delivery: Delivery, onActivity: (activity: Activity) => void) => Promise<Outcome>;
   readonly abort: (name: string, summary: string) => void;
   /** `@cli` 宛ての返信を、待っている send に渡す */
   readonly acceptReply: (message: Message) => void;
@@ -128,6 +126,21 @@ export function createDeliveries(deps: DeliveriesDeps): Deliveries {
     }
   };
 
+  /**
+   * start がハブに届かないまま常駐が止まると配り直されるので、実行の前に残す。
+   * 残せなければ実行せず、その結果を返す
+   */
+  const markStarted = (id: string): Outcome | null => {
+    started.add(id);
+    try {
+      writeStarted(home, started);
+      return null;
+    } catch (e) {
+      console.error(`始めた記録を書けません：${messageOf(e)}`);
+      return { failure: failure('始めた記録を書けないので、実行しませんでした'), text: '', files: [] };
+    }
+  };
+
   const finish = (message: Message, ok: boolean, body: string, files: string[]): void => {
     held.delete(message.id);
     const frame: ClientFrame = { type: 'done', id: message.id, ok, body, files };
@@ -162,7 +175,8 @@ export function createDeliveries(deps: DeliveriesDeps): Deliveries {
       slot.since = Date.now();
       sendHub({ type: 'start', id: message.id });
       report();
-      const outcome = await run(slot.name, next);
+      let outcome = markStarted(message.id);
+      if (outcome === null) outcome = await run(slot.name, next, (activity) => noteActivity(slot.name, activity));
       slot.current = null;
       slot.since = null;
       slot.activity = null;
@@ -183,7 +197,8 @@ export function createDeliveries(deps: DeliveriesDeps): Deliveries {
   };
 
   return {
-    deliver({ message, history, also, talk, rules }) {
+    deliver(delivery) {
+      const { message } = delivery;
       if (held.has(message.id) || unacked.has(message.id)) return;
       const name = parseAddress(message.to)?.project ?? '';
       const forCli = name === CLI_PROJECT;
@@ -215,7 +230,7 @@ export function createDeliveries(deps: DeliveriesDeps): Deliveries {
       }
       const slot = slotOf(name);
       held.add(message.id);
-      slot.queue.push({ message, history, also, talk, rules });
+      slot.queue.push(delivery);
       console.log(`${name}：${message.id} を受け取りました（${message.from} から）`);
       if (slot.current === null) void pump(slot);
       else report();
@@ -236,11 +251,6 @@ export function createDeliveries(deps: DeliveriesDeps): Deliveries {
       unacked.delete(id);
       forgetStarted(id);
     },
-    markStarted(id) {
-      started.add(id);
-      writeStarted(home, started);
-    },
-    noteActivity,
     report,
     resetStatus() {
       lastStatus = '';

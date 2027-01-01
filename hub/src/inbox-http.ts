@@ -2,7 +2,7 @@
 import { Hono } from 'hono';
 import { isName } from '../../shared/protocol.ts';
 import { type Env, hubOf } from './env.ts';
-import { bearerKey, fail, invalid } from './http-common.ts';
+import { fail, invalid, jsonBody, machineOf, unauthorized } from './http-common.ts';
 
 type Device = { Bindings: Env; Variables: { machine: string } };
 
@@ -13,9 +13,8 @@ const GONE = '受信箱にありません（終わったか、取り消された
 const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((id) => typeof id === 'string');
 
 inbox.use('*', async (c, next) => {
-  const key = bearerKey(c.req.header('Authorization'));
-  const machine = key === undefined ? null : await hubOf(c.env).machineOfKey(key);
-  if (machine === null) return fail(c, 401, 'unauthorized', '端末のキーが無効です');
+  const machine = await machineOf(c.env, c.req.raw);
+  if (machine === null) return unauthorized();
   c.set('machine', machine);
   await next();
 });
@@ -32,12 +31,7 @@ inbox.post('/:id/take', async (c) => {
 });
 
 inbox.post('/:id/done', async (c) => {
-  const given: unknown = await c.req.json().catch(() => null);
-  const {
-    ok,
-    body,
-    files = [],
-  } = (typeof given === 'object' && given !== null ? given : {}) as Record<string, unknown>;
+  const { ok, body, files = [] } = (await jsonBody(c)) ?? {};
   if (typeof ok !== 'boolean' || typeof body !== 'string' || !isIds(files)) {
     return invalid(c, 'ok（真偽）・body（文字）・files（ファイル ID の並び）が要ります');
   }

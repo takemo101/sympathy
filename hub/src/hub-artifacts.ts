@@ -1,12 +1,12 @@
 // 共有アーティファクト（F21・F22）。ワークスペースを使える人と端末が、版を足し、状態と表を読み書きする
-import { CLI_PROJECT, LIMITS, utf8Length } from '../../shared/protocol.ts';
+import { LIMITS, utf8Length } from '../../shared/protocol.ts';
 import { readable } from '../../shared/text.ts';
 import type { ArtifactDb } from './artifact-db.ts';
 import type { Artifact, ArtifactError, ArtifactState, ArtifactStore } from './artifacts.ts';
 import type { ChatStore } from './chat.ts';
 import { parseMarkdown } from './fences.ts';
 import type { HubSending } from './hub-sending.ts';
-import type { ArtifactPageData } from './hub-types.ts';
+import type { ArtifactPageData, DeviceScope, ScopeRequest } from './hub-types.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import type { HubWorkspaces } from './hub-workspaces.ts';
 import { ADMIN, type Person } from './people.ts';
@@ -62,9 +62,7 @@ export class HubArtifacts {
   }
 
   artifactList(person: Person, workspace: string): Artifact[] | null {
-    return this.visibility.sees(person, workspace) && this.chatStore.hasWorkspace(workspace)
-      ? this.artifactStore.list(workspace)
-      : null;
+    return this.visibility.canUse(person, workspace) ? this.artifactStore.list(workspace) : null;
   }
 
   artifactPage(person: Person, id: string): ArtifactPageData | null {
@@ -191,7 +189,7 @@ export class HubArtifacts {
     session?: string | null;
   }): { id: string; version: number } | { error: string } | null {
     const { person, workspace, name, html } = input;
-    if (!this.visibility.sees(person, workspace) || !this.chatStore.hasWorkspace(workspace)) return null;
+    if (!this.visibility.canUse(person, workspace)) return null;
     if (html === '' || utf8Length(html) > LIMITS.artifact) {
       return { error: `HTML は ${LIMITS.artifact / 1_000_000}MB までです（空にはできません）` };
     }
@@ -238,7 +236,6 @@ export class HubArtifacts {
   deleteArtifact(person: Person, id: string): string | null {
     const artifact = this.artifactStore.find(id);
     if (person !== ADMIN || artifact === null) return null;
-    this.records.remove(id);
     this.presence.remove(id);
     this.artifactStore.remove(id);
     return artifact.workspace;
@@ -295,30 +292,13 @@ export class HubArtifacts {
     return { value: JSON.stringify(result.value) };
   }
 
-  /**
-   * 端末の要求が使えるワークスペース。エージェント（`session` と `project`）は、そのセッションで参加しているもの。
-   * CLI は、持ち主が使えるもので、依頼か操作の許可が要る
-   */
-  artifactScope(
-    machine: string,
-    ask: { session: string | null; project: string | null; workspace: string | null; id: string | null },
-  ): { person: Person; workspace: string; by: string } | null {
-    const person = this.machineStore.ownerOf(machine);
-    if (person === null) return null;
-    let workspace: string | null;
-    let by = `${machine}/${CLI_PROJECT}`;
-    if (ask.session !== null) {
-      const address = { machine, project: ask.project ?? '' };
-      workspace = this.chatStore.workspaceOf(ask.session);
-      if (workspace === null || !this.chatStore.hasMember(workspace, address)) return null;
-      by = formatAddress(address);
-    } else {
-      if (!this.machineStore.mayReach(machine) && !this.machineStore.mayManage(machine)) return null;
-      workspace = ask.workspace ?? (ask.id === null ? null : (this.artifactStore.find(ask.id)?.workspace ?? null));
-    }
-    if (workspace === null || !this.visibility.sees(person, workspace)) return null;
+  /** 端末の要求が、ワークスペースと（指定があれば）そのアーティファクトを使えるか */
+  artifactScope(machine: string, ask: ScopeRequest & { readonly id: string | null }): DeviceScope | null {
+    const found = ask.id === null ? null : this.artifactStore.find(ask.id);
+    // CLI が ID だけを指定したら、そのアーティファクトのワークスペースとする
+    const workspace = ask.workspace ?? found?.workspace ?? null;
+    const scope = this.visibility.deviceScope(machine, { ...ask, workspace });
     // 別のワークスペースのものは、ID を知っていても使えない
-    if (ask.id !== null && this.artifactStore.find(ask.id)?.workspace !== workspace) return null;
-    return { person, workspace, by };
+    return scope !== null && (ask.id === null || found?.workspace === scope.workspace) ? scope : null;
   }
 }

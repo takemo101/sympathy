@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from 'hono/jsx';
 import { Document } from './layout.tsx';
+import { Alert } from './view-common.tsx';
 
 const Standalone = ({ nonce, title, children }: PropsWithChildren<{ nonce: string; title: string }>) => (
   <Document nonce={nonce} title={title}>
@@ -30,11 +31,7 @@ export const NoticePage = ({
 
 export const LoginPage = ({ nonce, error }: { nonce: string; error: string | null }) => (
   <Standalone nonce={nonce} title="ハブにログイン">
-    {error !== null && (
-      <p class="alert" role="alert">
-        {error}
-      </p>
-    )}
+    <Alert text={error} />
     <form class="stack" method="post" action="/admin/login">
       <div>
         <label for="token">管理トークン</label>

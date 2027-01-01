@@ -61,8 +61,7 @@ export class HubMachines {
       drop(ws, 1008, 'rekeyed');
     }
     this.machineStore.recordEvent(name, 'rekeyed', now);
-    for (const request of this.messageStore.deleteOpenRequestsFrom(name))
-      this.connections.cancel(request.to_machine, request.id);
+    this.withdrawRequestsFrom(name);
     return key;
   }
 
@@ -80,7 +79,7 @@ export class HubMachines {
     return true;
   }
 
-  /** セッションの外で、その端末が他の端末へ依頼してよいか。端末がなければ false */
+  /** この端末から、ワークスペースとセッションを作り、設定を変えてよいか。端末がなければ false */
   setManage(person: Person, name: string, manage: boolean): boolean {
     return this.visibility.owns(person, name) && this.machineStore.setManage(name, manage);
   }
@@ -91,6 +90,7 @@ export class HubMachines {
     return { reach: this.machineStore.mayReach(machine), manage: this.machineStore.mayManage(machine), person };
   }
 
+  /** セッションの外で、その端末が他の端末へ依頼してよいか。端末がなければ false */
   setReach(person: Person, name: string, reach: boolean): boolean {
     return this.visibility.owns(person, name) && this.machineStore.setReach(name, reach);
   }
@@ -106,10 +106,15 @@ export class HubMachines {
     for (const ws of this.connections.sockets(name)) drop(ws, CLOSE_REVOKED, 'revoked');
     this.machineStore.recordEvent(name, 'revoked', Date.now());
     // キーが漏れていた場合に備え、送られた依頼は他の機械宛てでも、処理中でも取り消す
-    for (const request of this.messageStore.deleteOpenRequestsFrom(name))
-      this.connections.cancel(request.to_machine, request.id);
+    this.withdrawRequestsFrom(name);
     for (const message of this.messageStore.unfinished(name)) this.delivery.finish(message, false, REVOKED);
     return true;
+  }
+
+  /** その端末が送った未完了の依頼を消し、受けた端末に取り消しを伝える */
+  private withdrawRequestsFrom(name: string): void {
+    for (const request of this.messageStore.deleteOpenRequestsFrom(name))
+      this.connections.cancel(request.to_machine, request.id);
   }
 
   /** その端末の持ち主に見える宛先：自分の端末と、一緒のワークスペースにいるもの */
