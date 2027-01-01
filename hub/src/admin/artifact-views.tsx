@@ -114,7 +114,12 @@ export const ArtifactsPage = ({
 };
 
 /** アプリが頼んだ操作を、本人が確かめる画面（F25）。開くのと押した後は、スクリプトが行う */
-const ActionDialogs = ({ members, sessions }: Pick<ArtifactPageData, 'members' | 'sessions'>) => (
+const ActionDialogs = ({
+  made,
+  members,
+  sessions,
+  session,
+}: Pick<ArtifactPageData, 'members' | 'sessions' | 'session'> & { made: string }) => (
   <>
     <Modal id="artifact-send" title="エージェントに送りますか">
       <p class="muted">このアプリが用意した内容です。確かめて、必要なら直してから送ってください。</p>
@@ -134,10 +139,12 @@ const ActionDialogs = ({ members, sessions }: Pick<ArtifactPageData, 'members' |
         </fieldset>
       )}
       <label for="send-session">セッション</label>
-      <select id="send-session">
+      <select id="send-session" data-made={made}>
         <option value="">新しく作る</option>
         {sessions.map((s) => (
-          <option value={s.id}>{s.title === '' ? UNTITLED : s.title}</option>
+          <option value={s.id} selected={s.id === session}>
+            {s.title === '' ? UNTITLED : s.title}
+          </option>
         ))}
       </select>
       <label for="send-body">内容</label>
@@ -188,6 +195,7 @@ export const ArtifactPage = ({
   versions,
   members,
   sessions,
+  session,
   version,
 }: ArtifactPageData & {
   shell: Shell;
@@ -271,7 +279,7 @@ export const ArtifactPage = ({
         <noscript>表示には JavaScript が必要です。</noscript>
       </div>
       <Upload id="add-version" workspace={artifact.workspace} artifact={artifact} />
-      <ActionDialogs members={members} sessions={sessions} />
+      <ActionDialogs made={artifact.name} members={members} sessions={sessions} session={session} />
       {shell.viewer.admin && (
         <Modal id="network" title={`版 ${version} に外部通信を許可しますか`}>
           <p class="warning">

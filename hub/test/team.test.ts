@@ -550,6 +550,8 @@ describe('共有アーティファクト', () => {
     const received = await owner.client.delivered();
     expect(received).toMatchObject({ person: '操作する人', session: sent.session });
     expect(received.body).toBe('（アーティファクト「操作盤」版 1 から、本人が確かめて送った内容）\n調べて');
+    // 次からの送信先の初期値は、いま送ったセッション
+    expect(await text(member(path))).toContain(`<option value="${sent.session}" selected="">`);
 
     // 画面で見えない文字と長い空白は、送る前に落とす
     await send({ to: ['app-mac/app'], session: sent.session, body: `a${'\n'.repeat(50)}b\u{E0041}\u200b\u2028c` });
@@ -597,6 +599,9 @@ describe('共有アーティファクト', () => {
     expect(form).toContain('value="投票"');
     const saved = await admin('/admin/artifacts/from-message', { message: answer, n: '0', name: '投票', id: '' });
     expect(await text(admin(`${saved.headers.get('Location')}/frame`))).toContain('<button>はい</button>');
+    // 会話から保存したアプリは、その会話へ送るのが初期値
+    const from = session.split('/').at(-1) ?? '';
+    expect(await text(admin(saved.headers.get('Location') ?? ''))).toContain(`<option value="${from}" selected="">`);
     expect(await status(admin(`/admin/artifacts/new?message=${answer}&n=5`))).toBe(404);
   });
 });

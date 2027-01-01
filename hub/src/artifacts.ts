@@ -39,6 +39,8 @@ const SCHEMA = `
     artifact TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (artifact, key)
   );
   CREATE TABLE IF NOT EXISTS artifact_network (artifact TEXT PRIMARY KEY, version INTEGER NOT NULL);
+  -- アプリからの送信先の初期値：作ったセッションか、前回送ったセッション
+  CREATE TABLE IF NOT EXISTS artifact_session (artifact TEXT PRIMARY KEY, session TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS artifact_errors (
     artifact TEXT NOT NULL, text TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (artifact, text)
   );
@@ -143,6 +145,7 @@ export class ArtifactStore {
     this.sql.exec('DELETE FROM artifact_state WHERE artifact = ?', id);
     this.sql.exec('DELETE FROM artifact_network WHERE artifact = ?', id);
     this.sql.exec('DELETE FROM artifact_errors WHERE artifact = ?', id);
+    this.sql.exec('DELETE FROM artifact_session WHERE artifact = ?', id);
     this.sql.exec('DELETE FROM artifact_versions WHERE artifact = ?', id);
     this.sql.exec('DELETE FROM artifacts WHERE id = ?', id);
   }
@@ -155,6 +158,17 @@ export class ArtifactStore {
   setNetwork(id: string, version: number | null): void {
     this.sql.exec('DELETE FROM artifact_network WHERE artifact = ?', id);
     if (version !== null) this.sql.exec('INSERT INTO artifact_network (artifact, version) VALUES (?, ?)', id, version);
+  }
+
+  setSession(id: string, session: string): void {
+    this.sql.exec('INSERT OR REPLACE INTO artifact_session (artifact, session) VALUES (?, ?)', id, session);
+  }
+
+  session(id: string): string | null {
+    const rows = this.sql
+      .exec<{ session: string }>('SELECT session FROM artifact_session WHERE artifact = ?', id)
+      .toArray();
+    return rows[0]?.session ?? null;
   }
 
   /** 同じ文は 1 度だけ。`keep` 件を超えたら足さない */

@@ -80,6 +80,7 @@ artifactPages.post('/from-message', async (c) => {
     name: field(body, 'name').trim().slice(0, 80),
     html: source.html,
     by: null,
+    session: source.session,
   });
   if (result === null) return notFound(c);
   if ('error' in result) return savePage(c, message, n, result.error);

@@ -299,6 +299,8 @@ export interface ArtifactPageData {
   /** ワークスペースの参加者の宛先と、セッション */
   readonly members: string[];
   readonly sessions: { readonly id: string; readonly title: string }[];
+  /** 送信先の初期値。null なら新しく作る */
+  readonly session: string | null;
 }
 
 /** アプリからの要求（JSON の文字列）。形は、受け取る側が確かめる */
@@ -600,7 +602,10 @@ export class Hub extends DurableObject<Env> {
     // アプリから送る時の、宛先とセッションの選択肢
     const members = this.chatStore.members(artifact.workspace).map(formatAddress);
     const sessions = this.chatStore.sessions(artifact.workspace);
-    return { artifact, versions: this.artifacts.versions(id), members, sessions };
+    // 消されたセッションは、初期値にしない
+    const last = this.artifacts.session(id);
+    const session = sessions.some((s) => s.id === last) ? last : null;
+    return { artifact, versions: this.artifacts.versions(id), members, sessions, session };
   }
 
   /** いまの版の HTML と番号（部分の書き換えの元） */
@@ -663,7 +668,9 @@ export class Hub extends DurableObject<Env> {
     if (sent === null) return null;
     // 送れなければ、作った空のセッションを残さない
     if (sent.error !== null && chosen === null) this.chatStore.deleteSession(target);
-    return sent.error === null ? { session: target } : { error: sent.error };
+    if (sent.error !== null) return { error: sent.error };
+    this.artifacts.setSession(id, target);
+    return { session: target };
   }
 
   /** `version` を省くと最新 */
@@ -703,6 +710,8 @@ export class Hub extends DurableObject<Env> {
     by: string | null;
     /** 書き換えの元の版。その後に別の版が出ていたら、上書きしない */
     base?: number | null;
+    /** 作ったセッション。アプリからの送信先の初期値にする */
+    session?: string | null;
   }): { id: string; version: number } | { error: string } | null {
     const { person, workspace, name, html } = input;
     if (!this.sees(person, workspace) || !this.chatStore.hasWorkspace(workspace)) return null;
@@ -721,6 +730,8 @@ export class Hub extends DurableObject<Env> {
       }
       id = crypto.randomUUID();
       this.artifacts.create(id, workspace, name, now);
+      const origin = input.session ?? null;
+      if (origin !== null && this.chatStore.session(workspace, origin) !== null) this.artifacts.setSession(id, origin);
     } else {
       const found = this.artifacts.find(id);
       if (found?.workspace !== workspace) return null;
@@ -733,11 +744,17 @@ export class Hub extends DurableObject<Env> {
   }
 
   /** 発言の ` ```html ` の n 番目と、そのワークスペース。セッションの発言でなければ null */
-  messageHtml(person: Person, id: string, n: number): { workspace: string; html: string } | null {
+  messageHtml(
+    person: Person,
+    id: string,
+    n: number,
+  ): { workspace: string; html: string; session: string | null } | null {
     const message = this.message(person, id);
     const workspace = message?.session == null ? null : this.chatStore.workspaceOf(message.session);
     const fence = message === null ? undefined : parseMarkdown(message.body).html[n];
-    return workspace === null || fence === undefined ? null : { workspace, html: fence.text };
+    return workspace === null || fence === undefined
+      ? null
+      : { workspace, html: fence.text, session: message?.session ?? null };
   }
 
   deleteArtifact(person: Person, id: string): string | null {

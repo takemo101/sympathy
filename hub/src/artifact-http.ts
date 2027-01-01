@@ -56,6 +56,7 @@ artifacts.post('/', async (c) => {
     name: typeof name === 'string' ? name.trim().slice(0, 80) : '',
     html: typeof html === 'string' ? html : '',
     base: typeof base === 'number' ? base : null,
+    session: text(c.get('body').session),
   });
   if (result === null) return fail(c, 404, 'not_found', NOT_FOUND);
   return 'error' in result ? fail(c, 400, 'bad_frame', result.error) : c.json(result, 201);

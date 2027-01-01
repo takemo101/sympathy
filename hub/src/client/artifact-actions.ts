@@ -139,11 +139,17 @@ export function send(value: unknown, to: unknown, post: (body: object) => Promis
     async (dialog) => {
       const recipients = [...dialog.querySelectorAll<HTMLInputElement>('input[name="to"]:checked')].map((b) => b.value);
       if (recipients.length === 0) throw new Error('宛先を選んでください');
-      await post({
-        session: part<HTMLSelectElement>(dialog, 'select').value || null,
+      const select = part<HTMLSelectElement>(dialog, 'select');
+      const sent = (await post({
+        session: select.value || null,
         to: recipients,
         body: readable(part<HTMLTextAreaElement>(dialog, 'textarea').value),
-      });
+      })) as { session: string };
+      // 次の送信も、同じセッションへ（画面を読み直す前でも、増やさない）
+      if (![...select.options].some((o) => o.value === sent.session)) {
+        select.add(new Option(select.dataset.made, sent.session));
+      }
+      select.value = sent.session;
     },
   );
 }
