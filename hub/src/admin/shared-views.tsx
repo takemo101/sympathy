@@ -57,93 +57,102 @@ export const SharedSection = ({
   return (
     <section>
       <div class="section-head">
-        <h2>共有ファイル</h2>
+        <div>
+          <h2>
+            共有ファイル<span class="count">{shared.files.length}</span>
+          </h2>
+          <p class="muted">
+            消すまで残ります。依頼の本文に <code>#名前</code> と書くと最新の版を添えます（直近の {LIMITS.sharedVersions}{' '}
+            版を保管）。
+          </p>
+        </div>
         <button type="button" class="sm" popovertarget="add-shared">
           <Icon name="plus" />
           追加
         </button>
       </div>
       <Alert text={shared.error ?? undefined} />
-      <p class="muted">
-        依頼の本文に <code>#名前</code> と書くと、最新の版を添えます。消すまで残り、直近の {LIMITS.sharedVersions}{' '}
-        版を保管します。
-      </p>
-      {shared.files.length === 0 ? (
-        <p>このワークスペースの共有ファイルは、まだありません。</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>名前</th>
-              <th>版</th>
-              <th>更新した人</th>
-              <th>更新</th>
-              <th>大きさ</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shared.files.map((file, i) => (
+      <div class="panel">
+        {shared.files.length === 0 ? (
+          <p>このワークスペースの共有ファイルは、まだありません。</p>
+        ) : (
+          <table>
+            <thead>
               <tr>
-                <td data-label="名前">
-                  <a href={`/admin/files/${encodeURIComponent(file.fileId)}`} download={file.name}>
-                    {file.name}
-                  </a>
-                </td>
-                <td class="keep" data-label="版">
-                  {file.version}
-                </td>
-                <td data-label="更新した人">{file.by}</td>
-                <td class="nowrap" data-label="更新">
-                  {shortTime(file.updatedAt)}
-                </td>
-                <td class="nowrap" data-label="大きさ">
-                  {formatSize(file.size)}
-                </td>
-                <td data-label="操作">
-                  <div class="button-row">
-                    <button type="button" class="quiet sm" popovertarget={`shared-version-${i}`}>
-                      新しい版
-                    </button>
-                    <a
-                      class="button ghost sm"
-                      href={`/admin/files${query}&${new URLSearchParams({ history: file.name })}`}
-                    >
-                      版の一覧
+                <th>名前</th>
+                <th>最新の版</th>
+                <th>大きさ</th>
+                <th aria-label="操作" />
+              </tr>
+            </thead>
+            <tbody>
+              {shared.files.map((file, i) => (
+                <tr>
+                  <td data-label="名前">
+                    <a class="file-name" href={`/admin/files/${encodeURIComponent(file.fileId)}`} download={file.name}>
+                      <i aria-hidden="true">#</i>
+                      {file.name}
                     </a>
-                    {shell.viewer.admin && (
-                      <button type="button" class="quiet sm remove" popovertarget={`shared-delete-${i}`}>
-                        <Icon name="trash" />
-                        削除…
+                  </td>
+                  <td data-label="最新の版">
+                    <span class="badge">版 {file.version}</span>{' '}
+                    <span class="muted nowrap">
+                      {file.by}・{shortTime(file.updatedAt)}
+                    </span>
+                  </td>
+                  <td class="nowrap" data-label="大きさ">
+                    {formatSize(file.size)}
+                  </td>
+                  <td data-label="操作">
+                    <div class="button-row">
+                      <button type="button" class="quiet sm" popovertarget={`shared-version-${i}`}>
+                        新しい版
                       </button>
-                    )}
-                  </div>
-                  <Upload id={`shared-version-${i}`} action={`/admin/shared${query}`} file={file} />
-                  {shell.viewer.admin && (
-                    <Modal id={`shared-delete-${i}`} title="この共有ファイルを削除しますか">
-                      <p>{file.name} のすべての版を削除します。元に戻せません。</p>
-                      <form class="modal-actions" method="post" action={`/admin/shared/delete${query}`}>
-                        <input type="hidden" name="name" value={file.name} />
+                      <a
+                        class="button ghost sm"
+                        href={`/admin/files${query}&${new URLSearchParams({ history: file.name })}`}
+                      >
+                        履歴
+                      </a>
+                      {shell.viewer.admin && (
                         <button
                           type="button"
-                          class="quiet"
+                          class="ghost sm square remove"
                           popovertarget={`shared-delete-${i}`}
-                          popovertargetaction="hide"
+                          aria-label={`${file.name} を削除`}
+                          title="削除…"
                         >
-                          やめる
+                          <Icon name="trash" />
                         </button>
-                        <button class="danger" type="submit">
-                          削除する
-                        </button>
-                      </form>
-                    </Modal>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+                      )}
+                    </div>
+                    <Upload id={`shared-version-${i}`} action={`/admin/shared${query}`} file={file} />
+                    {shell.viewer.admin && (
+                      <Modal id={`shared-delete-${i}`} title="この共有ファイルを削除しますか">
+                        <p>{file.name} のすべての版を削除します。元に戻せません。</p>
+                        <form class="modal-actions" method="post" action={`/admin/shared/delete${query}`}>
+                          <input type="hidden" name="name" value={file.name} />
+                          <button
+                            type="button"
+                            class="quiet"
+                            popovertarget={`shared-delete-${i}`}
+                            popovertargetaction="hide"
+                          >
+                            やめる
+                          </button>
+                          <button class="danger" type="submit">
+                            削除する
+                          </button>
+                        </form>
+                      </Modal>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
       <Upload id="add-shared" action={`/admin/shared${query}`} file={null} />
       {history !== null && (
         <Modal id="shared-history" title={`${history.name} の版`} open back={`/admin/files${query}`}>

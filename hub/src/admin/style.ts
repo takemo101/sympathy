@@ -160,6 +160,17 @@ button.switch[aria-checked="true"] span::after{left:calc(100% - 1.35rem + 2px)}
 .section-head h2{margin:0}
 .count{display:inline-block;min-width:1.5em;margin-left:var(--s2);border-radius:99px;background:var(--paper-3);color:var(--ink-2);font-size:.75rem;font-weight:600;text-align:center;padding:0 var(--s2)}
 .button-row{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+/* 表を 1 つの箱にする（ファイルの画面で、共有と添付を分ける） */
+.panel{border:1px solid var(--rule);border-radius:calc(var(--r) * 1.25);overflow:hidden;background:var(--paper)}
+.panel>p{margin:0;padding:var(--s4);color:var(--ink-2)}
+.panel th{background:var(--paper-2)}
+.panel th,.panel td{padding:var(--s2) var(--s3);vertical-align:middle}
+.panel tbody tr:last-child td{border-bottom:0}
+.panel .button-row{flex-wrap:nowrap;justify-content:flex-end}
+.file-name{display:inline-flex;align-items:center;gap:var(--s2);overflow-wrap:anywhere}
+.file-name i{color:var(--accent);font-style:normal;font-weight:700;width:1em;text-align:center}
+.file-name svg{width:1em;height:1em;flex:none;color:var(--ink-2)}
+.section-head p{margin:var(--s1) 0 0;font-size:.85rem}
 /* 行の全体を押せる一覧 */
 .cards{list-style:none;margin:0;padding:0;border:1px solid var(--rule);border-radius:calc(var(--r) * 1.25);overflow:hidden;background:var(--paper)}
 .cards>li+li{border-top:1px solid var(--rule)}
@@ -405,6 +416,9 @@ meter{width:min(100%,28rem)}
   .page tr{border-bottom:1px solid var(--rule);padding:var(--s2) 0}
   .page td{display:flex;gap:var(--s3);border:0;padding:.1rem 0}
   .page td::before{content:attr(data-label);color:var(--ink-2);font-size:.75rem;flex:0 0 5.5rem}
+  .panel tr{padding:var(--s2) var(--s3)}
+  .panel td{padding:.1rem 0}
+  .panel .button-row{flex-wrap:wrap;justify-content:flex-start}
 }
 @media (prefers-reduced-motion:reduce){button:active,.button:active{transform:none}}
 `;
