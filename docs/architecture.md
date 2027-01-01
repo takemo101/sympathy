@@ -18,9 +18,17 @@ graph TD
 | 場所 | 持つもの |
 |---|---|
 | `shared/protocol.ts` | フレーム・メッセージの型、上限、境界の検査。依存なし（ハブと常駐の両方が読む） |
-| `hub/src/` | Worker の入口、接続の認証、Durable Object（`hub.ts` 配達と上限・`store.ts` 保管・`chat.ts` ワークスペースと履歴）、管理画面（`admin/`。チャットは `chat-*`）、ブラウザで動く描画（`client/`。`hub/build.mjs` で `hub/public/` にまとめる） |
-| `daemon/src/cli.ts`・`config.ts`・`store.ts` | コマンド、設定、会話の ID と記録 |
-| `daemon/src/daemon.ts`・`ipc.ts`・`mcp.ts`・`prompt.ts` | 常駐（待ちの列・処理）、UNIX ソケット、エージェントに渡す道具と文 |
+| `hub/src/hub.ts` | Durable Object。公開する RPC の口と、下の部品の組み立て（状態と保管は、ここで 1 つずつ作る） |
+| `hub/src/hub-*.ts` | 配達の規則：`delivery`（配る・終える・転送）・`sending`（受け付け）・`connections`。画面と端末の操作：`artifacts`・`files`・`inbox`・`machines`・`people`・`workspaces`・`screens`。誰に何が見えるかは `visibility` だけが決める |
+| `hub/src/store-*.ts`・`chat.ts` ほか | 保管（表のまとまりごと。表の定義は `store-schema.ts`）、ワークスペースと履歴 |
+| `hub/src/index.ts`・`*-http.ts`・`access.ts` | Worker の入口、端末の HTTP の口と認証（共通の読み取りは `http-common.ts`） |
+| `hub/src/admin/` | 管理画面。`*-routes.tsx` が経路、`*-views.tsx` が画面（チャットは `chat-*`） |
+| `hub/src/client/` | ブラウザで動くスクリプト（`hub/build.mjs` で `hub/public/` にまとめる） |
+| `daemon/src/daemon.ts` | 常駐の組み立て：設定、ハブとの接続、停止 |
+| `daemon/src/daemon-*.ts` | 状態の持ち主ごと：`delivery`（待ちの列・二度実行しない記録）・`turn`（1 回の処理）・`sessions`（エージェントの会話）・`requests`（ハブへの問い合わせと返信待ち）・`ipc`（合言葉と経路）・`attachments`・`artifacts`・`rotation`（キー） |
+| `daemon/src/cli.ts`・`cli-*.ts` | `cli.ts` は振り分けだけ。コマンドは `cli-<分野>.ts`、共通の部品は `cli-args`・`cli-io`・`cli-client`・`cli-usage` |
+| `daemon/src/mcp.ts`・`mcp-user.ts` | エージェントと手元の道具。権限が違うので互いに読み込まない（共通は `mcp-server.ts`・`mcp-artifact.ts`） |
+| `daemon/src/ipc.ts`・`config.ts`・`store.ts`・`prompt.ts` | UNIX ソケット、設定、会話の ID と記録、エージェントに渡す文 |
 | `daemon/src/hub.ts`・`ws.ts` | ハブとの接続（ファイルの HTTP を含む）、最小の WebSocket クライアント |
 | `daemon/src/attachments.ts` | 添えるファイル：OS の制限の中での写し取り、受け取りの置き場（`SYMPATHY_HOME/inbox`）と掃除 |
 | `daemon/src/acp/` | ACP の接続と会話、起動方法（`profiles`）、pi の RPC の訳し役と拡張（`pi`）、許可の回答（`permission`・`command`）、OS の制限（`sandbox`） |
@@ -54,5 +62,5 @@ graph TD
 
 ## 既知の構造上の負債
 
-- `hub/src/hub.ts` が 500 行の目安を超えている（配達・接続・画面向けの読み出しが同居）。
+- `hub/src/hub.ts` は 500 行の目安を少し超える。中身は RPC の口（部品への受け渡し）と組み立てだけで、Durable Object の口を 1 つのクラスに置く必要がある。
 - 配備済みのハブはないので、`messages.session` を足す移行処理はない。配備後に形を変えるときは、移行が要る。
