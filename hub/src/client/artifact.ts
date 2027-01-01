@@ -110,7 +110,8 @@ function bridge(box: HTMLElement): void {
   };
 
   // 在席は、アプリが使う時だけ知らせる
-  const client = crypto.randomUUID();
+  // `randomUUID` は https か localhost でしか使えない
+  const client = crypto.getRandomValues(new Uint32Array(4)).join('-');
   let here: string | null = null;
   let present = false;
   // 知らせは 1 つずつ。続けて変わる値は、まとめて次の 1 回で送る（枠が回し続けても、要求を増やさない）
