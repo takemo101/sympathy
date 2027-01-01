@@ -59,8 +59,8 @@ export const FilesPage = ({ shell, data, scope }: { shell: Shell; data: FileList
     <ScopeFilter nav={shell.nav} path="/admin/files" scope={scope} />
     <section>
       <p>
-        使用量 <b>{formatSize(data.used)}</b> / {formatSize(LIMITS.storage)}（{LIMITS.fileDays}{' '}
-        日たったファイルは消します）
+        使用量 <b>{formatSize(data.used)}</b> / {formatSize(LIMITS.storage)}（ファイルは {LIMITS.fileDays}{' '}
+        日で削除されます）
       </p>
       {scope !== null && (
         <p class="muted">
@@ -81,7 +81,7 @@ export const FilesPage = ({ shell, data, scope }: { shell: Shell; data: FileList
               <th>名前</th>
               <th>大きさ</th>
               <th>送り主</th>
-              <th>期限（JST）</th>
+              <th>期限</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -110,7 +110,7 @@ export const FilesPage = ({ shell, data, scope }: { shell: Shell; data: FileList
                       </button>
                     )}
                     <Modal id={`delete-${file.id}`} title="このファイルを削除しますか">
-                      <p>{file.name} を消します。添えた発言には「削除済み」と出ます。元に戻せません。</p>
+                      <p>{file.name} を削除します。元に戻せません。</p>
                       <form class="modal-actions" method="post" action={`${url(file.id)}/delete${scopeQuery(scope)}`}>
                         <button
                           type="button"

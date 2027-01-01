@@ -136,8 +136,11 @@ button.switch[aria-checked="true"] span::after{left:calc(100% - 1.35rem + 2px)}
 .machines .name{flex:1;min-width:0}
 .machines small{color:var(--ink-2)}
 .side-foot{display:flex;flex-wrap:wrap;gap:var(--s1);align-items:center;border-top:1px solid var(--rule);padding:var(--s2)}
-.side-foot a{white-space:nowrap;padding:var(--s1) var(--s2);border-radius:6px;color:var(--ink);text-decoration:none}
-.side-foot form,.side-foot a[href$="/logout"]{margin-left:auto;padding-right:var(--s2)}
+.side-foot a{white-space:nowrap;padding:var(--s1);font-size:.8125rem;border-radius:6px;color:var(--ink);text-decoration:none}
+.side-foot form{margin-left:auto;padding-right:var(--s2)}
+.side-foot .who{display:flex;gap:var(--s2);align-items:center;justify-content:space-between;width:100%;margin:0;font-size:.8rem;color:var(--ink-2)}
+.side-foot .who span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 var(--s2)}
+.side-foot .who a{color:var(--ink-2)}
 
 .main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .bar{display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap;min-height:3.25rem;padding:var(--s2) var(--s5);border-bottom:1px solid var(--rule)}

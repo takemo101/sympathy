@@ -24,7 +24,7 @@ manage.use('*', async (c, next) => {
   const key = /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1];
   const hub = hubOf(c.env);
   const machine = key === undefined ? null : await hub.machineOfKey(key);
-  if (machine === null) return fail(c, 401, 'unauthorized', '機械のキーが無効です');
+  if (machine === null) return fail(c, 401, 'unauthorized', '端末のキーが無効です');
   const grants = await hub.grants(machine);
   const reading = c.req.method === 'GET';
   if (!(grants.manage || (reading && grants.reach))) {

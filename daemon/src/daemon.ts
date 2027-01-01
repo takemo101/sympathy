@@ -705,7 +705,7 @@ export async function runDaemon(): Promise<void> {
   ): Promise<unknown> => {
     const to = textField(call.body, 'to');
     const body = textField(call.body, 'body');
-    if (parseAddress(to) === null) throw new IpcError(400, `宛先は <機械>/<プロジェクト> の形にしてください：${to}`);
+    if (parseAddress(to) === null) throw new IpcError(400, `宛先は <端末>/<プロジェクト> の形にしてください：${to}`);
     if (body === '') throw new IpcError(400, '本文が空です');
     if (utf8Length(body) > LIMITS.body) throw new IpcError(413, '本文は 16KB までです（too_large）');
     // 宛先・本文で断るものは、ファイルを預ける前に断る
@@ -950,7 +950,7 @@ export async function runDaemon(): Promise<void> {
   const welcomedWithKey = (): void => {
     if (config.nextKey !== null && offered === config.nextKey) {
       saveKeys({ key: config.nextKey, nextKey: null, keyAt: Date.now() });
-      console.log('機械のキーを入れ替えました');
+      console.log('端末のキーを入れ替えました');
     }
     attempts = 0;
   };

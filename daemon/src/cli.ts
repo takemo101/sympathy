@@ -18,7 +18,7 @@ const CALL_MS = 60_000;
 const POLL_MS = 300;
 
 export const USAGE = `使い方:
-  sympathy login <ハブのURL>          機械のキーを標準入力から読んで保存する
+  sympathy login <ハブのURL>          端末のキーを標準入力から読んで保存する
   sympathy add <フォルダ> --agent ${AGENTS.join('|')} [--name 名前] [--role 説明] [--write]
                                        （omp は --accept-risk が要る）
   sympathy remove <名前>
@@ -124,8 +124,8 @@ export function readSecretLine(prompt: string): Promise<string> {
 async function login(args: readonly string[]): Promise<void> {
   const [url = ''] = only(parseArgs(args, [], []), 1);
   const hub = normalizeHubUrl(url);
-  const key = await readSecretLine('機械のキーを貼り付けて Enter: ');
-  if (!isKey(key)) throw new Error('キーの形が違います（管理画面で発行した機械のキーを、そのまま渡してください）');
+  const key = await readSecretLine('端末のキーを貼り付けて Enter: ');
+  if (!isKey(key)) throw new Error('キーの形が違います（管理画面で発行した端末のキーを、そのまま渡してください）');
   const home = ensureHome();
   const old = loadConfig(home);
   // 管理者の鍵は、ハブごと。別のハブに切り替えたら消す（新しい相手に送らない）

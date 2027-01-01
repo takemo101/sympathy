@@ -156,9 +156,11 @@ const Sidebar = ({ nav, here, viewer }: { nav: Nav; here: Here; viewer: Shell['v
         </a>
       )}
       {viewer.team ? (
-        <a href="/cdn-cgi/access/logout" title={viewer.email ?? undefined}>
-          ログアウト
-        </a>
+        // 招待した人も使うハブでは、いま誰で開いているかを出す
+        <p class="who">
+          <span title={viewer.email ?? undefined}>{viewer.email}</span>
+          <a href="/cdn-cgi/access/logout">ログアウト</a>
+        </p>
       ) : (
         <form method="post" action="/admin/logout">
           <button class="link" type="submit">

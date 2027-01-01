@@ -72,7 +72,7 @@ const Member = ({ member }: { member: ChatMember }) => {
       <span class={`dot ${member.busy ? 'warn' : link.tone}`} />
       <span class="address">{member.address}</span>
       <small class={member.busy ? 'warn' : link.tone}>{member.busy ? `${link.label}・処理中` : link.label}</small>
-      {member.rules.readOnly && <span class="badge">読み取りだけ</span>}
+      {member.rules.readOnly && <span class="badge">読み取りのみ</span>}
       {!member.rules.attach && <span class="badge">添付不可</span>}
       {member.rules.role !== '' && <small class="role">{member.rules.role}</small>}
       {member.error !== null && <small class="bad error">直近の失敗：{member.error}</small>}
@@ -176,10 +176,8 @@ const Entry = ({ messages }: { messages: readonly [ShownMessage, ...ShownMessage
 
 const Timeline = ({ thread }: { thread: ChatLiveView['thread'] }) => (
   <ol class="timeline" data-part="timeline">
-    {thread.older && <li class="hint">古い発言は省いています（直近の 100 件を表示）。</li>}
-    {thread.messages.length === 0 && (
-      <li class="hint">まだ発言はありません。下の欄で宛先を選んで、指示を送ってください。</li>
-    )}
+    {thread.older && <li class="hint">直近の 100 件を表示しています。</li>}
+    {thread.messages.length === 0 && <li class="hint">宛先を選んで、指示を送ってください。</li>}
     {grouped(thread.messages).map((messages) => (
       <Entry messages={messages} />
     ))}
@@ -193,7 +191,7 @@ const ACTIVITY: Record<Activity, string> = {
   edit: 'ファイルを編集しています',
   execute: 'コマンドを実行しています',
   fetch: '情報を取得しています',
-  tool: '道具を使っています',
+  tool: 'ツールを使っています',
   answer: '回答を書いています',
 };
 
@@ -281,12 +279,12 @@ const MemberActions = ({ current }: { current: Current }) => (
   <div class="button-row">
     <button type="button" class="quiet sm" popovertarget="members">
       <Icon name="users" />
-      参加者を編集
+      参加者
     </button>
     {current.members.length > 0 && (
       <button type="button" class="quiet sm" popovertarget="rules">
         <Icon name="sliders" />
-        振る舞いを設定
+        エージェント設定
       </button>
     )}
   </div>
@@ -344,7 +342,7 @@ const Detail = ({
               このセッションに適用
             </button>
           </form>
-          <p class="muted">このセッションだけの指定です。次の処理から使います。</p>
+          <p class="muted">このセッションの次の依頼から使います。</p>
         </section>
       )}
       <section>
@@ -364,8 +362,8 @@ const Detail = ({
         </form>
         <p class="muted">
           {talk
-            ? '参加者どうしが、回答の @ と send で話します。利用枠を使います。1 つの指示から始まる受け渡しは 8 段、依頼は 20 件まで。'
-            : '端末は、あなたにだけ答えます。'}
+            ? 'エージェントどうしで相談できます。利用枠を使います（1 回の指示につき依頼 20 件まで）。'
+            : 'エージェントはあなたにだけ返信します。'}
         </p>
       </section>
       <section>
@@ -439,12 +437,10 @@ const DeleteModal = ({
     <ul class="effects">
       {impact.open > 0 && (
         <li>
-          <b>処理中・順番待ちの {impact.open} 件は止めます。</b>端末で済んだ編集やコマンドは戻りません。
+          <b>処理中・順番待ちの {impact.open} 件は中止します。</b>すでに行われた変更は戻りません。
         </li>
       )}
-      {impact.files > 0 && (
-        <li>ここだけで使っている添付ファイルは、ハブから消します。端末に取り寄せた分は残ります。</li>
-      )}
+      {impact.files > 0 && <li>添付ファイルも削除されます（端末に保存した分は残ります）。</li>}
       <li>端末とプロジェクトの登録は残ります。</li>
     </ul>
     <form method="post" action={action}>
@@ -477,16 +473,16 @@ const MemberModal = ({
   const registered = new Map(current.registered.map((project) => [project.address, project]));
   const choices = [...new Set([...registered.keys(), ...chosen])].sort();
   return (
-    <Modal id="members" title="参加者を編集" error={error} back={back}>
+    <Modal id="members" title="参加者" error={error} back={back}>
       {choices.length === 0 ? (
         <p>
-          登録された宛先がありません。<a href="/admin/machines">端末を追加</a>し、その端末で sympathy add
-          をして常駐を起こしてください。
+          宛先がありません。<a href="/admin/machines">端末を追加</a>して、sympathy add と sympathy daemon
+          を実行してください。
         </p>
       ) : (
         <form method="post" action={`/admin/chat/${current.workspace.id}/members`}>
           {current.thread !== null && <input type="hidden" name="session" value={current.thread.session.id} />}
-          <p class="muted">このワークスペースで指示を送る宛先を選びます。</p>
+
           <div class="choices">
             {choices.map((address) => {
               const project = registered.get(address);
@@ -517,14 +513,13 @@ const MemberModal = ({
             })}
           </div>
           <p class="muted">
-            作業するフォルダは、各端末で <code>sympathy add &lt;フォルダ&gt; --agent …</code>{' '}
-            をしたものです。ハブはパスを持ちません。
+            各端末で <code>sympathy add</code> したフォルダが並びます。
           </p>
           <div class="modal-actions">
             <button type="button" class="quiet" popovertarget="members" popovertargetaction="hide">
               やめる
             </button>
-            <button type="submit">参加者を保存</button>
+            <button type="submit">保存</button>
           </div>
         </form>
       )}
@@ -581,7 +576,7 @@ const ModelChoices = ({
   fallback: { model: string; effort: string };
 }) =>
   options === undefined && model === '' && effort === '' ? (
-    <p class="muted">端末から選択肢が届くと、モデルと思考の深さを選べます。</p>
+    <p class="muted">端末が接続すると、モデルを選べます。</p>
   ) : (
     <div class="chooses">
       <Choose
@@ -613,7 +608,7 @@ const RulesModal = ({
   back: string;
   admin: boolean;
 }) => (
-  <Modal id="rules" title="端末の振る舞い" error={error} back={back}>
+  <Modal id="rules" title="エージェント設定" error={error} back={back}>
     <form method="post" action={`/admin/chat/${current.workspace.id}/rules`}>
       {current.thread !== null && <input type="hidden" name="session" value={current.thread.session.id} />}
       <label for="rules-common">全員への指示</label>
@@ -634,12 +629,13 @@ const RulesModal = ({
             {!member.mine && <small class="muted">（{member.ownerName}の端末）</small>}
           </legend>
           <input type="hidden" name="member" value={member.address} />
+          <label for={`role:${member.address}`}>このワークスペースでの役割</label>
           <textarea
+            id={`role:${member.address}`}
             name={`role:${member.address}`}
             rows={2}
             maxlength={LIMITS.instructions}
-            aria-label={`${member.address} の役割と指示`}
-            placeholder={member.description === '' ? '役割と指示。例: レビューだけをする' : member.description}
+            placeholder="例: レビューだけをする"
           >
             {`\n${member.rules.role}`}
           </textarea>
@@ -653,20 +649,17 @@ const RulesModal = ({
           <label class="check">
             <input type="checkbox" name="readOnly" value={member.address} checked={member.rules.readOnly} />
             <span>
-              読み取りだけにする
-              {member.access === 'read' && <small class="muted">（端末の登録が読み取り専用です）</small>}
+              読み取りのみ
+              {member.access === 'read' && <small class="muted">（端末で読み取り専用に登録）</small>}
             </span>
           </label>
           <label class="check">
             <input type="checkbox" name="attach" value={member.address} checked={member.rules.attach} />
-            <span>ファイルの添付を許可する</span>
+            <span>ファイルの添付を許可</span>
           </label>
         </fieldset>
       ))}
-      <p class="muted">
-        このワークスペースの全セッションに、次の処理から適用します。権限は端末の登録より広げられません（書き込みを許すには、端末で
-        sympathy add --write）。
-      </p>
+      <p class="muted">次の依頼から、全セッションに適用します。書き込みの許可は、端末の登録で変えます。</p>
       <div class="modal-actions">
         <button type="button" class="quiet" popovertarget="rules" popovertargetaction="hide">
           やめる
@@ -727,7 +720,7 @@ const Compose = ({ current, form }: { current: Current; form: ChatForm }) => {
       <div class="compose">
         <p>指示を送るには、参加する宛先を選んでください。</p>
         <button type="button" popovertarget="members">
-          参加者を選ぶ
+          参加者を追加
         </button>
       </div>
     );
@@ -801,8 +794,8 @@ const Steps = ({ view, shell }: { view: ChatView; shell: Shell }) => {
   if (shell.nav.machines.length === 0) {
     return (
       <section>
-        <h2>まず、端末を追加します</h2>
-        <p>エージェントを動かす Mac ごとにキーを発行します。追加すると、接続の手順が出ます。</p>
+        <h2>端末を追加しましょう</h2>
+        <p>エージェントを動かす Mac を追加します。</p>
         <p>
           <a class="button sm" href="/admin/machines">
             端末を追加
@@ -815,7 +808,7 @@ const Steps = ({ view, shell }: { view: ChatView; shell: Shell }) => {
     <section class="narrow">
       <div class="section-head">
         <h2>
-          {view.workspaces.length === 0 && shell.viewer.admin ? '次に、ワークスペースを作ります' : 'ワークスペース'}
+          {view.workspaces.length === 0 && shell.viewer.admin ? 'ワークスペースを作りましょう' : 'ワークスペース'}
         </h2>
         {shell.viewer.admin && (
           <button type="button" class="sm" popovertarget="new-workspace">
@@ -826,10 +819,10 @@ const Steps = ({ view, shell }: { view: ChatView; shell: Shell }) => {
       </div>
       <p class="muted">
         {shell.viewer.admin
-          ? '開発する対象ごとに 1 つ作り、参加する宛先とセッション（話題）を選んで指示を送ります。'
+          ? 'プロジェクトごとに作り、セッションで指示を送ります。'
           : view.workspaces.length === 0
-            ? 'まだ招待されたワークスペースがありません。管理者に確かめてください。'
-            : '招待されたワークスペースです。自分の端末のプロジェクトは「参加者を編集」で足せます。'}
+            ? '参加しているワークスペースはありません。'
+            : '自分の端末は「参加者」から追加できます。'}
       </p>
       {view.workspaces.length > 0 && (
         <ul class="cards">

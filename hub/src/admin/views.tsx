@@ -1,4 +1,5 @@
 import type { PropsWithChildren } from 'hono/jsx';
+import { OWNER } from '../../../shared/protocol.ts';
 import type { AdminKey } from '../admin-keys.ts';
 import type { MachineView, Overview, ProjectUsage, ProjectView, Scope, ShownMessage } from '../hub.ts';
 import type { ConnectionKind, MessageState, MessageSummary } from '../store.ts';
@@ -21,6 +22,9 @@ const Short = ({ at }: { at: number }) => (
   </span>
 );
 
+/** 画面からの依頼の送り主は、内部の名前（`@owner`）で出さない */
+const party = (address: string): string => (address === OWNER ? '画面' : address);
+
 /** 常駐の時計とハブの時計がずれても、負の値は出さない */
 function duration(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
@@ -39,7 +43,7 @@ const CONNECTION: Record<ConnectionKind, string> = {
 };
 
 export const STATE: Record<MessageState, { label: string; tone: string }> = {
-  queued: { label: '保管中', tone: 'warn' },
+  queued: { label: '待機中', tone: 'warn' },
   running: { label: '処理中', tone: 'warn' },
   done: { label: '完了', tone: 'off' },
 };
@@ -94,7 +98,7 @@ export const LoginPage = ({ nonce, error }: { nonce: string; error: string | nul
       </div>
       <button type="submit">ログイン</button>
     </form>
-    <p class="muted">ハブの秘密 ADMIN_TOKEN に設定した文字列です。</p>
+    <p class="muted">ハブの ADMIN_TOKEN に設定した文字列です。</p>
   </Standalone>
 );
 
@@ -106,8 +110,8 @@ const MachineTable = ({ machines, now, owners }: { machines: MachineView[]; now:
         {owners && <th>持ち主</th>}
         <th>状態</th>
         <th>最終応答</th>
-        <th>接続・切断の時刻</th>
-        <th>常駐の版</th>
+        <th>接続・切断</th>
+        <th>バージョン</th>
         <th>他の端末への依頼</th>
       </tr>
     </thead>
@@ -132,7 +136,7 @@ const MachineTable = ({ machines, now, owners }: { machines: MachineView[]; now:
           <td data-label="時刻">
             <LinkChange machine={m} />
           </td>
-          <td data-label="常駐の版">{m.version ?? '—'}</td>
+          <td data-label="バージョン">{m.version ?? '—'}</td>
           <td class="keep" data-label="他への依頼">
             {m.reach ? <span class="badge warn">許可</span> : <span class="muted">不可</span>}
           </td>
@@ -148,7 +152,7 @@ const LinkChange = ({ machine }: { machine: MachineView }) =>
   ) : (
     <span>
       {machine.link === 'offline' ? '切断 ' : '接続 '}
-      <Time at={machine.changedAt} />
+      <Short at={machine.changedAt} />
     </span>
   );
 
@@ -161,11 +165,9 @@ const MachineSettings = ({ machine: m, now }: { machine: MachineView; now: numbe
         <span class={`badge ${LINK[m.link].tone}`}>{LINK[m.link].label}</span>
         {m.lastSeenAt !== null && <span class="muted">（最終応答 {duration(now - m.lastSeenAt)}前）</span>}
       </dd>
-      <dt>接続・切断</dt>
-      <dd>
-        <LinkChange machine={m} />
-      </dd>
-      <dt>常駐の版</dt>
+      <dt>{m.link === 'offline' ? '切断した時刻' : '接続した時刻'}</dt>
+      <dd>{m.changedAt === null ? '—' : <Short at={m.changedAt} />}</dd>
+      <dt>バージョン</dt>
       <dd>{m.version ?? '—'}</dd>
       <dt>追加日</dt>
       <dd>{jst(m.createdAt).slice(0, 10)}</dd>
@@ -192,15 +194,15 @@ const MachineSettings = ({ machine: m, now }: { machine: MachineView; now: numbe
 const OwnSettings = ({ machine: m }: { machine: MachineView }) => (
   <>
     <section class="setting">
-      <h3>機械のキー</h3>
-      <p class="muted">いまのキーは {jst(m.keyAt).slice(0, 10)} から使っています。</p>
+      <h3>端末のキー</h3>
+      <p class="muted">発行日 {jst(m.keyAt).slice(0, 10)}</p>
       <form method="post" action={`/admin/machines/${m.name}/rotation`} data-autosubmit>
-        <label for="days">自動で入れ替える間隔</label>
+        <label for="days">自動更新</label>
         <div class="button-row">
           <select id="days" name="days">
             {[...new Set([7, 30, 90, 0, m.rotateDays])].map((days) => (
               <option value={days} selected={days === m.rotateDays}>
-                {days === 0 ? '自動で替えない' : `${days} 日ごと`}
+                {days === 0 ? 'しない' : `${days} 日ごと`}
               </option>
             ))}
           </select>
@@ -228,10 +230,7 @@ const OwnSettings = ({ machine: m }: { machine: MachineView }) => (
           {m.reach ? '許可' : '不可'}
         </button>
       </form>
-      <p class="muted">
-        この端末の CLI（sympathy
-        send）やエージェントが、別の端末へ依頼するための許可です。キーが漏れると、この許可の分だけ他の端末を操作されます。画面のセッションの中のエージェントどうしの会話は、各セッションの設定で決めます。
-      </p>
+      <p class="muted">この端末のコマンドやエージェントから、他の端末へ依頼できます。</p>
     </section>
     <section class="setting">
       <h3>ワークスペースの操作</h3>
@@ -248,15 +247,11 @@ const OwnSettings = ({ machine: m }: { machine: MachineView }) => (
           {m.manage ? '許可' : '不可'}
         </button>
       </form>
-      <p class="muted">
-        この端末の CLI
-        から、ワークスペースとセッションを作り、参加者・指示・役割を変えられるようにします。他の端末のエージェントが従う指示を書き換えられる許可です。端末の追加・キー・許可と、削除はできません。
-      </p>
+      <p class="muted">この端末のコマンドから、ワークスペースを作成・設定できます。他の端末への指示も変えられます。</p>
     </section>
     <Modal id="rekey" title={`端末 ${m.name} のキーを再発行しますか`}>
       <p>
-        いまのキーはすぐ無効になり、新しいキーで sympathy login
-        するまで接続できません。この端末が送った未完了の依頼は取り消します。名前・プロジェクト・参加の設定は残ります。
+        いまのキーはすぐ無効になり、新しいキーでログインするまで接続できません。この端末が送った未完了の依頼は取り消されます。
       </p>
       <form class="modal-actions" method="post" action={`/admin/machines/${m.name}/rekey`}>
         <button type="button" class="quiet" popovertarget="rekey" popovertargetaction="hide">
@@ -285,10 +280,10 @@ const ProjectTable = ({ projects, now }: { projects: ProjectView[]; now: number 
         <th>宛先</th>
         <th>役割</th>
         <th>エージェント</th>
-        <th>アクセス</th>
+        <th>権限</th>
         <th>状態</th>
         <th>待ち</th>
-        <th>直近の失敗</th>
+        <th>直近のエラー</th>
       </tr>
     </thead>
     <tbody>
@@ -301,8 +296,10 @@ const ProjectTable = ({ projects, now }: { projects: ProjectView[]; now: number 
           </td>
           <td data-label="役割">{p.description === '' ? <span class="muted">—</span> : p.description}</td>
           <td data-label="エージェント">{p.agent}</td>
-          <td data-label="アクセス">
-            <span class={`badge ${p.access === 'write' ? 'warn' : 'off'}`}>{p.access}</span>
+          <td data-label="権限">
+            <span class={`badge ${p.access === 'write' ? 'warn' : 'off'}`}>
+              {p.access === 'write' ? '読み書き' : '読み取り'}
+            </span>
           </td>
           <td data-label="状態">
             <Work status={p.status} now={now} />
@@ -310,7 +307,7 @@ const ProjectTable = ({ projects, now }: { projects: ProjectView[]; now: number 
           <td class="keep" data-label="待ち">
             {p.status === null ? '—' : `${p.status.queued} 件`}
           </td>
-          <td data-label="直近の失敗">
+          <td data-label="直近のエラー">
             {p.status?.error == null ? <span class="muted">—</span> : <span class="bad">{p.status.error}</span>}
           </td>
         </tr>
@@ -327,7 +324,10 @@ const ProjectDetail = ({ project: p, usage, now }: { project: ProjectView; usage
       <dd>{p.description === '' ? <span class="muted">—</span> : p.description}</dd>
       <dt>エージェント</dt>
       <dd>
-        {p.agent} <span class={`badge ${p.access === 'write' ? 'warn' : 'off'}`}>{p.access}</span>
+        {p.agent}{' '}
+        <span class={`badge ${p.access === 'write' ? 'warn' : 'off'}`}>
+          {p.access === 'write' ? '読み書き' : '読み取り'}
+        </span>
       </dd>
       <dt>状態</dt>
       <dd>
@@ -336,7 +336,7 @@ const ProjectDetail = ({ project: p, usage, now }: { project: ProjectView; usage
       </dd>
       {p.status?.error != null && (
         <>
-          <dt>直近の失敗</dt>
+          <dt>直近のエラー</dt>
           <dd class="bad">{p.status.error}</dd>
         </>
       )}
@@ -350,7 +350,7 @@ const ProjectDetail = ({ project: p, usage, now }: { project: ProjectView; usage
           {usage.workspaces.map((w) => (
             <li>
               <a href={`/admin/chat/${w.id}`}>{w.name}</a>
-              {w.readOnly && <span class="badge off">読むだけ</span>}
+              {w.readOnly && <span class="badge off">読み取りのみ</span>}
               {w.role !== '' && <span class="muted">{w.role}</span>}
             </li>
           ))}
@@ -360,16 +360,16 @@ const ProjectDetail = ({ project: p, usage, now }: { project: ProjectView; usage
     <section class="setting">
       <h3>最近の依頼</h3>
       {usage.recent.length === 0 ? (
-        <p class="muted">ありません（完了した依頼は 30 日で消えます）。</p>
+        <p class="muted">ありません。</p>
       ) : (
         <ul class="plain recent">
           {usage.recent.map((r) => (
             <li>
               <a href={`/admin/messages/${r.id}`}>
-                <Time at={r.createdAt} />
+                <Short at={r.createdAt} />
               </a>
               <Result state={r.state} ok={r.ok} />
-              <span class="muted">{r.from} から</span>
+              <span class="muted">{party(r.from)} から</span>
               <p>{r.excerpt}</p>
             </li>
           ))}
@@ -399,13 +399,13 @@ const AddMachine = ({ error }: { error: string | null }) => (
         name="name"
         placeholder="例: macbook"
         pattern="[a-z0-9][a-z0-9_\-]{0,31}"
-        title="英小文字か数字で始め、英小文字・数字・_・- の 32 文字まで"
+        title="半角の英小文字・数字・_・-（32 文字まで）"
         autocapitalize="none"
         autocomplete="off"
         required
         autofocus
       />
-      <p class="muted">英小文字か数字で始め、英小文字・数字・_・- の 32 文字まで。</p>
+      <p class="muted">半角の英小文字・数字・_・-（32 文字まで）</p>
       <div class="modal-actions">
         <a class="button quiet" href="/admin">
           やめる
@@ -418,10 +418,7 @@ const AddMachine = ({ error }: { error: string | null }) => (
 
 const Revoke = ({ name }: { name: string }) => (
   <Modal id="revoke" title={`端末 ${name} を失効しますか`} open back={`/admin/machines/${name}`}>
-    <p>
-      キーを無効にして、接続を閉じます。{name} 宛ての未完了の依頼は、失敗の返信になります。{name}{' '}
-      が送った未完了の依頼は、取り消して消します。元に戻せません。
-    </p>
+    <p>接続を切り、キーを無効にします。{name} の未完了の依頼は取り消されます。元に戻せません。</p>
     <form class="modal-actions" method="post" action={`/admin/machines/${name}/revoke`}>
       <a class="button quiet" href={`/admin/machines/${name}`}>
         やめる
@@ -583,23 +580,18 @@ export const OverviewPage = ({
         </a>
       </div>
       {data.machines.length === 0 ? (
-        <p>まだ端末がありません。「端末を追加」で名前を付けると、接続の手順とキーが出ます。</p>
+        <p>まだ端末がありません。</p>
       ) : (
         <>
           <MachineTable machines={data.machines} now={data.now} owners={data.machines.some((m) => !m.mine)} />
-          <p class="muted">
-            サービストークン（Cloudflare Access）：
-            {access
-              ? 'このハブは、端末の接続に要求しています。各端末で sympathy access-token をしてください。'
-              : '要求していません（機械のキーだけ）。使うときは、配備の設定を足します。'}
-          </p>
+          {access && <p class="muted">端末の接続には、サービストークンも必要です（sympathy access-token）。</p>}
         </>
       )}
     </section>
     <section>
       <h2>プロジェクト</h2>
       {data.projects.length === 0 ? (
-        <p class="muted">登録されたプロジェクトはありません。各端末で sympathy add をして、常駐を起こしてください。</p>
+        <p class="muted">まだありません。端末で sympathy add と sympathy daemon を実行します。</p>
       ) : (
         <ProjectTable projects={data.projects} now={data.now} />
       )}
@@ -623,7 +615,7 @@ export const OverviewPage = ({
             {data.events.map((event) => (
               <tr>
                 <td data-label="時刻">
-                  <Time at={event.at} />
+                  <Short at={event.at} />
                 </td>
                 <td data-label="端末">{event.machine}</td>
                 <td data-label="出来事">{CONNECTION[event.kind]}</td>
@@ -633,7 +625,7 @@ export const OverviewPage = ({
         </table>
       )}
     </section>
-    {dialog === undefined && <p class="muted">この画面は 10 秒ごとに読み直します。</p>}
+
     {dialog?.kind === 'add' && <AddMachine error={dialog.error} />}
     {dialog?.kind === 'project' && <ProjectDetail project={dialog.project} usage={dialog.usage} now={data.now} />}
     {dialog?.kind === 'machine' && <MachineSettings machine={dialog.machine} now={data.now} />}
@@ -665,7 +657,7 @@ export const KeyPage = ({
   >
     <section>
       <h2>1. キーをコピーする</h2>
-      <p class="bad">このキーは今だけ表示します。画面を離れると、二度と表示できません。</p>
+      <p class="bad">このキーは今しか表示されません。</p>
       <pre class="secret" data-copy>
         {machineKey}
       </pre>
@@ -676,12 +668,10 @@ export const KeyPage = ({
       <pre data-copy>{`pbpaste | sympathy login ${origin} && pbcopy </dev/null`}</pre>
     </section>
     {rekeyed ? (
-      <p>
-        前のキーは無効になりました。login すると、動いている常駐はそのままつなぎ直します。登録と設定は残っています。
-      </p>
+      <p>前のキーは無効です。ログインすると再接続します。</p>
     ) : (
       <section>
-        <h2>3. プロジェクトを登録して、常駐を起こす</h2>
+        <h2>3. プロジェクトを登録して起動する</h2>
         <pre data-copy>{'sympathy add <フォルダ> --agent claude\nsympathy daemon'}</pre>
       </section>
     )}
@@ -703,7 +693,7 @@ export const MessagesPage = ({
   <Page
     shell={shell}
     here={{ section: 'history' }}
-    title={scopeName(shell.nav, scope) ?? 'メッセージの履歴'}
+    title={scopeName(shell.nav, scope) ?? '履歴'}
     tools={scope === null ? undefined : <Tabs scope={scope} view="history" />}
   >
     <ScopeFilter nav={shell.nav} path="/admin/messages" scope={scope} />
@@ -721,7 +711,6 @@ export const MessagesPage = ({
               <th>宛先</th>
               <th>種類</th>
               <th>状態</th>
-              <th>深さ</th>
             </tr>
           </thead>
           <tbody>
@@ -729,25 +718,24 @@ export const MessagesPage = ({
               <tr>
                 <td data-label="時刻">
                   <a href={`/admin/messages/${m.id}`}>
-                    <Time at={m.createdAt} />
+                    <Short at={m.createdAt} />
                   </a>
                 </td>
-                <td data-label="送り主">{m.from}</td>
-                <td data-label="宛先">{m.to}</td>
+                <td data-label="送り主">{party(m.from)}</td>
+                <td data-label="宛先">{party(m.to)}</td>
                 <td data-label="種類">
                   <Kind kind={m.kind} ok={m.ok} />
                 </td>
                 <td data-label="状態">
                   <State state={m.state} />
                 </td>
-                <td data-label="深さ">{m.hop}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
     </section>
-    <p class="muted">新しい順に 100 件まで表示します。完了したメッセージは 30 日で消えます。</p>
+    <p class="muted">直近の 100 件を表示します。完了したものは 30 日で削除されます。</p>
   </Page>
 );
 
@@ -771,7 +759,7 @@ export const MessagePage = ({ shell, message }: { shell: Shell; message: ShownMe
         <dd>
           <State state={message.state} />
         </dd>
-        <dt>深さ</dt>
+        <dt>受け渡し</dt>
         <dd>{message.hop}</dd>
         {message.replyTo !== null && (
           <>
@@ -809,8 +797,8 @@ export const MessagePage = ({ shell, message }: { shell: Shell; message: ShownMe
     <Modal id="delete" title="このメッセージを削除しますか">
       <p>
         {message.state === 'done'
-          ? '本文と記録を消します。元に戻せません。'
-          : '未完了の依頼を削除すると、宛先に取り消しを送ります。送り主への返信は作られません。処理中に行われた変更は戻りません。'}
+          ? '本文と記録を削除します。元に戻せません。'
+          : '宛先の処理を中止します。返信は届きません。すでに行われた変更は戻りません。'}
       </p>
       <form class="modal-actions" method="post" action={`/admin/messages/${message.id}/delete`}>
         <button type="button" class="quiet" popovertarget="delete" popovertargetaction="hide">

@@ -299,7 +299,7 @@ describe('断る指示と失敗', () => {
     await b.client.delivered();
     await hub.admin(`/admin/machines/${b.name}/revoke`, {});
     const html = await live(path);
-    expect(bodies(html)).toEqual(['instruction', '宛先の機械が失効したため、処理できませんでした。']);
+    expect(bodies(html)).toEqual(['instruction', '宛先の端末が失効したため、処理できませんでした。']);
     expect(html).toContain('失敗');
     // 参加の登録も消える：同じ名前で作った端末が、参加を引き継がない
     expect(html).not.toContain(`data-address="${lib}"`);

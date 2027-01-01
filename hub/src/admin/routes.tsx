@@ -64,7 +64,7 @@ admin.use('*', async (c, next) => {
   if (c.req.method === 'POST' && c.req.header('Origin') !== new URL(c.req.url).origin) {
     return c.html(
       <NoticePage nonce={c.get('nonce')} title="操作を受け付けませんでした">
-        別のサイトからの送信は受け付けません。管理画面を開き直してから操作してください。
+        画面を開き直して、もう一度操作してください。
       </NoticePage>,
       403,
     );
@@ -122,15 +122,10 @@ admin.get('/machines', (c) => addMachinePage(c, null, 200));
 admin.post('/machines', async (c) => {
   const { name } = await c.req.parseBody();
   if (!isName(name)) {
-    return addMachinePage(c, '名前は、英小文字か数字で始め、英小文字・数字・_・- の 32 文字までにしてください。', 400);
+    return addMachinePage(c, '名前は半角の英小文字・数字・_・-（32 文字まで）にしてください。', 400);
   }
   const key = await hubOf(c.env).addMachine(c.get('person'), name);
-  if (key === null)
-    return addMachinePage(
-      c,
-      `名前 ${name} は使えません（使用中か、別の人が使っていました）。別の名前にしてください。`,
-      409,
-    );
+  if (key === null) return addMachinePage(c, `名前 ${name} は使えません。別の名前にしてください。`, 409);
   // キーを URL に残さないよう、移動せずにこの応答で一度だけ見せる
   return c.html(<KeyPage shell={await shellOf(c)} name={name} machineKey={key} origin={new URL(c.req.url).origin} />);
 });

@@ -24,12 +24,12 @@ async function table(heading: string): Promise<string[]> {
 const row = async (heading: string, first: string): Promise<string> =>
   (await table(heading)).find((r) => r.startsWith(`${first} `)) ?? '';
 
-/** 新しい順の、この機械の出来事。行は「日付 時刻 JST 機械 出来事」 */
+/** 新しい順の、この端末の出来事。行は「月/日 時刻 端末 出来事」 */
 const history = async (name: string): Promise<string[]> =>
   (await table('接続の履歴'))
     .map((r) => r.split(' '))
-    .filter((cells) => cells[3] === name)
-    .map((cells) => cells[4] ?? '');
+    .filter((cells) => cells[2] === name)
+    .map((cells) => cells[3] ?? '');
 
 const storage = () => hub.server.getWorker().getDurableObjectStorage('HUB', { name: 'hub' });
 
@@ -128,7 +128,7 @@ describe('端末の監視', () => {
     const description = '<i>API の担当</i>';
     await client.register([{ name: 'api', agent: 'codex', access: 'write', description }]);
     expect((await client.peers()).find((p) => p.address === `${name}/api`)?.description).toBe(description);
-    expect(await row('プロジェクト', `${name}/api`)).toContain('&lt;i&gt;API の担当&lt;/i&gt; codex write');
+    expect(await row('プロジェクト', `${name}/api`)).toContain('&lt;i&gt;API の担当&lt;/i&gt; codex 読み書き');
   });
 
   it('接続はあっても 90 秒応答がなければ「応答なし」で、ping が来れば戻る', async () => {

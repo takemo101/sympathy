@@ -226,7 +226,7 @@ const STALE_MS = 90_000;
 const LOST =
   '常駐プログラムが処理中の依頼を失ったため、失敗にしました。二重の実行を避けるため、再実行はしていません。必要なら、もう一度送ってください。';
 const UNREGISTERED = '宛先のプロジェクトが登録から消えたため、処理できませんでした。';
-const REVOKED = '宛先の機械が失効したため、処理できませんでした。';
+const REVOKED = '宛先の端末が失効したため、処理できませんでした。';
 
 const unknownPeer = (to: string): Rejection => ({
   code: 'unknown_peer',
@@ -327,7 +327,7 @@ export class Hub extends DurableObject<Env> {
       machine = this.store.promoteKey(await sha256Hex(key), now);
       if (machine !== null) this.store.recordEvent(machine, 'rotated', now);
     }
-    if (machine === null) return new Response('機械のキーが無効です', { status: 401 });
+    if (machine === null) return new Response('端末のキーが無効です', { status: 401 });
 
     const replaced = this.sockets(machine);
     for (const old of replaced) drop(old, CLOSE_REPLACED, 'replaced');

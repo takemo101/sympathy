@@ -53,6 +53,6 @@ describe('Access のサービストークンを要求するハブ', () => {
   });
 
   it('管理画面はこれまでどおりで、要求していることを表示する', async () => {
-    expect(await (await hub.admin('/admin')).text()).toContain('このハブは、端末の接続に要求しています');
+    expect(await (await hub.admin('/admin')).text()).toContain('端末の接続には、サービストークンも必要です');
   });
 });

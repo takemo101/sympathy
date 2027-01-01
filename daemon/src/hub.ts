@@ -178,10 +178,10 @@ export function connectHub(
     handlers.onDown();
     if (code === CLOSE_REPLACED) {
       stopped = true;
-      handlers.onFatal('同じ機械の別の常駐プログラムがハブに接続したので、終了します');
+      handlers.onFatal('同じ端末の別の常駐プログラムがハブに接続したので、終了します');
     } else if (code === CLOSE_REVOKED) {
       stopped = true;
-      handlers.onFatal('機械のキーが失効しました。管理画面で追加し直して、sympathy login してください');
+      handlers.onFatal('端末のキーが失効しました。管理画面で追加し直して、sympathy login してください');
     } else {
       if (!reported)
         console.error(

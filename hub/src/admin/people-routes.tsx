@@ -14,13 +14,22 @@ export const people = new Hono<AdminEnv>();
 people.use('/people/*', async (c, next) => (multiUser(c.env) ? next() : notFound(c)));
 people.use('/invite/*', async (c, next) => (multiUser(c.env) ? next() : notFound(c)));
 
-people.get('/people', async (c) =>
-  c.html(<PeoplePage shell={await shellOf(c)} data={await hubOf(c.env).peopleList()} />),
-);
+/** 一覧。`?person=` があれば、その人の設定を開く */
+people.get('/people', async (c) => {
+  const data = await hubOf(c.env).peopleList();
+  const email = c.req.query('person');
+  const selected = data.people.find((p) => p.email === email);
+  if (email !== undefined && selected === undefined) return notFound(c);
+  return c.html(<PeoplePage shell={await shellOf(c)} data={data} selected={selected} />);
+});
 
 people.post('/people/invite', async (c) => {
   const workspaces = (await c.req.formData()).getAll('workspace').map(String);
-  if (workspaces.length === 0) return c.redirect('/admin/people', 303);
+  if (workspaces.length === 0) {
+    const data = await hubOf(c.env).peopleList();
+    const error = 'ワークスペースを 1 つ以上選んでください。';
+    return c.html(<PeoplePage shell={await shellOf(c)} data={data} inviteError={error} />, 400);
+  }
   const secret = await hubOf(c.env).createInvite(workspaces);
   const link = `${new URL(c.req.url).origin}/admin/invite/${secret}`;
   return c.html(<InvitePage shell={await shellOf(c)} link={link} />);
@@ -66,7 +75,7 @@ people.get('/invite/:secret', async (c) => {
   if (c.get('person') === ADMIN)
     return c.html(notice('招待リンク', 'あなたは管理者です。招待する人に送ってください。'));
   if (invite?.claim?.email === email) {
-    return c.html(notice('承認を待っています', '管理者が確かめると、使えるようになります。'));
+    return c.html(notice('承認を待っています', '管理者の承認後に使えます。'));
   }
   if (invite === null || invite.claim !== null) {
     return c.html(

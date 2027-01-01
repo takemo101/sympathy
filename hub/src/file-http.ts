@@ -63,7 +63,7 @@ async function machineOf(env: Env, request: Request): Promise<string | null> {
   return key === undefined ? null : hubOf(env).machineOfKey(key);
 }
 
-const unauthorized = () => fail(401, 'unauthorized', '機械のキーが無効です');
+const unauthorized = () => fail(401, 'unauthorized', '端末のキーが無効です');
 
 export async function uploadFromMachine(env: Env, request: Request): Promise<Response> {
   const machine = await machineOf(env, request);
