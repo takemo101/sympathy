@@ -62,7 +62,7 @@ export class HubShared {
 
   /** 見えないか、その名前がなければ null */
   versions(person: Person, workspace: string, name: string): SharedVersion[] | null {
-    const versions = this.sees(person, workspace) ? this.sharedStore.versions(workspace, name) : [];
+    const versions = this.sees(person, workspace) ? this.sharedStore.versions(workspace, name.normalize('NFC')) : [];
     return versions.length === 0 ? null : versions;
   }
 
@@ -106,6 +106,8 @@ export class HubShared {
     fileId: string,
     base: number | null,
   ): Promise<SharedSaved | null> {
+    // 保管した名前は NFC（file-http.ts）
+    name = name.normalize('NFC');
     const file = this.fileStore.find(fileId, Date.now());
     // 他人のもの・発言の添付・すでにある版は、版にしないし、捨てもしない
     if (
@@ -162,7 +164,7 @@ export class HubShared {
   /** 全部の版を消す。管理者だけ */
   async delete(person: Person, workspace: string, name: string): Promise<boolean> {
     if (person !== ADMIN) return false;
-    const files = this.sharedStore.remove(workspace, name);
+    const files = this.sharedStore.remove(workspace, name.normalize('NFC'));
     await this.files.discardFiles(files);
     return files.length > 0;
   }

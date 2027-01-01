@@ -37,7 +37,7 @@ export function attachments(form: HTMLFormElement): Attachments {
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'ghost sm';
-    remove.textContent = '外す';
+    remove.textContent = '×';
     remove.setAttribute('aria-label', `${file.name} を外す`);
     remove.addEventListener('click', () => {
       picked.delete(item);

@@ -321,7 +321,7 @@ fieldset.picks legend{font-weight:600;padding:0;margin-bottom:var(--s1)}
 .pick:hover{background:var(--paper-3);color:var(--ink)}
 .pick input{position:absolute;opacity:0;width:1px;height:1px;padding:0}
 .pick:focus-within{outline:2px solid var(--accent);outline-offset:2px}
-.picked{display:flex;flex-wrap:wrap;gap:var(--s2);list-style:none;margin:0;padding:0 var(--s3);font-size:.82rem;max-height:6rem;overflow-y:auto}
+.picked{display:flex;flex-wrap:wrap;gap:var(--s2);list-style:none;margin:0;padding:0 var(--s3);font-size:.82rem;max-height:9rem;overflow-y:auto}
 .picked:not(:empty){padding-bottom:var(--s1)}
 .compose .recipients-note,.compose .note{margin:var(--s2) 0 0;color:var(--warn);font-size:.8rem}
 .compose .recipients-note.quiet{color:var(--ink-2)}
@@ -331,7 +331,10 @@ fieldset.picks legend{font-weight:600;padding:0;margin-bottom:var(--s1)}
 .mentions small{color:var(--ink-2);white-space:nowrap}
 .mentions .role{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mentions b{min-width:0;overflow-wrap:anywhere}
-.compose .shared-note{margin:var(--s2) 0 0;color:var(--ink-2);font-size:.8rem;overflow-wrap:anywhere}
+.picked li.ref{border-color:var(--accent);background:var(--accent-soft)}
+.picked li.ref i{color:var(--accent);font-style:normal;font-weight:700}
+.picked li.ref small{white-space:nowrap}
+.picked li.over{border-color:var(--warn);color:var(--warn)}
 .rcpt{display:inline-flex;gap:var(--s1);align-items:center}
 .bar .rename{margin-left:calc(-1 * var(--s2))}
 .ident{font-size:.75rem;overflow-wrap:anywhere}
@@ -346,7 +349,7 @@ fieldset.picks legend{font-weight:600;padding:0;margin-bottom:var(--s1)}
 .picked li{display:flex;gap:var(--s2);align-items:center;min-width:0;max-width:100%;border:1px solid var(--rule);background:var(--paper);border-radius:99px;padding:var(--s1) var(--s3);overflow-wrap:anywhere}
 .picked label{display:flex;gap:var(--s2);align-items:center;min-width:0;margin:0;font-weight:400}
 .picked input{width:auto}
-.picked button{min-height:0;margin:0}
+.picked button{min-height:0;margin:0 calc(-1 * var(--s2)) 0 0;padding:0 var(--s2);font-size:1.05rem;line-height:1.2}
 
 .files{display:flex;flex-wrap:wrap;gap:var(--s3);list-style:none;margin:var(--s2) 0 0;padding:0;font-size:.82rem}
 .files li{display:flex;flex-direction:column;gap:var(--s1);min-width:0;max-width:min(100%,24rem);overflow-wrap:anywhere}

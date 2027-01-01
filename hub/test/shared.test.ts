@@ -112,6 +112,18 @@ describe('版', () => {
     expect(await list(a.key, workspace)).toMatchObject([{ version: 1 }]);
   });
 
+  it('macOS の分かれた濁点（NFD）の名前は、打った名前（NFC）と同じものになる', async () => {
+    const { a, workspace } = await room();
+    const decomposed = 'ロゴ.md'.normalize('NFD');
+    const first = await save(a.key, workspace, decomposed, null);
+    expect(first.status).toBe(201);
+    expect((await list(a.key, workspace)).map((f) => f.name)).toEqual(['ロゴ.md'.normalize('NFC')]);
+    // 見た目が同じ名前を、別のファイルにしない
+    expect((await save(a.key, workspace, 'ロゴ.md'.normalize('NFC'), null)).status).toBe(409);
+    const query = new URLSearchParams({ workspace, name: decomposed }).toString();
+    expect((await api(a.key, `/v1/shared/file?${query}`)).status).toBe(200);
+  });
+
   it('古い版は残す数を超えたら捨てる', async () => {
     const { a, workspace } = await room();
     const ids: string[] = [];

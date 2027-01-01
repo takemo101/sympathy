@@ -76,6 +76,8 @@
 | `POST /v1/files?project=<登録名か @cli>&name=<名前>`（本文はファイルそのもの。`Content-Length` 必須） | 201 `{id,name,size,type}` |
 | `GET /v1/files/<id>` | 200 中身。なければ 404 |
 
+ハブは `name` を Unicode の NFC に揃えて保管する。
+
 失敗は `{"error":<code>,"message":<利用者向けの文>}`：401 `unauthorized`・400 `bad_frame`／`unknown_project`・404 `not_found`・411 `length_required`・413 `too_large`・507 `storage_full`。取り寄せは、その端末の持ち主に見える発言の添付と、その端末あて・発のものに限る。
 
 `send` と `done` の `files` は、その機械が送ったファイルの ID。知らない・消えた ID は、`send` では `unknown_file` で断り、`done` では落とす（回答は失わない）。`message.files` は `{id,name,size,type}` の配列で、返信にも持ち主への発言にも付く。共有ファイル（F31）の版には `version` も付く。共有ファイルの版は `send`・`done` の `files` に指定できず、依頼の本文の `#<名前>` で添える。

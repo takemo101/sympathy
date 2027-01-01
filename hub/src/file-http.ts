@@ -19,7 +19,8 @@ const notFound = () => fail(404, 'not_found', 'ファイルは削除されたか
 
 /** 本文がファイルそのものの POST を保管する。先に使用量を予約し、保存に失敗したら戻す */
 export async function receiveFile(env: Env, request: Request, uploader: Address, person = ''): Promise<Response> {
-  const name = new URL(request.url).searchParams.get('name');
+  // macOS のファイル名は、濁点が分かれた形（NFD）で届くことがある。打った名前と一致するように揃える
+  const name = new URL(request.url).searchParams.get('name')?.normalize('NFC') ?? null;
   if (!isFileName(name)) {
     return fail(400, 'bad_frame', '使えないファイル名です（区切り・制御文字・先頭の . を含められません）');
   }

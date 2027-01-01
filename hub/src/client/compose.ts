@@ -1,6 +1,8 @@
 // 入力欄の宛先（複数）と、`@` で選ぶメンション、`#` で選ぶ共有ファイル（F31）。
 // 宛先の正本は、フォームのチェックボックス。本文のメンションは、それに印を付ける
-import { mentionsIn, sharedRefsIn } from '../../../shared/mention.ts';
+
+import { mentionsIn, sharedRefsIn, withoutSharedRef } from '../../../shared/mention.ts';
+import { LIMITS } from '../../../shared/protocol.ts';
 import { typingMention, typingShared } from './mention.ts';
 
 export interface Draft {
@@ -60,7 +62,10 @@ export function composer(form: HTMLFormElement): Composer {
   const at = form.querySelector('.at') as HTMLButtonElement;
   const send = form.querySelector('button[type="submit"]') as HTMLButtonElement;
   const status = form.querySelector('.recipients-note') as HTMLElement;
-  const attaching = form.querySelector('.shared-note') as HTMLElement;
+  /** 添えるもののチップの列（上げたファイルと、本文の `#名前`） */
+  const picked = form.querySelector('.picked') as HTMLElement;
+  /** いま出している `#名前` のチップ（同じなら作り直さない） */
+  let shownRefs = '';
   /** 本文のメンションで入れた宛先 */
   const mentioned = new Set<string>();
   const excluded = new Set<string>();
@@ -84,21 +89,44 @@ export function composer(form: HTMLFormElement): Composer {
 
   const chosen = () => boxes.filter((box) => box.checked).map((box) => box.value);
 
-  /** 本文の `#名前` で添わる共有ファイル */
+  /** 本文の `#名前` で添わる共有ファイルを、添付と同じ列にチップで出す */
   const showShared = () => {
     const files = sharedFiles();
-    const refs = sharedRefsIn(
-      body.value,
-      files.map((f) => f.name),
-    );
-    const versions = new Map(files.map((f) => [f.name, f.version]));
-    const text =
-      refs.length === 0
-        ? ''
-        : `添える共有ファイル：${refs.map((name) => `${name}（版 ${versions.get(name)}）`).join('、')}`;
-    // 同じ文は書き直さない（打つたびに読み上げない）
-    if (attaching.textContent !== text) attaching.textContent = text;
-    attaching.hidden = text === '';
+    const names = files.map((f) => f.name);
+    const refs = sharedRefsIn(body.value, names).map((name) => files.find((f) => f.name === name));
+    const total = refs.length + picked.querySelectorAll('li:not([data-ref])').length;
+    const key = JSON.stringify([refs, total > LIMITS.files]);
+    // 打つたびに作り直すと、読み上げとフォーカスが飛ぶ
+    if (key === shownRefs) return;
+    shownRefs = key;
+    for (const old of picked.querySelectorAll('li[data-ref]')) old.remove();
+    const chips = refs.map((file) => {
+      const item = element('li', '', 'ref');
+      item.dataset.ref = file?.name ?? '';
+      const remove = element('button', '×', 'ghost sm') as HTMLButtonElement;
+      remove.type = 'button';
+      remove.setAttribute('aria-label', `${file?.name} を外す`);
+      remove.addEventListener('click', () => {
+        body.value = withoutSharedRef(body.value, names, file?.name ?? '');
+        body.dispatchEvent(new Event('input', { bubbles: true }));
+        body.focus();
+      });
+      item.append(
+        element('i', '#'),
+        element('span', file?.name ?? ''),
+        element('small', `版 ${file?.version}・${file?.size}`, 'muted'),
+        remove,
+      );
+      return item;
+    });
+    if (total > LIMITS.files) {
+      const over = element('li', `添付は、共有ファイルと合わせて ${LIMITS.files} 個までです`, 'over');
+      over.dataset.ref = '';
+      over.setAttribute('role', 'alert');
+      // 列が溢れて隠れないように、先頭に出す
+      chips.unshift(over);
+    }
+    picked.prepend(...chips);
   };
 
   const update = () => {
@@ -261,6 +289,9 @@ export function composer(form: HTMLFormElement): Composer {
     else return;
     event.preventDefault();
   });
+
+  // ファイルを添えたり外したりしたら、上限の表示を直す
+  new MutationObserver(showShared).observe(picked, { childList: true });
 
   at.hidden = false;
   at.addEventListener('pointerdown', (event) => event.preventDefault());

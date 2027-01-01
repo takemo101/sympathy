@@ -44,7 +44,8 @@ shared.get('/', async (c) => {
 shared.get('/file', async (c) => {
   const files = await filesOf(c);
   if (files === null) return notFound(c);
-  const found = files.find((f) => f.name === c.req.query('name'));
+  const wanted = c.req.query('name')?.normalize('NFC');
+  const found = files.find((f) => f.name === wanted);
   if (found === undefined) return fail(c, 404, 'not_found', 'その名前の共有ファイルはありません');
   const { name, version, fileId: id, size, type } = found;
   return c.json({ name, version, file: { id, name, size, type, version } });

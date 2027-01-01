@@ -95,7 +95,6 @@ export const Compose = ({
           </button>
         </div>
       </div>
-      <p class="shared-note" role="status" hidden />
       <p class="recipients-note" role="status" hidden />
       <p class="note" role="status" hidden />
     </form>
