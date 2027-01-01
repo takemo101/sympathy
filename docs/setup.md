@@ -2,7 +2,7 @@
 
 ハブを Cloudflare に配備し、各 Mac をつないで使い始めるまでの手順。仕様は [features/](features/)、開発者向けは[開発手順](development.md)。
 
-Cloudflare への配備と Access の設定は、**実際の Cloudflare ではまだ確認できていない**（手元の代役では確認済み）。違いがあれば、この文書を直す。
+実際の Cloudflare で確かめたのは、ハブの配備と、画面の Access の設定（`sympathy access setup`）。端末のサービストークンと更新の配備は、手元の代役でしか確かめていない。違いがあれば、この文書を直す。
 
 ## 1. 事前の準備
 
