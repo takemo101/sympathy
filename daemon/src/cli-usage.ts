@@ -9,6 +9,8 @@ export const USAGE = `使い方:
   sympathy remove <名前>
   sympathy list
   sympathy deploy [--dir ソースの場所] [--yes]   ハブを Cloudflare に配備する（初回も更新も）
+  sympathy access setup --email <管理者のメール> [--only メール,…] [--url ハブのURL] [--dir ソース] [--yes]
+                                       画面のログインを Cloudflare Access にする（API トークンが要る）
   sympathy daemon                      常駐する（前面）
   sympathy status
   sympathy peers

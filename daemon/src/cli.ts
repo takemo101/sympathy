@@ -1,5 +1,6 @@
 // CLI（F6・F10）の振り分け。失敗は Error を投げる（ここで標準エラーに出して終了コード 1）。
 
+import { access } from './cli-access.ts';
 import { admin } from './cli-admin.ts';
 import { artifact } from './cli-artifact.ts';
 import { hubRequest } from './cli-client.ts';
@@ -30,6 +31,7 @@ export async function runCli(command: string, args: readonly string[]): Promise<
     else if (command === 'access-token') await accessToken(args);
     else if (command === 'claude-token') await claudeToken(args);
     else if (command === 'deploy') await deploy(args);
+    else if (command === 'access') await access(args);
     else if (command === 'service' && args[0] === 'plist') plist(args.slice(1));
     else throw new Error(USAGE);
   } catch (e) {

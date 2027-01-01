@@ -47,7 +47,7 @@ const FILES = {
 };
 const ARGS = { type: 'array', items: { type: 'string' }, description: 'sympathy に続く引数を 1 つずつ' };
 /** 常駐の実行と、鍵を標準入力から読むものは、道具から呼ばない */
-const LOCAL_ONLY = ['login', 'daemon', 'deploy', 'mcp', 'access-token', 'claude-token', 'service'];
+const LOCAL_ONLY = ['login', 'daemon', 'deploy', 'access', 'mcp', 'access-token', 'claude-token', 'service'];
 
 const TOOLS: unknown = [
   tool(

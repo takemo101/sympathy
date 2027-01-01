@@ -92,21 +92,23 @@ tail -f ~/.sympathy/daemon.log                            # ログ
 
 管理トークンの代わりに、人ごとにログインする。招待した人と使うときに要る（[招待と権限](features/team.md)）。
 
-1. Zero Trust → Access → Applications → Add → **Self-hosted**
-   - ドメイン：`sympathy-hub.<サブドメイン>.workers.dev`、パス：`admin`
-   - ポリシー：Allow。自分だけで試すならメールを指定する。招待した人と使うなら、ログインできた人を通す（使えるかはハブが決める）
-   - ログイン方法：GitHub か Google。試すだけならメールのワンタイム PIN でもよい
-2. 値を設定する（リポジトリの中で）。
+1. Cloudflare の画面で **API トークン**を発行する（My Profile → API Tokens → Create Custom Token）。権限はアカウントの次の 2 つ
+   - Access: Apps and Policies の **Edit**
+   - Access: Organizations, Identity Providers, and Groups の **Read**
+2. 実行する。聞かれたら、トークンを貼る（画面には出ない。保存しない）
 
 ```bash
-pnpm exec wrangler secret put ACCESS_TEAM_DOMAIN -c hub/wrangler.jsonc   # https://<チーム名>.cloudflareaccess.com
-pnpm exec wrangler secret put ACCESS_USER_AUD -c hub/wrangler.jsonc      # このアプリの Application Audience (AUD) Tag
-pnpm exec wrangler secret put ADMIN_EMAIL -c hub/wrangler.jsonc          # 管理者がログインに使うメール
+sympathy access setup --email you@example.com
+# 試すだけで、通す人を絞るとき： --only you@example.com,guest@example.com
 ```
 
-`/admin` が Access のログインで開き、管理トークンを聞かれなくなる。招待は、画面の「メンバー」でリンクを作り、申し込みを承認する。
+3. 終わったら、発行した API トークンを削除する
 
-管理トークンの方式に戻すには、`ACCESS_USER_AUD` と `ADMIN_EMAIL` を消して（`wrangler secret delete`）、`/admin` の Access アプリを削除する。
+`<ハブ>/admin` だけを守るアプリを作り、値を設定する。`/admin` が Access のログインで開き、管理トークンは聞かれなくなる。招待は、画面の「メンバー」でリンクを作り、申し込みを承認する。
+
+- ログイン方法は、Zero Trust → Settings → Authentication で GitHub か Google を足せる。既定のメールのワンタイム PIN でも試せる。
+- 既定では、ログインできた人がハブに届き、使えるかはハブが決める。
+- 管理トークンの方式に戻すには、`pnpm exec wrangler secret delete ACCESS_USER_AUD -c hub/wrangler.jsonc` と `ADMIN_EMAIL` の削除のあと、Access のアプリを消す。
 
 ### 端末の接続をサービストークンで守る
 
@@ -114,8 +116,8 @@ pnpm exec wrangler secret put ADMIN_EMAIL -c hub/wrangler.jsonc          # 管�
 
 1. Zero Trust → Access → Service Auth で、サービストークンを作る
 2. **各 Mac** で保存する：`sympathy access-token`（`Client ID` と `Client Secret` を空白で区切って貼る）
-3. もう 1 つ Self-hosted アプリを作る。パスは `v1`、ポリシーの Action は **Service Auth**（Allow ではない）
-4. このアプリの AUD と、チームの URL（上で未設定なら）を設定する
+3. Zero Trust → Access → Applications で **Self-hosted** アプリを作る（ドメインはハブのホスト名）。パスは `v1`、ポリシーの Action は **Service Auth**（Allow ではない）
+4. このアプリの Application Audience (AUD) Tag と、チームの URL（上で未設定なら）を設定する
 
 ```bash
 pnpm exec wrangler secret put ACCESS_AUD -c hub/wrangler.jsonc
@@ -161,5 +163,6 @@ rm -rf ~/.sympathy      # キー・設定・受け取ったファイルが消え
 | 画面に「ログインを確かめられません」 | `ACCESS_TEAM_DOMAIN`・`ACCESS_USER_AUD`・`ADMIN_EMAIL` のどれかが違うか、`/admin` に Access アプリが掛かっていない |
 | 画面に「招待が必要です」（管理者なのに） | `ADMIN_EMAIL` がログインに使ったメールと違う |
 | 端末がつながらず、`error 1010` が出る | `workers.dev` のブラウザ検査にはじかれた可能性がある（未確認）。表示とログを添えて報告する |
+| `Cloudflare の API が断りました（403）` | API トークンの権限が足りないか、アカウントが違う |
 | `sympathy: command not found` | `~/.local/bin` を `PATH` に入れる |
 | 常駐が 30 秒ごとに起動し直す | 未ログインか設定の不備。`~/.sympathy/daemon.log` を見る |
