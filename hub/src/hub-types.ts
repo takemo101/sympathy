@@ -88,6 +88,26 @@ export interface Nav {
   readonly machines: MachineState[];
 }
 
+/** 共有ファイル（F31）の最新の版 */
+export interface SharedFile {
+  readonly name: string;
+  readonly version: number;
+  readonly fileId: string;
+  readonly size: number;
+  readonly type: string;
+  /** 保存した人か端末の呼び名 */
+  readonly by: string;
+  readonly updatedAt: number;
+}
+
+export interface SharedVersion {
+  readonly version: number;
+  readonly fileId: string;
+  readonly size: number;
+  readonly by: string;
+  readonly at: number;
+}
+
 /** `deleted` は、期限切れか持ち主の削除で実体がない */
 export type ShownFile = FileRef & { readonly deleted: boolean };
 

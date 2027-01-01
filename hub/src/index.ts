@@ -7,6 +7,7 @@ import { type Env, hubOf } from './env.ts';
 import { downloadByMachine, uploadFromMachine } from './file-http.ts';
 import { inbox } from './inbox-http.ts';
 import { manage } from './manage-http.ts';
+import { shared } from './shared-http.ts';
 
 export { Hub } from './hub.ts';
 
@@ -34,6 +35,7 @@ app.route('/v1/admin', adminApi);
 app.route('/v1/workspaces', manage);
 app.route('/v1/artifacts', artifacts);
 app.route('/v1/inbox', inbox);
+app.route('/v1/shared', shared);
 app.route('/admin', admin);
 
 export default app;

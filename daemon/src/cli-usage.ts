@@ -35,6 +35,10 @@ export const USAGE = `使い方:
   sympathy artifact errors <アーティファクトID>       開いた画面で起きたエラーを出す
   sympathy artifact set <アーティファクトID> <項目> [JSONの値]    値を省くと消す
   sympathy artifact db <アーティファクトID> <JSONの要求>    表の操作（{"op":"list","collection":"tasks"} など）
+  sympathy shared list <ワークスペースID>             共有ファイルを JSON で出す
+  sympathy shared get <ワークスペースID> <名前> [--out パス]    最新の版を保存する（上書きしない）
+  sympathy shared put <ワークスペースID> <ファイル> [--name 名前] [--base 版]
+                                       共有ファイルに保存する（--base を省くと新しく作る）
   sympathy log [-n 件数]
   sympathy --version, -v               版を出す
   sympathy admin …                     管理画面と同じ操作（管理者の鍵が要る。sympathy admin で一覧）
@@ -66,6 +70,8 @@ export const ADMIN_USAGE = `使い方（管理画面の「端末」で発行し�
   sympathy admin approve|reject <招待ID>
   sympathy admin person set <メール> --workspaces ID[,ID]
   sympathy admin person remove <メール>
+  sympathy admin shared <ワークスペースID>
+  sympathy admin shared delete <ワークスペースID> <名前>
   sympathy admin artifacts <ワークスペースID>
   sympathy admin artifact allow <ID> <版>   その版に外部との通信を許可する
   sympathy admin artifact deny <ID>         許可を取り消す

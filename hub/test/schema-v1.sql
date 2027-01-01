@@ -66,6 +66,10 @@ CREATE TABLE session_models (
 CREATE TABLE sessions (
     id TEXT PRIMARY KEY, workspace TEXT NOT NULL, title TEXT NOT NULL, talk INTEGER NOT NULL DEFAULT 0
   );
+CREATE TABLE shared_versions (
+    workspace TEXT NOT NULL, name TEXT NOT NULL, version INTEGER NOT NULL, file TEXT NOT NULL UNIQUE,
+    by TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (workspace, name, version)
+  );
 CREATE TABLE workspace_people (
     workspace TEXT NOT NULL, email TEXT NOT NULL, PRIMARY KEY (workspace, email)
   );

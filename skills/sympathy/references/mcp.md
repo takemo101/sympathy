@@ -43,6 +43,7 @@ omp と Claude Desktop の JSON（パスは実際の値に置き換える。`~` 
 | `inbox`・`take_inbox`・`finish_inbox` | 受信箱 |
 | `list_artifacts`・`read_artifact`・`publish_artifact`・`edit_artifact` | アーティファクト（公開は `.html`・`.htm` だけ） |
 | `artifact_state`・`set_artifact_state`・`artifact_db`・`artifact_errors` | アーティファクトの状態・表・エラー |
+| `list_shared_files`・`get_shared_file`・`save_shared_file` | [共有ファイル](shared-files.md)。ローカルのパスは、登録プロジェクトの中だけ |
 | `sympathy_command` | CLI をそのまま実行する（専用の道具がない操作。例：ワークスペースの作成、プロジェクトの登録） |
 | `sympathy_admin` | `sympathy admin` の操作 |
 

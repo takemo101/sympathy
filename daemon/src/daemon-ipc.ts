@@ -7,6 +7,7 @@ import { assertAttachable, filePaths, type Uploads } from './daemon-attachments.
 import type { Deliveries } from './daemon-delivery.ts';
 import type { HubRequests } from './daemon-requests.ts';
 import type { Sessions } from './daemon-sessions.ts';
+import { sharedCall } from './daemon-shared.ts';
 import type { Turns } from './daemon-turn.ts';
 import { IpcError, type IpcRequest } from './ipc.ts';
 import { textField } from './json.ts';
@@ -82,6 +83,8 @@ export function createRoutes(deps: RoutesDeps): (call: IpcRequest) => Promise<un
     if (route === 'POST /agent/attach') return uploads.attachToReply(name, turn, call.body);
     const action = /^POST \/agent\/artifacts\/([a-z]+)$/.exec(route)?.[1];
     if (action !== undefined) return artifactCall({ home: deps.home, config }, name, turn, call.body, action);
+    const shared = /^POST \/agent\/shared\/([a-z]+)$/.exec(route)?.[1];
+    if (shared !== undefined) return sharedCall({ home: deps.home, config }, name, turn, call.body, shared);
     throw new IpcError(404, `知らない要求です：${route}`);
   };
 

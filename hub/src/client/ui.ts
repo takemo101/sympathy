@@ -1,8 +1,10 @@
 // `data-copy` を付けた `<pre>` に、コピーのボタンを足す（機械を追加した画面）
 import { autosubmit } from './autosubmit.ts';
 import { copyButton } from './copy.ts';
+import { sharedUpload } from './shared-upload.ts';
 
 autosubmit();
+sharedUpload();
 
 // 表の行のどこを押しても開く（中のリンクやボタンと、文字の選択はそのまま）
 for (const row of document.querySelectorAll<HTMLTableRowElement>('tr[data-href]')) {

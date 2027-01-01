@@ -19,13 +19,13 @@ graph TD
 |---|---|
 | `shared/protocol.ts` | フレーム・メッセージの型、上限、境界の検査。依存なし（ハブと常駐の両方が読む） |
 | `hub/src/hub.ts` | Durable Object。公開する RPC の口と、下の部品の組み立て（状態と保管は、ここで 1 つずつ作る） |
-| `hub/src/hub-*.ts` | 配達の規則：`delivery`（配る・終える・転送）・`sending`（受け付け）・`connections`。画面と端末の操作：`artifacts`・`files`・`inbox`・`machines`・`people`・`workspaces`・`screens`。誰に何が見えるかは `visibility` だけが決める |
+| `hub/src/hub-*.ts` | 配達の規則：`delivery`（配る・終える・転送）・`sending`（受け付け）・`connections`。画面と端末の操作：`artifacts`・`files`・`shared`・`inbox`・`machines`・`people`・`workspaces`・`screens`。誰に何が見えるかは `visibility` だけが決める |
 | `hub/src/store-*.ts`・`chat.ts` ほか | 保管（表のまとまりごと。表の定義は `store-schema.ts`）、ワークスペースと履歴 |
 | `hub/src/index.ts`・`*-http.ts`・`access.ts` | Worker の入口、端末の HTTP の口と認証（共通の読み取りは `http-common.ts`） |
 | `hub/src/admin/` | 管理画面。`*-routes.tsx` が経路、`*-views.tsx` が画面（チャットは `chat-*`） |
 | `hub/src/client/` | ブラウザで動くスクリプト（`hub/build.mjs` で `hub/public/` にまとめる） |
 | `daemon/src/daemon.ts` | 常駐の組み立て：設定、ハブとの接続、停止 |
-| `daemon/src/daemon-*.ts` | 状態の持ち主ごと：`delivery`（待ちの列・二度実行しない記録）・`turn`（1 回の処理）・`sessions`（エージェントの会話）・`requests`（ハブへの問い合わせと返信待ち）・`ipc`（合言葉と経路）・`attachments`・`artifacts`・`rotation`（キー） |
+| `daemon/src/daemon-*.ts` | 状態の持ち主ごと：`delivery`（待ちの列・二度実行しない記録）・`turn`（1 回の処理）・`sessions`（エージェントの会話）・`requests`（ハブへの問い合わせと返信待ち）・`ipc`（合言葉と経路）・`attachments`・`artifacts`・`shared`（共有ファイル）・`rotation`（キー） |
 | `daemon/src/cli.ts`・`cli-*.ts` | `cli.ts` は振り分けだけ。コマンドは `cli-<分野>.ts`、共通の部品は `cli-args`・`cli-io`・`cli-client`・`cli-usage` |
 | `daemon/src/mcp.ts`・`mcp-user.ts` | エージェントと手元の道具。権限が違うので互いに読み込まない（共通は `mcp-server.ts`・`mcp-artifact.ts`） |
 | `daemon/src/ipc.ts`・`config.ts`・`store.ts`・`prompt.ts` | UNIX ソケット、設定、会話の ID と記録、エージェントに渡す文 |

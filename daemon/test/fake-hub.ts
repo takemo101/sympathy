@@ -38,6 +38,10 @@ export interface FakeHub {
   readonly files: Map<string, { readonly project: string; readonly name: string; readonly bytes: Buffer }>;
   /** 取り寄せられるファイルを置いて、添える形を返す */
   addFile(name: string, bytes: Buffer): FileRef;
+  /** 共有ファイル（名前 → 最新の版とファイルの ID） */
+  readonly shared: Map<string, { version: number; fileId: string }>;
+  /** 共有ファイルの要求の範囲（クエリか本文） */
+  readonly sharedScopes: Record<string, unknown>[];
   /** `send` と `done` を、この機械の中で依頼と返信として回す */
   route: boolean;
   readonly connections: number;
@@ -72,6 +76,8 @@ export async function startFakeHub(port = 0): Promise<FakeHub> {
     files.set(id, { project, name, bytes });
     return refOf(id);
   };
+  const shared: FakeHub['shared'] = new Map();
+  const sharedScopes: FakeHub['sharedScopes'] = [];
   /** 接続とファイルの要求に付いていた、サービストークン（なければ空） */
   const tokens: string[] = [];
   const seen = (headers: Record<string, string | string[] | undefined>): void => {
@@ -95,6 +101,32 @@ export async function startFakeHub(port = 0): Promise<FakeHub> {
         if (request.headers['content-length'] !== String(body.length))
           answer(411, { error: 'bad_frame', message: '長さがありません' });
         else answer(201, addFile(url.searchParams.get('project') ?? '', url.searchParams.get('name') ?? '', body));
+      } else if (url.pathname === '/v1/shared' && request.method === 'POST') {
+        const body = JSON.parse(String(Buffer.concat(chunks)));
+        sharedScopes.push(body);
+        const current = shared.get(body.name);
+        if ((current?.version ?? null) !== body.base)
+          answer(409, { error: 'conflict', message: 'ほかの版が保存されています' });
+        else {
+          const version = (current?.version ?? 0) + 1;
+          shared.set(body.name, { version, fileId: body.file });
+          answer(201, { version });
+        }
+      } else if (url.pathname === '/v1/shared') {
+        sharedScopes.push(Object.fromEntries(url.searchParams));
+        answer(200, {
+          files: [...shared].map(([name, s]) => ({ name, version: s.version, size: refOf(s.fileId).size })),
+        });
+      } else if (url.pathname === '/v1/shared/file') {
+        sharedScopes.push(Object.fromEntries(url.searchParams));
+        const found = shared.get(url.searchParams.get('name') ?? '');
+        if (found === undefined) answer(404, { error: 'unknown_file', message: 'ありません' });
+        else
+          answer(200, {
+            name: url.searchParams.get('name'),
+            version: found.version,
+            file: { ...refOf(found.fileId), version: found.version },
+          });
       } else {
         const file = files.get(url.pathname.replace('/v1/files/', ''));
         if (file === undefined) answer(404, { error: 'unknown_file', message: 'ありません' });
@@ -136,6 +168,8 @@ export async function startFakeHub(port = 0): Promise<FakeHub> {
     refuseSend: null,
     peers: [],
     files,
+    shared,
+    sharedScopes,
     addFile: (name, bytes) => addFile('', name, bytes),
     route: false,
     get connections() {

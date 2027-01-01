@@ -5,6 +5,7 @@ import { formatSize } from '../size.ts';
 import { formatAddress } from '../store-types.ts';
 import { Icon } from './icons.tsx';
 import { Modal, Page, ScopeFilter, type Shell, scopeName, scopeQuery, Tabs } from './layout.tsx';
+import { SharedSection, type SharedView } from './shared-views.tsx';
 import { jst } from './view-common.tsx';
 
 const url = (id: string): string => `/admin/files/${encodeURIComponent(id)}`;
@@ -41,7 +42,8 @@ export const Attachments = ({ files, preview }: { files: readonly ShownFile[]; p
               <a href={url(file.id)} download={file.name}>
                 {file.name}
               </a>
-            )}{' '}
+            )}
+            {file.version !== undefined && `（版 ${file.version}）`}{' '}
             <small class="muted">{formatSize(file.size)}</small>
           </span>
         </li>
@@ -49,17 +51,29 @@ export const Attachments = ({ files, preview }: { files: readonly ShownFile[]; p
     </ul>
   );
 
-export const FilesPage = ({ shell, data, scope }: { shell: Shell; data: FileList; scope: Scope | null }) => (
+export const FilesPage = ({
+  shell,
+  data,
+  scope,
+  shared,
+}: {
+  shell: Shell;
+  data: FileList;
+  scope: Scope | null;
+  /** 絞り込んだワークスペースの共有ファイル。全体の一覧では null */
+  shared: SharedView | null;
+}) => (
   <Page
     shell={shell}
     here={{ section: 'files' }}
     title={scopeName(shell.nav, scope) ?? 'ファイル'}
     tools={scope === null ? undefined : <Tabs scope={scope} view="files" />}
+    script="ui"
   >
     <ScopeFilter nav={shell.nav} path="/admin/files" scope={scope} />
     <section>
       <p>
-        使用量 <b>{formatSize(data.used)}</b> / {formatSize(LIMITS.storage)}（ファイルは {LIMITS.fileDays}{' '}
+        使用量 <b>{formatSize(data.used)}</b> / {formatSize(LIMITS.storage)}（添付ファイルは {LIMITS.fileDays}{' '}
         日で削除されます）
       </p>
       {scope !== null && (
@@ -69,6 +83,9 @@ export const FilesPage = ({ shell, data, scope }: { shell: Shell; data: FileList
       )}
       <meter min="0" max={String(LIMITS.storage)} value={String(data.used)} aria-label="保管の使用量" />
     </section>
+    {scope !== null && shared !== null && (
+      <SharedSection shell={shell} workspace={scope.workspace} session={scope.session} shared={shared} />
+    )}
     <section>
       {data.files.length === 0 ? (
         <p>

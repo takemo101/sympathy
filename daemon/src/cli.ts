@@ -8,6 +8,7 @@ import { accessToken, add, claudeToken, list, login, plist, remove } from './cli
 import { deploy } from './cli-deploy.ts';
 import { inbox } from './cli-inbox.ts';
 import { peers, send, showLog, status } from './cli-message.ts';
+import { shared } from './cli-shared.ts';
 import { USAGE } from './cli-usage.ts';
 import { session, workspace, workspaces } from './cli-workspace.ts';
 import { VERSION } from './files.ts';
@@ -29,6 +30,7 @@ export async function runCli(command: string, args: readonly string[]): Promise<
     else if (command === 'session') await session(args, hubRequest, '/v1/workspaces');
     else if (command === 'admin') await admin(args);
     else if (command === 'artifact') await artifact(args);
+    else if (command === 'shared') await shared(args);
     else if (command === 'log') showLog(args);
     else if (command === 'access-token') await accessToken(args);
     else if (command === 'claude-token') await claudeToken(args);

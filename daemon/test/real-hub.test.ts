@@ -187,6 +187,40 @@ describe.skipIf(process.platform !== 'darwin')('compiled daemons against the rea
     expect(page).toContain('受けた');
   });
 
+  it('shares a versioned file: put from the command line, referenced by #name, and saved back by the agent', async () => {
+    await hub.admin('/admin/machines/mac1/manage', { manage: 'on' });
+    const workspace = (await output(a, ['workspace', 'create', '共有'])).trim();
+    expect((await a.cli(['workspace', 'add', workspace, 'mac2/api'])).code).toBe(0);
+    const session = (await output(a, ['session', 'create', workspace])).trim();
+    writeFileSync(join(webDir, '台本.md'), '版1\n');
+    expect(await a.cli(['shared', 'put', workspace, join(webDir, '台本.md')])).toMatchObject({
+      code: 0,
+      stdout: '版 1\n',
+    });
+
+    const save = JSON.stringify({ name: '台本.md', base: 1, content: '版2\n' });
+    const sent = await a.cli([
+      'send',
+      'mac2/api',
+      `@mcp save_shared_file ${save}\n#台本.md を直して`,
+      '--session',
+      session,
+      '--wait',
+    ]);
+    expect(sent.code).toBe(0);
+    expect(sent.stdout).not.toContain('isError');
+    // 依頼には、その時点の版が添えられ、受け側に名前と版が知らされる
+    expect(JSON.stringify(prompts(b).at(-1))).toContain('台本.md');
+
+    const out = join(webDir, '取得.md');
+    expect(await a.cli(['shared', 'get', workspace, '台本.md', '--out', out])).toMatchObject({ code: 0 });
+    expect(String(readFileSync(out))).toBe('版2\n');
+    // 古い版をもとにした保存は断る
+    const stale = await a.cli(['shared', 'put', workspace, join(webDir, '台本.md'), '--base', '1']);
+    expect(stale.code).not.toBe(0);
+    expect(stale.stderr).toContain('版 2');
+  });
+
   it('operates the hub like the screen with an admin key, until the key is revoked or the hub changes', async () => {
     const page = await (await hub.admin('/admin/admin-keys', { name: 'mac1' })).text();
     const key = /<pre class="secret"[^>]*>(syad_[^<]+)<\/pre>/.exec(page)?.[1] ?? '';

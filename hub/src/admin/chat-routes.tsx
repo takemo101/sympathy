@@ -3,6 +3,7 @@ import { mentionsIn } from '../../../shared/mention.ts';
 import { LIMITS } from '../../../shared/protocol.ts';
 import { type MemberRules, NAME_MAX } from '../chat.ts';
 import { hubOf } from '../env.ts';
+import type { SharedFile } from '../hub-types.ts';
 import type { ChatForm } from './chat-common.tsx';
 import { ChatLive, ChatPage } from './chat-views.tsx';
 import { type AdminEnv, notFound, shellOf } from './common.tsx';
@@ -22,8 +23,12 @@ async function show(
   const hub = hubOf(c.env);
   const view = await hub.chat(c.get('person'), workspaceId, sessionId);
   if (view === null) return notFound(c);
-  if (view.current?.thread != null) c.set('page', 'chat');
-  return c.html(<ChatPage shell={await shellOf(c)} view={view} form={form} />, status);
+  let shared: SharedFile[] = [];
+  if (view.current?.thread != null) {
+    c.set('page', 'chat');
+    shared = (await hub.sharedList(c.get('person'), view.current.workspace.id)) ?? [];
+  }
+  return c.html(<ChatPage shell={await shellOf(c)} view={view} shared={shared} form={form} />, status);
 }
 
 const title = (value: unknown): string | null => {
@@ -163,7 +168,8 @@ chat.get('/:workspace/:session/live', async (c) => {
   if (live === null) return notFound(c);
   const { workspace, session } = c.req.param();
   const path = `/admin/chat/${encodeURIComponent(workspace)}/${encodeURIComponent(session)}`;
-  return c.html(<ChatLive live={live} session={path} />);
+  const shared = (await hubOf(c.env).sharedList(c.get('person'), workspace)) ?? [];
+  return c.html(<ChatLive live={live} shared={shared} session={path} />);
 });
 
 chat.post('/:workspace/:session', async (c) => {
@@ -187,7 +193,9 @@ chat.post('/:workspace/:session', async (c) => {
     later,
   );
   if (result === null) return notFound(c);
-  const { error, files } = result;
+  const { error } = result;
+  // 共有ファイルは本文の `#` で添わるので、上げた添付として残さない
+  const files = result.files.filter((file) => file.version === undefined);
   if (error !== null) return show(c, workspace, session, { to, body, files, later, sendError: error }, 400);
   // `sent` は、画面に書きかけの控えを捨てさせる
   // 本文のメンションで付いた宛先は引き継がない（次の指示が、同じ相手にも飛ばないように）

@@ -1,20 +1,29 @@
 import { OWNER } from '../../../shared/protocol.ts';
 import { UNTITLED } from '../chat.ts';
 import { previewKind } from '../files.ts';
-import type { ChatLiveView, ChatView } from '../hub-types.ts';
+import type { ChatLiveView, ChatView, SharedFile } from '../hub-types.ts';
 import { formatSize } from '../size.ts';
 import { formatAddress } from '../store-types.ts';
 import { Alert, type ChatForm, type Current } from './chat-common.tsx';
-import { Compose } from './chat-compose.tsx';
+import { Compose, SharedNames } from './chat-compose.tsx';
 import { MemberActions, MemberModal, Members, ModelChoices, RulesModal } from './chat-members.tsx';
 import { PendingList, Timeline } from './chat-timeline.tsx';
 import { Icon } from './icons.tsx';
 import { AppShell, Machines, Menu, Modal, NewSession, PeekClose, type Shell, scopeQuery, Tabs } from './layout.tsx';
 
 /** 5 秒ごとの読み直しの応答 */
-export const ChatLive = ({ live, session }: { live: ChatLiveView; session: string }) => (
+export const ChatLive = ({
+  live,
+  shared,
+  session,
+}: {
+  live: ChatLiveView;
+  shared: readonly SharedFile[];
+  session: string;
+}) => (
   <>
     <Members members={live.members} />
+    <SharedNames files={shared} />
     <SessionFiles files={live.thread.files} />
     <Timeline thread={live.thread} />
     <PendingList session={session} items={live.thread.pending} />
@@ -198,6 +207,7 @@ const DeleteModal = ({
         </li>
       )}
       {impact.files > 0 && <li>添付ファイルも削除されます（端末に保存した分は残ります）。</li>}
+      {kind === 'ワークスペース' && <li>共有ファイルも削除されます。</li>}
       <li>端末とプロジェクトの登録は残ります。</li>
     </ul>
     <form method="post" action={action}>
@@ -307,7 +317,17 @@ const Steps = ({ view, shell }: { view: ChatView; shell: Shell }) => {
   );
 };
 
-export const ChatPage = ({ shell, view, form }: { shell: Shell; view: ChatView; form: ChatForm }) => {
+export const ChatPage = ({
+  shell,
+  view,
+  shared,
+  form,
+}: {
+  shell: Shell;
+  view: ChatView;
+  shared: readonly SharedFile[];
+  form: ChatForm;
+}) => {
   const { current } = view;
   const thread = current?.thread ?? null;
   const here = {
@@ -441,7 +461,7 @@ export const ChatPage = ({ shell, view, form }: { shell: Shell; view: ChatView; 
         <Timeline thread={thread} />
         <PendingList session={back} items={thread.pending} />
       </div>
-      <Compose current={current} form={form} />
+      <Compose current={current} shared={shared} form={form} />
       {modals}
     </AppShell>
   );

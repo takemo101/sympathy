@@ -169,6 +169,18 @@ adminApi.post('/people/workspaces', async (c) => {
 
 adminApi.post('/people/remove', async (c) => done(c, await hubOf(c.env).removePerson(text(c.get('body').email))));
 
+// 共有ファイル
+
+adminApi.get('/shared', async (c) => {
+  const files = await hubOf(c.env).sharedList(ADMIN, c.req.query('workspace') ?? '');
+  return files === null ? gone(c) : c.json({ files });
+});
+
+adminApi.post('/shared/delete', async (c) => {
+  const { workspace, name } = c.get('body');
+  return done(c, await hubOf(c.env).deleteShared(ADMIN, text(workspace), text(name)));
+});
+
 // アーティファクト
 
 adminApi.get('/artifacts', async (c) => {

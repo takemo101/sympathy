@@ -1,7 +1,7 @@
-// 入力欄の宛先（複数）と、`@` で選ぶメンション。
+// 入力欄の宛先（複数）と、`@` で選ぶメンション、`#` で選ぶ共有ファイル（F31）。
 // 宛先の正本は、フォームのチェックボックス。本文のメンションは、それに印を付ける
-import { mentionsIn } from '../../../shared/mention.ts';
-import { typingMention } from './mention.ts';
+import { mentionsIn, sharedRefsIn } from '../../../shared/mention.ts';
+import { typingMention, typingShared } from './mention.ts';
 
 export interface Draft {
   readonly body: string;
@@ -27,10 +27,30 @@ const STATE_LABEL: Record<string, string> = {
   unregistered: '未登録',
 };
 
-interface Candidate {
+interface Member {
   readonly address: string;
   readonly state: string;
   readonly role: string;
+}
+
+interface Candidate {
+  /** 本文に入れる文字（`@宛先` か `#名前`） */
+  readonly text: string;
+  /** 候補の行の中身 */
+  readonly parts: () => HTMLElement[];
+}
+
+/** 打ちかけの `@` か `#` の位置と、その候補 */
+interface Suggestion {
+  readonly start: number;
+  readonly found: Candidate[];
+}
+
+function element(tag: string, text: string, className = ''): HTMLElement {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = className;
+  return node;
 }
 
 export function composer(form: HTMLFormElement): Composer {
@@ -40,6 +60,7 @@ export function composer(form: HTMLFormElement): Composer {
   const at = form.querySelector('.at') as HTMLButtonElement;
   const send = form.querySelector('button[type="submit"]') as HTMLButtonElement;
   const status = form.querySelector('.recipients-note') as HTMLElement;
+  const attaching = form.querySelector('.shared-note') as HTMLElement;
   /** 本文のメンションで入れた宛先 */
   const mentioned = new Set<string>();
   const excluded = new Set<string>();
@@ -47,16 +68,41 @@ export function composer(form: HTMLFormElement): Composer {
   let active = 0;
 
   /** 参加者の状態は、画面の上の一覧（5 秒ごとに読み直す）が持つ */
-  const members = (): Candidate[] =>
+  const members = (): Member[] =>
     [...document.querySelectorAll<HTMLElement>('[data-part="members"] li[data-address]')].map((li) => ({
       address: li.dataset.address ?? '',
       state: li.dataset.state ?? 'offline',
       role: li.dataset.role ?? '',
     }));
 
+  const sharedFiles = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-part="shared"] li')].map((li) => ({
+      name: li.dataset.name ?? '',
+      version: li.dataset.version ?? '',
+      size: li.dataset.size ?? '',
+    }));
+
   const chosen = () => boxes.filter((box) => box.checked).map((box) => box.value);
 
+  /** 本文の `#名前` で添わる共有ファイル */
+  const showShared = () => {
+    const files = sharedFiles();
+    const refs = sharedRefsIn(
+      body.value,
+      files.map((f) => f.name),
+    );
+    const versions = new Map(files.map((f) => [f.name, f.version]));
+    const text =
+      refs.length === 0
+        ? ''
+        : `添える共有ファイル：${refs.map((name) => `${name}（版 ${versions.get(name)}）`).join('、')}`;
+    // 同じ文は書き直さない（打つたびに読み上げない）
+    if (attaching.textContent !== text) attaching.textContent = text;
+    attaching.hidden = text === '';
+  };
+
   const update = () => {
+    showShared();
     const to = chosen();
     const label = send.querySelector('span') as HTMLElement;
     label.textContent = to.length > 1 ? `${to.length} 件に送る` : '送る';
@@ -114,13 +160,51 @@ export function composer(form: HTMLFormElement): Composer {
     body.setAttribute('aria-activedescendant', `mention-${active}`);
   };
 
+  const memberCandidate = (member: Member): Candidate => ({
+    text: `@${member.address}`,
+    parts: () => [
+      element('span', '', `dot state-${member.state}`),
+      element('b', member.address),
+      element('small', STATE_LABEL[member.state] ?? member.state),
+      element('span', member.role, 'role'),
+    ],
+  });
+
+  const suggestion = (): Suggestion | null => {
+    const caret = body.selectionStart;
+    const mention = typingMention(body.value, caret);
+    if (mention !== null) {
+      const found = members().filter((m) => m.address.includes(mention.query));
+      // 打ち終えた名前だけが残ったら、候補はいらない
+      if (found.length === 0 || (found.length === 1 && found[0]?.address === mention.query)) return null;
+      return { start: mention.start, found: found.map(memberCandidate) };
+    }
+    const files = sharedFiles();
+    const typing = typingShared(
+      body.value,
+      caret,
+      files.map((f) => f.name),
+    );
+    if (typing === null || (typing.found.length === 1 && typing.found[0]?.toLowerCase() === typing.query)) return null;
+    const matched = new Set(typing.found);
+    return {
+      start: typing.start,
+      found: files
+        .filter((f) => matched.has(f.name))
+        .map((f) => ({
+          text: `#${f.name}`,
+          parts: () => [element('b', f.name), element('small', `版 ${f.version}`), element('span', f.size, 'role')],
+        })),
+    };
+  };
+
   const pick = (candidate: Candidate) => {
-    const typing = typingMention(body.value, body.selectionStart);
+    const typing = suggestion();
     if (typing === null) return close();
     const space = /^\s/.test(body.value.slice(body.selectionStart)) ? '' : ' ';
-    body.setRangeText(`@${candidate.address}${space}`, typing.start, body.selectionStart, 'end');
+    body.setRangeText(`${candidate.text}${space}`, typing.start, body.selectionStart, 'end');
     if (space === '') body.setSelectionRange(body.selectionStart + 1, body.selectionStart + 1);
-    excluded.delete(candidate.address);
+    excluded.delete(candidate.text.slice(1));
     close();
     // 宛先の反映と、書きかけの控え
     body.dispatchEvent(new Event('input', { bubbles: true }));
@@ -128,28 +212,16 @@ export function composer(form: HTMLFormElement): Composer {
   };
 
   const suggest = () => {
-    const typing = typingMention(body.value, body.selectionStart);
-    if (typing === null || document.activeElement !== body) return close();
-    const found = members().filter((m) => m.address.includes(typing.query));
-    // 打ち終えた名前だけが残ったら、候補はいらない
-    if (found.length === 0 || (found.length === 1 && found[0]?.address === typing.query)) return close();
-    shown = found;
+    const typing = document.activeElement === body ? suggestion() : null;
+    if (typing === null) return close();
+    shown = typing.found;
     active = 0;
     list.replaceChildren(
       ...shown.map((candidate, i) => {
         const option = document.createElement('div');
         option.id = `mention-${i}`;
         option.setAttribute('role', 'option');
-        const dot = document.createElement('span');
-        dot.className = `dot state-${candidate.state}`;
-        const name = document.createElement('b');
-        name.textContent = candidate.address;
-        const state = document.createElement('small');
-        state.textContent = STATE_LABEL[candidate.state] ?? candidate.state;
-        const role = document.createElement('span');
-        role.className = 'role';
-        role.textContent = candidate.role;
-        option.append(dot, name, state, role);
+        option.append(...candidate.parts());
         // 入力欄からフォーカスを移さない
         option.addEventListener('pointerdown', (event) => event.preventDefault());
         option.addEventListener('click', () => pick(candidate));

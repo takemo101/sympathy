@@ -16,6 +16,7 @@ import { HubMachines } from './hub-machines.ts';
 import { HubPeople } from './hub-people.ts';
 import { HubScreens } from './hub-screens.ts';
 import { HubSending } from './hub-sending.ts';
+import { HubShared, type SharedSaved } from './hub-shared.ts';
 import type {
   ArtifactPageData,
   ChatLiveView,
@@ -26,6 +27,8 @@ import type {
   Overview,
   ProjectUsage,
   Scope,
+  SharedFile,
+  SharedVersion,
   ShownMessage,
   WorkspaceInfo,
 } from './hub-types.ts';
@@ -55,6 +58,7 @@ export class Hub extends DurableObject<Env> {
   private readonly people: HubPeople;
   private readonly workspaces: HubWorkspaces;
   private readonly artifacts: HubArtifacts;
+  private readonly shared: HubShared;
   private readonly inbox: HubInbox;
   private readonly screens: HubScreens;
 
@@ -68,12 +72,22 @@ export class Hub extends DurableObject<Env> {
     this.adminKeys = stores.adminKeys;
 
     const { machineStore, messageStore, chatStore, fileStore, peopleStore, artifactStore, records, adminKeys } = stores;
+    const { sharedStore } = stores;
     const bucket = env.FILES;
     const visibility = new HubVisibility({ machineStore, messageStore, chatStore, peopleStore });
     const connections = new HubConnections({ ctx, machineStore });
-    const files = new HubFiles({ storage: ctx.storage, bucket, fileStore, machineStore, messageStore, visibility });
-    const delivery = new HubDelivery({ machineStore, messageStore, chatStore, visibility, connections, files });
-    const sending = new HubSending({ machineStore, messageStore, chatStore, visibility, files, delivery });
+    const files = new HubFiles({
+      storage: ctx.storage,
+      bucket,
+      fileStore,
+      sharedStore,
+      machineStore,
+      messageStore,
+      visibility,
+    });
+    const shared = new HubShared({ chatStore, messageStore, fileStore, sharedStore, visibility, files });
+    const delivery = new HubDelivery({ machineStore, messageStore, chatStore, visibility, connections, files, shared });
+    const sending = new HubSending({ machineStore, messageStore, chatStore, visibility, files, shared, delivery });
     const machines = new HubMachines({ machineStore, messageStore, chatStore, visibility, connections, delivery });
     const workspaces = new HubWorkspaces({
       machineStore,
@@ -82,6 +96,7 @@ export class Hub extends DurableObject<Env> {
       peopleStore,
       artifactStore,
       records,
+      sharedStore,
       files,
       visibility,
       connections,
@@ -90,6 +105,7 @@ export class Hub extends DurableObject<Env> {
     this.visibility = visibility;
     this.connections = connections;
     this.files = files;
+    this.shared = shared;
     this.delivery = delivery;
     this.sending = sending;
     this.machines = machines;
@@ -121,6 +137,7 @@ export class Hub extends DurableObject<Env> {
       messageStore,
       chatStore,
       fileStore,
+      sharedStore,
       artifactStore,
       adminKeys,
       visibility,
@@ -229,6 +246,41 @@ export class Hub extends DurableObject<Env> {
 
   async deleteFile(id: string): Promise<boolean> {
     return this.files.deleteFile(id);
+  }
+
+  // 共有ファイル（F31）
+
+  sharedList(person: Person, workspace: string): SharedFile[] | null {
+    return this.shared.list(person, workspace);
+  }
+
+  sharedVersions(person: Person, workspace: string, name: string): SharedVersion[] | null {
+    return this.shared.versions(person, workspace, name);
+  }
+
+  async saveSharedByPerson(
+    person: Person,
+    workspace: string,
+    name: string,
+    fileId: string,
+    base: number | null,
+  ): Promise<SharedSaved | null> {
+    return this.shared.saveByPerson(person, workspace, name, fileId, base);
+  }
+
+  /** 使えるワークスペースの決め方は、アーティファクトと同じ */
+  async saveSharedByMachine(
+    machine: string,
+    ask: Parameters<HubArtifacts['artifactScope']>[1],
+    name: string,
+    fileId: string,
+    base: number | null,
+  ): Promise<SharedSaved | null> {
+    return this.shared.saveByMachine(machine, this.artifacts.artifactScope(machine, ask), name, fileId, base);
+  }
+
+  async deleteShared(person: Person, workspace: string, name: string): Promise<boolean> {
+    return this.shared.delete(person, workspace, name);
   }
 
   // 人と招待（F20）と、管理者の鍵（F24）

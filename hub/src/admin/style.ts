@@ -330,6 +330,8 @@ fieldset.picks legend{font-weight:600;padding:0;margin-bottom:var(--s1)}
 .mentions>div[aria-selected="true"],.mentions>div:hover{background:var(--accent-soft)}
 .mentions small{color:var(--ink-2);white-space:nowrap}
 .mentions .role{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mentions b{min-width:0;overflow-wrap:anywhere}
+.compose .shared-note{margin:var(--s2) 0 0;color:var(--ink-2);font-size:.8rem;overflow-wrap:anywhere}
 .rcpt{display:inline-flex;gap:var(--s1);align-items:center}
 .bar .rename{margin-left:calc(-1 * var(--s2))}
 .ident{font-size:.75rem;overflow-wrap:anywhere}
