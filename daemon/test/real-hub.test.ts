@@ -261,6 +261,16 @@ describe.skipIf(process.platform !== 'darwin')('compiled daemons against the rea
     const id = /id: ([0-9a-f-]+)/.exec(pending.text)?.[1] ?? '';
     expect((await tool('get_reply', { id })).text).toContain('あとで');
 
+    // 受信箱も、同じように扱える（送り先は自分の端末の、別の端末から）
+    await output(b, ['send', 'mac1/web', '手元で見て\u{E0041}', '--later']);
+    const box = await tool('inbox', { all: true });
+    expect(box.text).toContain('手元で見て');
+    expect(box.text).not.toContain('\u{E0041}');
+    const boxed = /"id": ?"([0-9a-f-]{36})"/.exec(box.text)?.[1] ?? '';
+    expect((await tool('take_inbox', { id: boxed })).text).toContain('"state":');
+    expect((await tool('finish_inbox', { id: boxed, result: '見ました' })).failed).toBe(false);
+    expect((await tool('inbox', { all: true })).text).toBe('受信箱は空です');
+
     const page = join(webDir, 'board.html');
     writeFileSync(page, '<h1>手元</h1>');
     const published = await tool('publish_artifact', { workspace, path: page });

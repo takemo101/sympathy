@@ -284,7 +284,7 @@ function printForAgent(value: unknown): void {
 }
 
 /** いまのフォルダが含まれる登録プロジェクト（入れ子なら深い方） */
-function projectHere(): string {
+export function projectHere(): string {
   const here = realpathSync(process.cwd());
   let found = '';
   let depth = -1;
@@ -299,7 +299,7 @@ function projectHere(): string {
 }
 
 /** 添付を ~/.sympathy/inbox/<ID>/ に保存して、場所を返す。名前は送り主が決めた文字なので、フォルダから出さない */
-async function saveAttachments(id: string, files: readonly unknown[]): Promise<string[]> {
+export async function saveAttachments(id: string, files: readonly unknown[]): Promise<string[]> {
   if (files.length === 0) return [];
   const config = loadConfig(ensureHome());
   if (config.hub === null || config.key === null) throw new Error('先に sympathy login してください');

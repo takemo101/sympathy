@@ -52,6 +52,8 @@ sympathy inbox done <ID> "やったことと結果"        # 送り主に返信�
 sympathy inbox done <ID> "できなかった理由" --fail
 ```
 
+利用者向けの MCP（`sympathy mcp --user`）があれば、`inbox`・`take_inbox`・`finish_inbox` でも同じことができる。
+
 進め方：
 
 1. `sympathy inbox` の結果を、送り主・要点・日時の一覧にして利用者に見せる。
