@@ -46,6 +46,11 @@ const TOOLS: unknown = [
           description:
             '依頼に添えるファイル（このプロジェクトの中のパス。1 つ 90MB まで）。相手の PC に取り寄せられる。コードは git で渡す',
         },
+        later: {
+          type: 'boolean',
+          description:
+            'true なら相手を起こさず、受信箱に置く。返信は、相手が取り出して片付けた後に届く。急がない依頼や、利用者が後で対応させたいと言った依頼に使う',
+        },
       },
       required: ['to', 'body'],
       additionalProperties: false,
@@ -195,13 +200,15 @@ async function ask(method: string, path: string, body: Fields, files: number): P
 async function callDaemon(name: string, args: unknown): Promise<string> {
   if (name === 'send') {
     const files = field(args, 'files');
+    const later = field(args, 'later') === true;
     const sent = await ask(
       'POST',
       '/agent/send',
-      { to: textField(args, 'to'), body: textField(args, 'body'), files },
+      { to: textField(args, 'to'), body: textField(args, 'body'), files, later },
       listField(args, 'files').length,
     );
-    return `送りました（id: ${textField(sent, 'id')}）。返信は、届いたら新しいターンになります。`;
+    const where = later ? '受信箱に置きました' : '送りました';
+    return `${where}（id: ${textField(sent, 'id')}）。返信は、届いたら新しいターンになります。`;
   }
   if (name === 'attach_file') {
     await ask('POST', '/agent/attach', { path: textField(args, 'path') }, 1);

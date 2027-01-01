@@ -175,6 +175,7 @@ chat.post('/:workspace/:session', async (c) => {
   const to = data.getAll('to').map(String);
   // フォームの送信は改行を CRLF にする
   const body = text('body').replaceAll('\r\n', '\n');
+  const later = data.get('later') === 'on';
   const result = await hubOf(c.env).sendAsOwner(
     c.get('person'),
     workspace,
@@ -182,10 +183,11 @@ chat.post('/:workspace/:session', async (c) => {
     to,
     body,
     data.getAll('file').map(String),
+    later,
   );
   if (result === null) return notFound(c);
   const { error, files } = result;
-  if (error !== null) return show(c, workspace, session, { to, body, files, sendError: error }, 400);
+  if (error !== null) return show(c, workspace, session, { to, body, files, later, sendError: error }, 400);
   // `sent` は、画面に書きかけの控えを捨てさせる
   // 本文のメンションで付いた宛先は引き継がない（次の指示が、同じ相手にも飛ばないように）
   const mentioned = mentionsIn(body);

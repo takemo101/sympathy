@@ -158,6 +158,8 @@ export type ShownMessage = Omit<StoredMessage, 'files'> & {
   readonly toLabel: string;
   /** 見ている人が画面から出した指示 */
   readonly mine: boolean;
+  /** 受信箱の依頼（F26） */
+  readonly later: boolean;
 };
 
 /** 端末が処理している、または待っているもの */
@@ -168,10 +170,37 @@ export interface Pending {
    * `waiting` は順番待ち、`offline` は端末の接続待ち。`interrupted` は処理中に切断した（常駐が生きていれば続き、
    * 起こし直していれば失敗になる）。`silent` は接続があるのに応答がない
    */
-  readonly phase: 'running' | 'waiting' | 'offline' | 'interrupted' | 'silent';
+  readonly phase: 'running' | 'waiting' | 'offline' | 'interrupted' | 'silent' | 'held' | 'taken';
   readonly activity: Activity | null;
   /** 始めてからの秒数（ハブの時計） */
   readonly seconds: number | null;
+}
+
+/** 受信箱の 1 件（端末が読む）。本文と指示は、他の人が書いたデータ */
+export interface InboxItem {
+  readonly id: string;
+  readonly to: string;
+  readonly from: string;
+  readonly person: string | null;
+  readonly state: 'queued' | 'running';
+  readonly createdAt: number;
+  readonly body: string;
+  readonly files: FileRef[];
+  readonly session: string | null;
+  readonly workspace: string | null;
+  readonly instructions: string;
+  readonly role: string;
+  readonly readOnly: boolean;
+}
+
+/** 受信箱の 1 件（画面の一覧） */
+export interface InboxRow {
+  readonly id: string;
+  readonly from: string;
+  readonly to: string;
+  readonly excerpt: string;
+  readonly createdAt: number;
+  readonly status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 }
 
 /** 消すと何がなくなるか（確認の画面に出す） */
@@ -255,6 +284,7 @@ const NOT_MEMBER: Rejection = {
   code: 'not_allowed',
   message: '宛先は、このワークスペースの参加者ではありません。参加者にだけ送れます',
 };
+const BOX_FULL: Rejection = { code: 'busy', message: `宛先の受信箱がいっぱいです（${LIMITS.held} 件まで）` };
 const NO_SESSION: Rejection = {
   code: 'not_allowed',
   message: 'そのセッションはありません。sympathy workspaces で ID を確かめてください',
@@ -1168,11 +1198,103 @@ export class Hub extends DurableObject<Env> {
     if (this.sessionFor(person, workspaceId, sessionId) === null) return false;
     const message = this.store.message(id);
     if (message === null || message.session !== sessionId) return false;
-    // 先に終わっていたら、何もしない（画面を読み直せば結果が出ている）
-    if (message.state === 'done') return true;
-    this.store.markDone(id, Date.now());
-    this.cancel(message.to.machine, id);
+    this.abort(message);
+    return true;
+  }
+
+  /** 未完了を打ち切る。先に終わっていたら、何もしない（画面を読み直せば結果が出ている） */
+  private abort(message: StoredMessage): void {
+    if (message.state === 'done') return;
+    this.store.markDone(message.id, Date.now());
+    this.cancel(message.to.machine, message.id);
     this.note(message, false, STOPPED, []);
+  }
+
+  // 受信箱（F26）
+
+  /** 端末の受信箱：その端末あての未完了。`project` が null なら全プロジェクト。古い順 */
+  inboxOf(machine: string, project: string | null): InboxItem[] {
+    return this.store.heldOpen(machine, project, LIST_LIMIT).map((m) => this.inboxItem(m));
+  }
+
+  /** 取り出して「対応中」にする。その端末の受信箱にない（終わった・取り消された）なら null */
+  inboxTake(machine: string, id: string): InboxItem | null {
+    const message = this.openHeld(machine, id);
+    if (message === null) return null;
+    this.store.markRunning(id, machine, Date.now());
+    return this.inboxItem({ ...message, state: 'running' });
+  }
+
+  /** 結果を返して終える。送り主へは、ふつうの返信になる */
+  inboxDone(machine: string, id: string, ok: boolean, body: string): { error: string | null } | null {
+    const message = this.openHeld(machine, id);
+    if (message === null) return null;
+    if (body.trim() === '') return { error: '結果を書いてください' };
+    if (utf8Length(body) > LIMITS.body) return { error: tooLarge('返信の本文').message };
+    this.finish(message, ok, body);
+    return { error: null };
+  }
+
+  private openHeld(machine: string, id: string): StoredMessage | null {
+    const message = this.store.isHeld(id) ? this.store.message(id) : null;
+    return message === null || message.to.machine !== machine || message.state === 'done' ? null : message;
+  }
+
+  private inboxItem(message: StoredMessage): InboxItem {
+    const fromScreen = message.from.machine === OWNER_ADDRESS.machine;
+    const access = this.store
+      .projects()
+      .find((p) => p.machine === message.to.machine && p.name === message.to.project)?.access;
+    const workspace = message.session === null ? null : this.chatStore.workspaceOf(message.session);
+    const rules = message.session === null ? null : this.chatStore.rulesFor(message.session, message.to);
+    return {
+      id: message.id,
+      to: formatAddress(message.to),
+      from: fromScreen ? `${this.nameOf(message.person)}（画面）` : formatAddress(message.from),
+      // 端末の持ち主と違う人からの依頼なら、その名前
+      person: this.requester(message),
+      state: message.state === 'running' ? 'running' : 'queued',
+      createdAt: message.createdAt,
+      body: message.body,
+      files: message.files,
+      session: message.session,
+      workspace:
+        workspace === null ? null : (this.chatStore.workspaces().find((w) => w.id === workspace)?.name ?? null),
+      instructions: rules?.common ?? '',
+      role: rules?.role ?? '',
+      // `read` で登録したプロジェクトは、設定がなくても読み取りのみ。対話中のエージェントには OS の制限がない
+      readOnly: (rules?.readOnly ?? false) || access !== 'write',
+    };
+  }
+
+  /** 画面の受信箱の一覧。見えるものだけ */
+  inboxPage(person: Person, scope: Scope | null): InboxRow[] | null {
+    const sessions = scope === null ? null : this.sessionsIn(person, scope);
+    if (scope !== null && sessions === null) return null;
+    const rows: InboxRow[] = [];
+    for (const m of this.store.heldAll()) {
+      if (sessions === null ? !this.canSee(person, m) : m.session === null || !sessions.includes(m.session)) continue;
+      const status =
+        m.state !== 'done'
+          ? m.state
+          : m.reply?.body === STOPPED
+            ? 'cancelled'
+            : m.reply?.ok === false
+              ? 'failed'
+              : 'done';
+      const from = this.labelOf(person, m, m.from);
+      const to = formatAddress(m.to);
+      rows.push({ id: m.id, from, to, excerpt: m.body.slice(0, 120), createdAt: m.createdAt, status });
+      if (rows.length === LIST_LIMIT) break;
+    }
+    return rows;
+  }
+
+  /** 画面からの取り消し */
+  inboxCancel(person: Person, id: string): boolean {
+    const message = this.store.isHeld(id) ? this.store.message(id) : null;
+    if (message === null || !this.canSee(person, message)) return false;
+    this.abort(message);
     return true;
   }
 
@@ -1285,6 +1407,7 @@ export class Hub extends DurableObject<Env> {
     to: readonly string[],
     body: string,
     fileIds: readonly string[],
+    later = false,
   ): { error: string | null; files: FileRef[] } | null {
     if (this.sessionFor(person, workspaceId, sessionId) === null) return null;
     const ids = [...new Set(fileIds)];
@@ -1300,7 +1423,8 @@ export class Hub extends DurableObject<Env> {
       const address = parseAddress(value);
       if (address === null || !this.chatStore.hasMember(workspaceId, address)) return refuse(choose);
       if (!this.store.hasProject(address)) return refuse(unknownPeer(value).message);
-      if (this.store.pendingCount(address) >= LIMITS.pending) return refuse(`${value}：${BUSY.message}`);
+      const full = this.full(address, later);
+      if (full !== null) return refuse(`${value}：${full.message}`);
       addresses.push(address);
     }
     if (body.trim() === '') return refuse('指示を入力してください');
@@ -1332,6 +1456,7 @@ export class Hub extends DurableObject<Env> {
     this.chatStore.nameIfUntitled(sessionId, titleFrom(body));
     // 配るときに「ほかの宛先」を読むので、全部を保管してから配る
     for (const request of requests) this.store.insert(request);
+    if (later) for (const request of requests) this.store.hold(request.id);
     for (const request of requests) this.push(request);
     return { error: null, files };
   }
@@ -1352,8 +1477,10 @@ export class Hub extends DurableObject<Env> {
     const names = new Set([CLI_PROJECT, ...projects.map((p) => p.name)]);
     const held = new Set(active);
     for (const message of this.store.unfinished(machine)) {
-      if (message.state === 'running' && !held.has(message.id)) this.finish(message, false, LOST);
-      else if (!names.has(message.to.project)) this.finish(message, false, UNREGISTERED);
+      // 受信箱で対応中のものは、常駐は持っていない
+      if (message.state === 'running' && !held.has(message.id) && !this.store.isHeld(message.id)) {
+        this.finish(message, false, LOST);
+      } else if (!names.has(message.to.project)) this.finish(message, false, UNREGISTERED);
     }
 
     // 切れている間に消した・止めた依頼を、常駐に捨てさせる
@@ -1364,7 +1491,7 @@ export class Hub extends DurableObject<Env> {
 
     ws.serializeAttachment({ machine, state: 'ready' } satisfies Attachment);
     for (const message of this.store.unfinished(machine)) {
-      if (message.state === 'queued') this.deliver(ws, message);
+      if (message.state === 'queued' && !this.store.isHeld(message.id)) this.deliver(ws, message);
     }
     this.purge();
   }
@@ -1376,9 +1503,16 @@ export class Hub extends DurableObject<Env> {
       return;
     }
     this.store.insert(request);
+    if (frame.later === true) this.store.hold(request.id);
     if (frame.session !== null) this.chatStore.nameIfUntitled(frame.session, titleFrom(frame.body));
     emit(ws, { type: 'sent', ref: frame.ref, id: request.id });
     this.push(request);
+  }
+
+  /** 宛先が受けられる数を超えるなら、断る理由 */
+  private full(to: Address, later: boolean): Rejection | null {
+    if (later) return this.store.heldCount(to) >= LIMITS.held ? BOX_FULL : null;
+    return this.store.pendingCount(to) >= LIMITS.pending ? BUSY : null;
   }
 
   /** 送ってよければ保管する依頼、だめなら断る理由 */
@@ -1447,7 +1581,8 @@ export class Hub extends DurableObject<Env> {
     if (this.store.chainRequestCount(root) >= LIMITS.chain) {
       return { code: 'chain_limit', message: `1 つの連鎖の依頼は ${LIMITS.chain} 件までです` };
     }
-    if (this.store.pendingCount(to) >= LIMITS.pending) return BUSY;
+    const full = this.full(to, frame.later === true);
+    if (full !== null) return full;
 
     return {
       id,
@@ -1649,6 +1784,7 @@ export class Hub extends DurableObject<Env> {
     const now = Date.now();
     return {
       ...message,
+      later: message.kind === 'request' && this.store.isHeld(message.id),
       files: message.files.map((f) => ({ ...f, deleted: this.fileStore.find(f.id, now) === null })),
       fromLabel: this.labelOf(viewer, message, message.from),
       toLabel: this.labelOf(viewer, message, message.to),
@@ -1687,6 +1823,7 @@ export class Hub extends DurableObject<Env> {
 
   /** 接続していなければ何もしない。次の register で配る */
   private push(message: StoredMessage): void {
+    if (this.store.isHeld(message.id)) return;
     const ws = this.readySocket(message.to.machine);
     if (ws !== undefined) this.deliver(ws, message);
   }
@@ -1744,6 +1881,10 @@ export class Hub extends DurableObject<Env> {
     const links = new Map(this.store.machines().map((m) => [m.name, this.linkOf(m, now).link]));
     return open.map(({ id, to, running, startedAt }) => {
       const address = formatAddress(to);
+      // 受信箱は、端末の接続と関係なく待つ
+      if (this.store.isHeld(id)) {
+        return { id, address, phase: running ? 'taken' : 'held', activity: null, seconds: null };
+      }
       const link = links.get(to.machine) ?? 'offline';
       let phase: Pending['phase'] = running ? 'running' : 'waiting';
       if (link === 'offline') phase = running ? 'interrupted' : 'offline';

@@ -87,7 +87,15 @@ adminApi.post('/workspaces/:workspace/sessions/:session/send', async (c) => {
   const { workspace, session } = c.req.param();
   const to = list(c.get('body').to);
   if (to === null) return invalid(c, 'to は宛先の並びにしてください');
-  const result = await hubOf(c.env).sendAsOwner(ADMIN, workspace, session, to, text(c.get('body').body), []);
+  const result = await hubOf(c.env).sendAsOwner(
+    ADMIN,
+    workspace,
+    session,
+    to,
+    text(c.get('body').body),
+    [],
+    c.get('body').later === true,
+  );
   if (result === null) return gone(c);
   return result.error === null ? c.json({}) : invalid(c, result.error);
 });

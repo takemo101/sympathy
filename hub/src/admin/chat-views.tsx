@@ -37,6 +37,8 @@ export interface ChatForm {
   readonly sendError?: string;
   readonly to?: readonly string[] | undefined;
   readonly body?: string;
+  /** 受信箱に置く（F26） */
+  readonly later?: boolean;
   /** 上げ終えた添付 */
   readonly files?: readonly FileRef[];
 }
@@ -128,13 +130,13 @@ const Entry = ({ messages }: { messages: readonly [ShownMessage, ...ShownMessage
       <time title={`${at} JST`}>{at.slice(5, 16)}</time>
       {!message.ok && <span class="badge bad">失敗</span>}
       {/* 持ち主への回答は配らないので、状態はない */}
-      {tone !== 'answer' && messages.length === 1 && <State state={message.state} />}
+      {tone !== 'answer' && messages.length === 1 && <State state={message.state} later={message.later} />}
       {messages.length > 1 &&
         messages.map((m) => {
           const recipient = formatAddress(m.to);
           return (
             <span class="rcpt">
-              → {m.toLabel} {recipient !== OWNER && <State state={m.state} />}
+              → {m.toLabel} {recipient !== OWNER && <State state={m.state} later={m.later} />}
             </span>
           );
         })}
@@ -201,6 +203,8 @@ const PHASE: Record<Pending['phase'], string> = {
   offline: '端末の接続を待っています',
   interrupted: '処理中に切断しました。再接続を待っています',
   silent: '端末の応答がありません',
+  held: '受信箱にあります。端末で取り出すまで待ちます',
+  taken: '端末で対応中です',
 };
 
 const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -234,7 +238,7 @@ const PendingList = ({ session, items }: { session: string; items: readonly Pend
           <input type="hidden" name="id" value={item.id} />
           <button type="submit" class="quiet sm">
             <Icon name="stop" />
-            止める
+            {item.phase === 'held' || item.phase === 'taken' ? '取り消す' : '止める'}
           </button>
         </form>
       </li>
@@ -781,6 +785,10 @@ const Compose = ({ current, form }: { current: Current; form: ChatForm }) => {
             <Icon name="at" />
             宛先
           </button>
+          <label class="check later" title="エージェントを起こさず、端末の受信箱に置きます">
+            <input type="checkbox" name="later" value="on" checked={form.later} />
+            <span>あとで</span>
+          </label>
           <small class="keys">⌘ / Ctrl + Enter で送信・Markdown 可</small>
           <button type="submit" class="sm">
             <span>送る</span>

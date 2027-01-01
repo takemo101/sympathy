@@ -1,11 +1,11 @@
 import type { PropsWithChildren } from 'hono/jsx';
 import { OWNER } from '../../../shared/protocol.ts';
 import type { AdminKey } from '../admin-keys.ts';
-import type { MachineView, Overview, ProjectUsage, ProjectView, Scope, ShownMessage } from '../hub.ts';
+import type { InboxRow, MachineView, Overview, ProjectUsage, ProjectView, Scope, ShownMessage } from '../hub.ts';
 import type { ConnectionKind, MessageState, MessageSummary } from '../store.ts';
 import { Attachments } from './file-views.tsx';
 import { Icon } from './icons.tsx';
-import { Document, LINK, Modal, Page, ScopeFilter, type Shell, scopeName, Tabs } from './layout.tsx';
+import { Document, LINK, Modal, Page, ScopeFilter, type Shell, scopeName, scopeQuery, Tabs } from './layout.tsx';
 
 /** 日本時間の `YYYY-MM-DD HH:MM:SS`。夏時間がないので、9 時間ずらすだけでよい */
 export const jst = (at: number): string =>
@@ -48,8 +48,11 @@ export const STATE: Record<MessageState, { label: string; tone: string }> = {
   done: { label: '完了', tone: 'off' },
 };
 
-export const State = ({ state }: { state: MessageState }) => (
-  <span class={`badge ${STATE[state].tone}`}>{STATE[state].label}</span>
+/** 受信箱の依頼（`later`）は、取り出される前と後の呼び方が違う */
+export const State = ({ state, later = false }: { state: MessageState; later?: boolean }) => (
+  <span class={`badge ${STATE[state].tone}`}>
+    {later && state !== 'done' ? (state === 'queued' ? '受信箱' : '対応中') : STATE[state].label}
+  </span>
 );
 
 const Kind = ({ kind, ok }: { kind: 'request' | 'reply'; ok: boolean }) => {
@@ -736,6 +739,74 @@ export const MessagesPage = ({
       )}
     </section>
     <p class="muted">直近の 100 件を表示します。完了したものは 30 日で削除されます。</p>
+  </Page>
+);
+
+const INBOX: Record<InboxRow['status'], { label: string; tone: string }> = {
+  queued: { label: '未着手', tone: 'warn' },
+  running: { label: '対応中', tone: 'warn' },
+  done: { label: '完了', tone: 'off' },
+  failed: { label: '失敗', tone: 'bad' },
+  cancelled: { label: '取り消し', tone: 'off' },
+};
+
+export const InboxPage = ({ shell, rows, scope }: { shell: Shell; rows: InboxRow[]; scope: Scope | null }) => (
+  <Page
+    shell={shell}
+    here={{ section: 'inbox' }}
+    title={scopeName(shell.nav, scope) ?? '受信箱'}
+    tools={scope === null ? undefined : <Tabs scope={scope} view="inbox" />}
+  >
+    <ScopeFilter nav={shell.nav} path="/admin/inbox" scope={scope} />
+    <section>
+      {rows.length === 0 ? (
+        <p>
+          受信箱は空です。<a href="/admin/chat">チャット</a>で「あとで」を付けて送ると、ここに入ります。
+        </p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>状態</th>
+              <th>内容</th>
+              <th>宛先</th>
+              <th>送り主</th>
+              <th>時刻</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr>
+                <td data-label="状態">
+                  <span class={`badge ${INBOX[row.status].tone}`}>{INBOX[row.status].label}</span>
+                </td>
+                <td data-label="内容">
+                  <a href={`/admin/messages/${row.id}`}>{row.excerpt}</a>
+                </td>
+                <td data-label="宛先">{row.to}</td>
+                <td data-label="送り主">{row.from}</td>
+                <td data-label="時刻">
+                  <Short at={row.createdAt} />
+                </td>
+                <td>
+                  {(row.status === 'queued' || row.status === 'running') && (
+                    <form method="post" action={`/admin/inbox/${row.id}/cancel${scopeQuery(scope)}`}>
+                      <button type="submit" class="quiet sm">
+                        取り消す
+                      </button>
+                    </form>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+    <p class="muted">
+      直近の 100 件を表示します。端末では <code>sympathy inbox</code> で取り出します。
+    </p>
   </Page>
 );
 

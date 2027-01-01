@@ -14,7 +14,7 @@ export interface Shell {
 
 /** いま見ている場所（サイドバーの印） */
 export interface Here {
-  readonly section?: 'chat' | 'machines' | 'history' | 'files' | 'people';
+  readonly section?: 'chat' | 'machines' | 'inbox' | 'history' | 'files' | 'people';
   readonly workspace?: string;
   readonly session?: string;
 }
@@ -139,6 +139,9 @@ const Sidebar = ({ nav, here, viewer }: { nav: Nav; here: Here; viewer: Shell['v
       <a href="/admin" aria-current={current(here.section === 'machines')}>
         端末
       </a>
+      <a href="/admin/inbox" aria-current={current(here.section === 'inbox')}>
+        受信箱
+      </a>
       <a href="/admin/messages" aria-current={current(here.section === 'history')}>
         履歴
       </a>
@@ -209,13 +212,20 @@ export function scopeQuery(scope: Scope | null): string {
   return `?${new URLSearchParams(session === null ? { workspace } : { workspace, session })}`;
 }
 
-const VIEWS = { chat: 'チャット', files: 'ファイル', artifacts: 'アーティファクト', history: '履歴' } as const;
+const VIEWS = {
+  chat: 'チャット',
+  inbox: '受信箱',
+  files: 'ファイル',
+  artifacts: 'アーティファクト',
+  history: '履歴',
+} as const;
 
 /** ワークスペースかセッションの中の、表示の切り替え */
 export const Tabs = ({ scope, view }: { scope: Scope; view: keyof typeof VIEWS }) => {
   const chat = `/admin/chat/${scope.workspace}${scope.session === null ? '' : `/${scope.session}`}`;
   const hrefs = {
     chat,
+    inbox: `/admin/inbox${scopeQuery(scope)}`,
     files: `/admin/files${scopeQuery(scope)}`,
     history: `/admin/messages${scopeQuery(scope)}`,
     // アーティファクトは、セッションではなくワークスペースのもの
@@ -223,7 +233,7 @@ export const Tabs = ({ scope, view }: { scope: Scope; view: keyof typeof VIEWS }
   };
   return (
     <nav class="tabs" aria-label="表示の切り替え">
-      {(['chat', 'files', 'artifacts', 'history'] as const).map((key) => (
+      {(['chat', 'inbox', 'files', 'artifacts', 'history'] as const).map((key) => (
         <a href={hrefs[key]} aria-current={current(key === view)}>
           {VIEWS[key]}
         </a>

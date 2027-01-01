@@ -712,7 +712,8 @@ export async function runDaemon(): Promise<void> {
     // 宛先・本文で断るものは、ファイルを預ける前に断る
     const files = attach === null ? [] : await attach();
     const ref = randomBytes(12).toString('hex');
-    const answer = await ask(ref, { type: 'send', ref, from, to, body, cause, files, session }, waitMs);
+    const later = call.body.later === true;
+    const answer = await ask(ref, { type: 'send', ref, from, to, body, cause, files, session, later }, waitMs);
     const id = answer.type === 'sent' ? answer.id : '';
     record(home, { event: 'send', id, kind: 'request', from: `${machine}/${from}`, to, ok: true });
     return { id };

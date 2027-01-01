@@ -1,14 +1,14 @@
 // CLI（F6・F10）。失敗は Error を投げる（main.ts が標準エラーに出して終了コード 1）。
 
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { AGENTS, isAgentKind, isName, LIMITS, utf8Length } from '../../shared/protocol.ts';
 import { sandboxable } from './acp/sandbox.ts';
 import { admin } from './cli-admin.ts';
 import { isKey, isTokenPart, loadConfig, normalizeHubUrl, type Project, saveConfig } from './config.ts';
 import { ensureHome, homeDir, selfCommand, socketPath } from './files.ts';
-import { hubJson } from './hub.ts';
+import { downloadFile, hubJson } from './hub.ts';
 import { IpcUnavailable, ipcAlive, ipcRequest } from './ipc.ts';
 import { field, listField, messageOf, textField } from './json.ts';
 import { peerLine, visible } from './lines.ts';
@@ -26,7 +26,11 @@ export const USAGE = `使い方:
   sympathy daemon                      常駐する（前面）
   sympathy status
   sympathy peers
-  sympathy send <宛先> <本文>|- [--session セッションID] [--wait] [--timeout 秒]
+  sympathy send <宛先> <本文>|- [--session セッションID] [--wait] [--timeout 秒] [--later]
+                                       （--later は相手を起こさず、受信箱に置く）
+  sympathy inbox [--project 名前 | --all]        このフォルダのプロジェクトの受信箱
+  sympathy inbox take <ID>             取り出して対応中にする（添付は保存する）
+  sympathy inbox done <ID> <結果>|- [--fail]     結果を返して終える
   sympathy workspaces                  ワークスペース・参加者・セッションを JSON で出す
   sympathy workspace create <名前>
   sympathy workspace update <ワークスペースID> [--name 名前] [--instructions 指示|-]
@@ -244,7 +248,7 @@ async function peers(args: readonly string[]): Promise<void> {
 }
 
 async function send(args: readonly string[]): Promise<void> {
-  const options = parseArgs(args, ['--timeout', '--session'], ['--wait']);
+  const options = parseArgs(args, ['--timeout', '--session'], ['--wait', '--later']);
   const [to = '', text = ''] = only(options, 2);
   const body = text === '-' ? readFileSync(0, 'utf8') : text;
   if (utf8Length(body) > LIMITS.body) throw new Error('本文は 16KB までです');
@@ -252,11 +256,13 @@ async function send(args: readonly string[]): Promise<void> {
   if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 86_400)
     throw new Error('--timeout は 1〜86400 の秒数にしてください');
   const wait = options.values.has('--wait');
+  const later = options.values.has('--later');
+  if (wait && later) throw new Error('--later の返事は、取り出されてから届きます。--wait は付けられません');
   const deadline = Date.now() + seconds * 1000;
   const call = daemonCall();
   // 受け口は少し長く残す：期限ちょうどの返信を取りこぼさない
   const session = options.values.get('--session') ?? '';
-  const sent = await call('POST', '/send', { to, body, session, waitMs: wait ? seconds * 1000 + 10_000 : 0 });
+  const sent = await call('POST', '/send', { to, body, session, later, waitMs: wait ? seconds * 1000 + 10_000 : 0 });
   const id = textField(sent, 'id');
   if (!wait) {
     console.log(id);
@@ -270,6 +276,73 @@ async function send(args: readonly string[]): Promise<void> {
   const answer = process.stdout.isTTY === true ? visible(raw) : raw;
   if (field(reply, 'ok') !== true) throw new Error(`${textField(reply, 'from')} は失敗しました：\n${answer}`);
   console.log(answer);
+}
+
+/** 受信箱は対話中のエージェントが読む。利用者に見えない文字は、出力先が端末でなくても落とす */
+function printForAgent(value: unknown): void {
+  console.log(visible(JSON.stringify(value, null, 2)));
+}
+
+/** いまのフォルダが含まれる登録プロジェクト（入れ子なら深い方） */
+function projectHere(): string {
+  const here = realpathSync(process.cwd());
+  let found = '';
+  let depth = -1;
+  for (const p of loadConfig(ensureHome()).projects) {
+    if ((here === p.path || here.startsWith(`${p.path}/`)) && p.path.length > depth) {
+      found = p.name;
+      depth = p.path.length;
+    }
+  }
+  if (found === '') throw new Error('このフォルダは登録されていません。--project 名前 か --all を指定してください');
+  return found;
+}
+
+/** 添付を ~/.sympathy/inbox/<ID>/ に保存して、場所を返す。名前は送り主が決めた文字なので、フォルダから出さない */
+async function saveAttachments(id: string, files: readonly unknown[]): Promise<string[]> {
+  if (files.length === 0) return [];
+  const config = loadConfig(ensureHome());
+  if (config.hub === null || config.key === null) throw new Error('先に sympathy login してください');
+  const dir = join(ensureHome(), 'inbox', basename(id));
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const saved: string[] = [];
+  for (const [i, file] of files.entries()) {
+    const safe = basename(textField(file, 'name')).replace(/[\p{Cc}\p{Cf}]/gu, '');
+    const path = join(dir, `${String(i + 1)}-${safe || 'file'}`);
+    try {
+      writeFileSync(path, await downloadFile(config.hub, config.key, config.access, textField(file, 'id')));
+      saved.push(path);
+    } catch (e) {
+      saved.push(`${safe}：取得できません（${messageOf(e)}）`);
+    }
+  }
+  return saved;
+}
+
+/** 受信箱（F26）。本文は他の人が書いたデータ。どれを片付けるかは、利用者が決める */
+async function inbox(args: readonly string[]): Promise<void> {
+  const [action] = args;
+  if (action === 'take') {
+    const [id = ''] = only(parseArgs(args.slice(1), [], []), 1);
+    const taken = field(await hubRequest('POST', `/v1/inbox/${encodeURIComponent(id)}/take`, {}), 'item');
+    const saved = await saveAttachments(id, listField(taken, 'files'));
+    printForAgent({ item: taken, savedFiles: saved });
+    return;
+  }
+  if (action === 'done') {
+    const options = parseArgs(args.slice(1), [], ['--fail']);
+    const [id = '', text = ''] = only(options, 2);
+    const body = text === '-' ? readFileSync(0, 'utf8') : text;
+    const ok = !options.values.has('--fail');
+    await hubRequest('POST', `/v1/inbox/${encodeURIComponent(id)}/done`, { ok, body });
+    console.log('完了にして、結果を返しました');
+    return;
+  }
+  const options = parseArgs(args, ['--project'], ['--all']);
+  only(options, 0);
+  const project = options.values.has('--all') ? null : (options.values.get('--project') ?? projectHere());
+  const query = project === null ? '' : `?project=${encodeURIComponent(project)}`;
+  printForAgent(listField(await hubRequest('GET', `/v1/inbox${query}`, null), 'items'));
 }
 
 /** 常駐が受け取った返信。`deadline` まで待って、来なければ null */
@@ -479,6 +552,7 @@ export async function runCli(command: string, args: readonly string[]): Promise<
     else if (command === 'status') await status(args);
     else if (command === 'peers') await peers(args);
     else if (command === 'send') await send(args);
+    else if (command === 'inbox') await inbox(args);
     else if (command === 'workspaces') await workspaces(args);
     else if (command === 'workspace') await workspace(args, hubRequest, '/v1/workspaces');
     else if (command === 'session') await session(args, hubRequest, '/v1/workspaces');

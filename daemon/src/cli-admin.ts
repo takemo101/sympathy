@@ -18,7 +18,7 @@ const USAGE = `使い方（管理画面の「端末」で発行した、管理�
   sympathy admin workspace delete <ID>
   sympathy admin session create|update …                        （sympathy session と同じ指定）
   sympathy admin session delete <ワークスペースID> <セッションID>
-  sympathy admin session send <ワークスペースID> <セッションID> <本文>|- --to 宛先[,宛先]
+  sympathy admin session send <ワークスペースID> <セッションID> <本文>|- --to 宛先[,宛先] [--later]
   sympathy admin session stop <ワークスペースID> <セッションID> <依頼ID>
   sympathy admin session models <ワークスペースID> <セッションID> <宛先> [--model 値] [--effort 値]
   sympathy admin messages [--workspace ID] [--session ID]
@@ -82,14 +82,15 @@ async function machine(args: readonly string[], request: HubRequest): Promise<vo
 async function sessionAdmin(args: readonly string[], request: HubRequest): Promise<void> {
   const action = args[0] ?? '';
   if (action === 'create' || action === 'update') return session(args, request, at('workspaces'));
-  const options = parseArgs(args.slice(1), ['--to', '--model', '--effort'], []);
+  const options = parseArgs(args.slice(1), ['--to', '--model', '--effort'], ['--later']);
   const [workspaceId = '', sessionId = '', third = ''] = options.positional;
   if (sessionId === '') throw new Error(USAGE);
   const of = (what: string): string => at('workspaces', workspaceId, 'sessions', sessionId, what);
   if (action === 'delete') await request('POST', of('delete'), {});
   else if (action === 'send') {
     const body = third === '-' ? readFileSync(0, 'utf8') : third;
-    await request('POST', of('send'), { to: comma(options.values.get('--to') ?? ''), body });
+    const later = options.values.has('--later');
+    await request('POST', of('send'), { to: comma(options.values.get('--to') ?? ''), body, later });
   } else if (action === 'stop') await request('POST', of('stop'), { id: third });
   else if (action === 'models') {
     const model = options.values.get('--model') ?? '';

@@ -62,6 +62,8 @@ export const LIMITS = {
   record: 64_000,
   /** 1 回の一覧で返す記録の合計（文字数） */
   listed: 2_000_000,
+  /** 1 つの宛先の受信箱の未完了（ふつうの依頼の上限とは別） */
+  held: 50,
   /** 開いた画面から集めるエラーの数（版ごと） */
   artifactErrors: 20,
   /** アプリからの要求（表の操作） */
@@ -233,6 +235,8 @@ export type ClientFrame =
       readonly files: string[];
       /** 投稿先のセッション。`@cli` からだけ指定できる（エージェントの送信は、`cause` のセッションを継ぐ） */
       readonly session: string | null;
+      /** あとで（F26）：配らずに受信箱に置く */
+      readonly later?: boolean;
     }
   | { readonly type: 'peers'; readonly ref: string }
   | { readonly type: 'start'; readonly id: string }
@@ -414,7 +418,7 @@ export function parseClientFrame(text: string): ClientFrame | null {
     const files = parseFileIds(f.files);
     const session = f.session ?? null;
     if (files === null || (session !== null && !isId(session))) return null;
-    return { type: 'send', ref, from, to, body, cause, files, session };
+    return { type: 'send', ref, from, to, body, cause, files, session, ...(f.later === true ? { later: true } : {}) };
   }
   if (f.type === 'peers') return isId(f.ref) ? { type: 'peers', ref: f.ref } : null;
   if (f.type === 'rotate') return isKeyHash(f.hash) ? { type: 'rotate', hash: f.hash } : null;

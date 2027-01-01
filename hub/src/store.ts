@@ -37,6 +37,11 @@ export interface StoredMessage {
   readonly person: string;
 }
 
+/** 受信箱の 1 件。`reply` は返信（取り消しを含む）があるとき */
+export interface HeldMessage extends StoredMessage {
+  readonly reply: { readonly ok: boolean; readonly body: string } | null;
+}
+
 /** 一覧には本文と添付を載せない（100 件ぶんを読まない） */
 export type MessageSummary = Omit<Message, 'body' | 'files' | 'person'> & { readonly state: MessageState };
 
@@ -184,6 +189,8 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS messages_done ON messages (done_at) WHERE done_at IS NOT NULL;
   -- 失効した端末の名前。過去の依頼は名前で残るので、同じ持ち主だけが使い直せる
   CREATE TABLE IF NOT EXISTS retired_machines (name TEXT PRIMARY KEY, owner TEXT NOT NULL);
+  -- 受信箱の依頼（F26）。配らずに、端末が取り出すのを待つ
+  CREATE TABLE IF NOT EXISTS held (id TEXT PRIMARY KEY);
   CREATE TABLE IF NOT EXISTS login_failures (ip TEXT NOT NULL, at INTEGER NOT NULL);
 `;
 
@@ -471,6 +478,55 @@ export class Store {
     );
   }
 
+  hold(id: string): void {
+    this.sql.exec('INSERT INTO held (id) VALUES (?)', id);
+  }
+
+  isHeld(id: string): boolean {
+    return this.sql.exec('SELECT 1 FROM held WHERE id = ?', id).toArray().length > 0;
+  }
+
+  /** その宛先の受信箱の未完了の数 */
+  heldCount(to: Address): number {
+    return this.sql
+      .exec<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM held h JOIN messages m ON m.id = h.id
+         WHERE m.to_machine = ? AND m.to_project = ? AND m.state != 'done'`,
+        to.machine,
+        to.project,
+      )
+      .one().n;
+  }
+
+  /** その端末の受信箱の未完了。古い順（切れるのは新しい方で、片付ければ出る） */
+  heldOpen(machine: string, project: string | null, limit: number): StoredMessage[] {
+    return this.sql
+      .exec<Row>(
+        `SELECT m.* FROM held h JOIN messages m ON m.id = h.id
+         WHERE m.to_machine = ? AND (? IS NULL OR m.to_project = ?) AND m.state != 'done'
+         ORDER BY m.rowid LIMIT ?`,
+        machine,
+        project,
+        project,
+        limit,
+      )
+      .toArray()
+      .map(toMessage);
+  }
+
+  /** 画面の一覧の順：未完了が先、その中は新しい順。見えるかで絞ってから数えるので、1 件ずつ返す */
+  *heldAll(): Generator<HeldMessage> {
+    const rows = this.sql.exec<Row & { reply_ok: number | null; reply_body: string | null }>(
+      `SELECT m.*, r.ok AS reply_ok, r.body AS reply_body FROM held h JOIN messages m ON m.id = h.id
+       LEFT JOIN messages r ON r.reply_to = m.id AND r.kind = 'reply'
+       ORDER BY m.state = 'done', m.rowid DESC`,
+    );
+    for (const { reply_ok, reply_body, ...row } of rows) {
+      const reply = reply_ok === null ? null : { ok: reply_ok === 1, body: reply_body ?? '' };
+      yield { ...toMessage(row), reply };
+    }
+  }
+
   /** そのセッションの発言に添えられたファイルの ID */
   fileIdsIn(sessions: readonly string[]): Set<string> {
     const rows = this.sql
@@ -548,7 +604,8 @@ export class Store {
   pendingCount(to: Address): number {
     return this.sql
       .exec<{ n: number }>(
-        "SELECT COUNT(*) AS n FROM messages WHERE to_machine = ? AND to_project = ? AND state != 'done'",
+        // 受信箱は別の上限（たまっても、ふつうの依頼を断らない）
+        "SELECT COUNT(*) AS n FROM messages WHERE to_machine = ? AND to_project = ? AND state != 'done' AND id NOT IN (SELECT id FROM held)",
         to.machine,
         to.project,
       )
@@ -719,6 +776,7 @@ export class Store {
   purgeDone(before: number): void {
     // セッションの発言は、持ち主が画面で見る記録なので残す
     this.sql.exec('DELETE FROM messages WHERE session IS NULL AND done_at IS NOT NULL AND done_at < ?', before);
+    this.sql.exec('DELETE FROM held WHERE id NOT IN (SELECT id FROM messages)');
   }
 
   /** 判定と失敗の記録を 1 回で行う（並行した試行で上限を超えさせない） */

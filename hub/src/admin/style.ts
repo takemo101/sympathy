@@ -135,9 +135,9 @@ button.switch[aria-checked="true"] span::after{left:calc(100% - 1.35rem + 2px)}
 .choices{max-height:45dvh;overflow-y:auto}
 .machines .name{flex:1;min-width:0}
 .machines small{color:var(--ink-2)}
-.side-foot{display:flex;flex-wrap:wrap;gap:var(--s1);align-items:center;border-top:1px solid var(--rule);padding:var(--s2)}
+.side-foot{display:flex;flex-wrap:wrap;gap:0;align-items:center;border-top:1px solid var(--rule);padding:var(--s2)}
 .side-foot a{white-space:nowrap;padding:var(--s1);font-size:.8125rem;border-radius:6px;color:var(--ink);text-decoration:none}
-.side-foot form{margin-left:auto;padding-right:var(--s2)}
+.side-foot form{margin-left:auto}
 .side-foot .who{display:flex;gap:var(--s2);align-items:center;justify-content:space-between;width:100%;margin:0;font-size:.8rem;color:var(--ink-2)}
 .side-foot .who span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 var(--s2)}
 .side-foot .who a{color:var(--ink-2)}
@@ -315,6 +315,7 @@ fieldset.picks legend{font-weight:600;padding:0;margin-bottom:var(--s1)}
 .compose textarea:focus-visible{outline:0}
 .tools{display:flex;gap:var(--s2);align-items:center;padding:var(--s1) var(--s2) var(--s2)}
 .tools button[type="submit"]{padding:0 var(--s4)}
+.tools .later{flex:none;font-size:.8125rem;white-space:nowrap;padding:0 var(--s2);cursor:pointer}
 .keys{margin-left:auto;color:var(--ink-2);font-size:.75rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pick{position:relative;display:inline-flex;align-items:center;gap:.4rem;min-height:1.875rem;margin:0;font-size:.8rem;font-weight:600;color:var(--ink-2);border-radius:var(--r);padding:0 .625rem;cursor:pointer;white-space:nowrap}
 .pick:hover{background:var(--paper-3);color:var(--ink)}

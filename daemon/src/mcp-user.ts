@@ -42,6 +42,10 @@ const TOOLS: unknown = [
       to: text('宛先（<機械>/<プロジェクト>。list_peers の値）'),
       body: text('依頼の本文（16KB まで）'),
       session: text('ワークスペースのセッションへ投稿するときの、セッション ID（list_workspaces の値）'),
+      later: {
+        type: 'boolean',
+        description: 'true なら相手を起こさず、受信箱に置く。返信は待たない（後で sympathy log で確かめる）',
+      },
       waitSeconds: WAIT,
     },
     ['to', 'body'],
@@ -174,8 +178,11 @@ async function call(name: string, args: unknown): Promise<string> {
   if (name === 'send') {
     const body = textField(args, 'body');
     if (utf8Length(body) > LIMITS.body) throw new Error('本文は 16KB までです');
-    const request = { to: textField(args, 'to'), body, session: textField(args, 'session'), waitMs: KEEP_MS };
-    return answer(textField(await daemonCall()('POST', '/send', request), 'id'), args);
+    const later = field(args, 'later') === true;
+    const request = { to: textField(args, 'to'), body, session: textField(args, 'session'), later };
+    const sent = await daemonCall()('POST', '/send', { ...request, waitMs: later ? 0 : KEEP_MS });
+    const id = textField(sent, 'id');
+    return later ? `受信箱に置きました（id: ${id}）。相手が片付けるまで、返信はありません。` : answer(id, args);
   }
   if (name === 'get_reply') return answer(textField(args, 'id'), args);
   const workspace = textField(args, 'workspace');

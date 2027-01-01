@@ -585,6 +585,52 @@ describe('共有アーティファクト', () => {
     expect((await post(email, `${path}/presence`, { client: 'same', value: 'not json' })).status).toBe(400);
   });
 
+  it('「あとで」の依頼は配らず、受信箱は見える人だけが扱える', async () => {
+    const owner = await machine(OWNER, 'box-mac', 'app');
+    const joined = await workspace('受信');
+    await admin(`${joined}/members`, { member: 'box-mac/app' });
+    const session = (await admin(joined, {})).headers.get('Location') ?? '';
+    await admin(session, { to: 'box-mac/app', body: 'あとで見て', later: 'on' });
+    // 次に送ったふつうの指示が、先に届く
+    await admin(session, { to: 'box-mac/app', body: 'すぐ' });
+    const now = await owner.client.delivered();
+    expect(now.body).toBe('すぐ');
+    expect(await text(admin(`${session}/live`))).toContain('端末で取り出すまで待ちます');
+
+    const page = await text(admin('/admin/inbox'));
+    expect(page).toContain('あとで見て');
+    const cancel = /\/admin\/inbox\/[0-9a-f-]+\/cancel/.exec(page)?.[0] ?? '';
+
+    // 招待した人には見えず、取り消せない
+    const email = 'outsider@example.com';
+    const member = as(email);
+    const other = await workspace('よそ');
+    const link = linkOf(await text(admin('/admin/people/invite', { workspace: idOf(other) })));
+    await member(link, { name: 'よその人' });
+    const people = await text(admin('/admin/people'));
+    await admin('/admin/people/approve', { invite: /name="invite" value="([0-9a-f]+)"/.exec(people)?.[1] ?? '' });
+    expect(await text(member('/admin/inbox'))).not.toContain('あとで見て');
+    expect(await status(member(cancel, {}))).toBe(404);
+
+    // 端末の口：別の端末の鍵では、取り出せない
+    const stranger = await machine(email, 'stranger-mac', 'app');
+    const take = (key: string) =>
+      fetch(`${hub.origin}/v1/inbox/${cancel.split('/').at(-2)}/take`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}` },
+      }).then((r) => r.status);
+    expect(await take(stranger.key)).toBe(404);
+
+    // 受信箱は別の上限。いっぱいでも、ふつうの依頼は届く
+    for (let i = 1; i < 50; i += 1) await admin(session, { to: 'box-mac/app', body: `後 ${i}`, later: 'on' });
+    expect(await status(admin(session, { to: 'box-mac/app', body: 'あふれ', later: 'on' }))).toBe(400);
+    expect(await status(admin(session, { to: 'box-mac/app', body: 'まだ届く' }))).toBe(303);
+
+    await admin(cancel, {});
+    expect(await take(owner.key)).toBe(404);
+    expect(await text(admin('/admin/inbox'))).toContain('取り消し</span>');
+  });
+
   it('会話の HTML を、そのまま保存できる', async () => {
     const owner = await machine(OWNER, 'html-mac', 'app');
     const joined = await workspace('保存');

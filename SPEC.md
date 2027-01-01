@@ -49,6 +49,7 @@
 | F23 | 手元の対話エージェント向けの MCP | [device-ops](docs/features/device-ops.md#f23-手元の対話エージェント向けの-mcp) |
 | F24 | 管理者の鍵での CLI 操作 | [device-ops](docs/features/device-ops.md#f24-管理者の鍵での-cli-操作) |
 | F25 | アプリの操作と、エージェントとのやりとり | [artifacts](docs/features/artifacts.md#f25-アプリの操作とエージェントとのやりとり) |
+| F26 | 受信箱（あとで対応する依頼） | [messaging](docs/features/messaging.md#f26-受信箱あとで対応する依頼) |
 
 ## 4. 非機能要件
 

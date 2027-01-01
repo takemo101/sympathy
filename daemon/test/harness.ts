@@ -28,7 +28,7 @@ export interface AgentEntry {
 export interface Machine {
   /** SYMPATHY_HOME */
   readonly state: string;
-  cli(args: string[], input?: string): Promise<Ran>;
+  cli(args: string[], input?: string, cwd?: string): Promise<Ran>;
   /** プロジェクトのフォルダを作って登録し、実パスを返す */
   project(name: string, ...options: string[]): Promise<string>;
   /** 常駐を起こす（ハブへの接続は待たない）。終了コードで解決する */
@@ -78,9 +78,9 @@ export async function makeMachine(
   let daemon: ChildProcess | null = null;
   let output = '';
 
-  const cli = (args: string[], input = ''): Promise<Ran> =>
+  const cli = (args: string[], input = '', cwd = base): Promise<Ran> =>
     new Promise((done) => {
-      const child = spawn(command[0] ?? '', [...command.slice(1), ...args], { env, cwd: base });
+      const child = spawn(command[0] ?? '', [...command.slice(1), ...args], { env, cwd });
       let stdout = '';
       let stderr = '';
       child.stdout.on('data', (d) => {

@@ -322,6 +322,33 @@ describe.skipIf(process.platform !== 'darwin')('compiled daemons against the rea
     expect(JSON.parse(listed)).toMatchObject([{ title: 'PV' }]);
   });
 
+  it('holds a --later request until the project takes it from the inbox', async () => {
+    // 見えない文字（タグ文字）は、受け側の出力に残さない
+    const sent = await output(a, ['send', 'mac2/api', 'あとで見て\u{E0041}', '--later']);
+    const id = sent.trim();
+    // 受け側のフォルダの中なら、そのプロジェクトの分が出る
+    const listed = await b.cli(['inbox'], '', apiDir);
+    expect(listed.stdout).toContain('あとで見て');
+    expect(listed.stdout).toContain(id);
+    expect(listed.stdout).not.toContain('\u{E0041}');
+    // `read` の登録は、読み取りのみ
+    expect(listed.stdout).toContain('"readOnly": true');
+    expect(prompts(b)).toHaveLength(0);
+
+    expect((await b.cli(['inbox', 'take', id])).stdout).toContain('"state": "running"');
+    // 接続し直しても、対応中のものは失敗にならず、エージェントにも渡らない
+    proxy.cut();
+    proxy.restore();
+    await appears(b, ['status'], '接続中（mac2）');
+    expect((await b.cli(['inbox', '--all'])).stdout).toContain(id);
+
+    expect((await b.cli(['inbox', 'done', id, '確認しました'])).code).toBe(0);
+    await appears(a, ['log'], /返信/);
+    await expect.poll(() => output(b, ['inbox', '--all']), { timeout: 10_000 }).not.toContain(id);
+    expect((await b.cli(['inbox', 'done', id, 'もう一度'])).code).toBe(1);
+    expect(prompts(b)).toHaveLength(0);
+  });
+
   it('cancels a running request when the owner deletes it', async () => {
     const id = (await output(a, ['send', 'mac2/api', '@sleep 60000'])).trim();
     await appears(b, ['status'], `処理中 ${id}`);

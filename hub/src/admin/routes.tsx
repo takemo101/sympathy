@@ -18,6 +18,7 @@ import { people } from './people-routes.tsx';
 import { endSession, startSession } from './session.ts';
 import {
   AdminKeyPage,
+  InboxPage,
   KeyPage,
   LoginPage,
   MessagePage,
@@ -265,6 +266,18 @@ admin.get('/messages/:id/frame/:n', async (c) => {
 admin.post('/messages/:id/delete', async (c) => {
   if (!(await hubOf(c.env).deleteMessage(c.req.param('id')))) return notFound(c);
   return c.redirect('/admin/messages', 303);
+});
+
+admin.get('/inbox', async (c) => {
+  const scope = scopeOf(c);
+  const rows = await hubOf(c.env).inboxPage(c.get('person'), scope);
+  if (rows === null) return notFound(c);
+  return c.html(<InboxPage shell={await shellOf(c)} rows={rows} scope={scope} />);
+});
+
+admin.post('/inbox/:id/cancel', async (c) => {
+  if (!(await hubOf(c.env).inboxCancel(c.get('person'), c.req.param('id')))) return notFound(c);
+  return c.redirect(`/admin/inbox${new URL(c.req.url).search}`, 303);
 });
 
 admin.get('/files', async (c) => {

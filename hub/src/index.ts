@@ -5,6 +5,7 @@ import { adminApi } from './admin-http.ts';
 import { artifacts } from './artifact-http.ts';
 import { type Env, hubOf } from './env.ts';
 import { downloadByMachine, uploadFromMachine } from './file-http.ts';
+import { inbox } from './inbox-http.ts';
 import { manage } from './manage-http.ts';
 
 export { Hub } from './hub.ts';
@@ -32,6 +33,7 @@ app.get('/v1/files/:id', (c) => downloadByMachine(c.env, c.req.raw, c.req.param(
 app.route('/v1/admin', adminApi);
 app.route('/v1/workspaces', manage);
 app.route('/v1/artifacts', artifacts);
+app.route('/v1/inbox', inbox);
 app.route('/admin', admin);
 
 export default app;
