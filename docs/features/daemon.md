@@ -75,3 +75,10 @@ ACP の `session/new` で、標準入出力の MCP サーバー（`sympathy mcp`
 - **MCP からは呼べない**。
 
 受け入れ条件：確認しなければ何も変えない。API に断られたら、ハブの値は変えない。
+
+### F29 版とリリース
+
+- **版**：`sympathy --version`（`-v`）が `sympathy <版>` を出す。版は `package.json` の `version`。
+- **リリース**：`v<版>` のタグで、GitHub Actions が検査・テストの後、macOS（Apple シリコン）のバイナリとチェックサムを Release に置く。タグと版が違えば作らない。
+- **インストール**：`install.sh`（`curl … | sh`）が Release から `~/.local/bin/sympathy` に入れる。チェックサムを確かめられないものは入れない。`VERSION`・`INSTALL_DIR` で版と置き場を指定できる。
+- **配備のコマンド**（`deploy`・`access`）は、このリポジトリのソースが要る。

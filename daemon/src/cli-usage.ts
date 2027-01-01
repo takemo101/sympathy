@@ -36,6 +36,7 @@ export const USAGE = `使い方:
   sympathy artifact set <アーティファクトID> <項目> [JSONの値]    値を省くと消す
   sympathy artifact db <アーティファクトID> <JSONの要求>    表の操作（{"op":"list","collection":"tasks"} など）
   sympathy log [-n 件数]
+  sympathy --version, -v               版を出す
   sympathy admin …                     管理画面と同じ操作（管理者の鍵が要る。sympathy admin で一覧）
   sympathy mcp --user                  手元の対話エージェント向けの MCP サーバー（権限は CLI と同じ）
   sympathy access-token                Cloudflare Access のサービストークンを標準入力から読んで保存する（空で削除）

@@ -9,7 +9,7 @@
 配備する Mac：
 
 - macOS、Node.js 24 以上、pnpm、[just](https://just.systems)
-- このリポジトリ
+- このリポジトリ（`git clone https://github.com/takemo101/sympathy`）
 
 Cloudflare の画面：
 
@@ -42,11 +42,13 @@ just deploy
 
 ### インストール
 
-各 Mac でリポジトリを取って、実行する。
+各 Mac で実行する（Apple シリコン）。
 
 ```bash
-just install          # ビルドして ~/.local/bin/sympathy に入れる
+curl -fsSL https://raw.githubusercontent.com/takemo101/sympathy/main/install.sh | sh
 ```
+
+Intel Mac やソースから入れるときは、リポジトリで `just install`。版は `sympathy -v` で確かめる。
 
 ### ログインして登録する
 
@@ -132,7 +134,7 @@ pnpm exec wrangler secret put ACCESS_TEAM_DOMAIN -c hub/wrangler.jsonc
 
 ```bash
 sympathy deploy                                           # ハブ（just deploy でもよい）
-just install                                              # 各 Mac
+curl -fsSL https://raw.githubusercontent.com/takemo101/sympathy/main/install.sh | sh   # 各 Mac（ソースから入れた Mac は just install）
 launchctl kickstart -k gui/$(id -u)/dev.sympathy.daemon   # 各 Mac の常駐を起こし直す
 ```
 
@@ -145,7 +147,7 @@ launchctl kickstart -k gui/$(id -u)/dev.sympathy.daemon   # 各 Mac の常駐を
 ```bash
 launchctl bootout gui/$(id -u)/dev.sympathy.daemon
 rm ~/Library/LaunchAgents/dev.sympathy.daemon.plist
-just uninstall
+rm ~/.local/bin/sympathy   # ソースから入れたなら just uninstall でもよい
 rm -rf ~/.sympathy      # キー・設定・受け取ったファイルが消える
 ```
 

@@ -65,6 +65,17 @@ just install         # 更新のときは、ハブの後で各 Mac を入れ直�
 
 表に列を足すときは、保存するクラスで `ALTER TABLE` も行う（`hub/test/schema.test.ts` が落ちる）。表を足したら、`hub/test/schema-v1.sql` にも足す。
 
+## リリース
+
+利用者の依頼があるときだけ行う（[F29](features/daemon.md#f29-版とリリース)）。
+
+1. `package.json` の `version` と `daemon/src/files.ts` の `VERSION` を上げて、`main` に入れる。
+2. `v<版>` のタグを付けて push する。GitHub Actions が検査とテストの後、Release を作る。
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
 ## mikan の Issue 進行
 
 rikai と同じ。`backlog → ready → active → completed`（途中で止まれば `blocked`）。active の実装 Issue は 1 件まで。Issue の作成・読取り・遷移・Report は mikan の MCP で行う。Report に、対象・検証・レビュー・未実施を残す。
@@ -77,4 +88,4 @@ rikai と同じ。`backlog → ready → active → completed`（途中で止ま
 | `blocked` | 前提不足・検査の失敗・未解決のレビュー |
 | `completed` | 検証・レビュー・Report が揃った |
 
-流れ：実装 → 検証（失敗の場合も）→ 独立レビュー → 指摘の修正 → 検証記録と状態の更新 → Report。リモートができたら、PR と normal merge と `but pull` を加える。
+流れ：実装 → 検証（失敗の場合も）→ 独立レビュー → 指摘の修正 → 検証記録と状態の更新 → Report。GitHub に出した後の変更は、PR と normal merge と `but pull` を使う。

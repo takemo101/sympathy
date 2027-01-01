@@ -2,6 +2,8 @@
   "name": "sympathy",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
+  "repository": "github:takemo101/sympathy",
   "type": "module",
   "description": "別々の PC の AI エージェントが、中央ハブを経由して依頼と返信をやりとりする",
   "engines": {

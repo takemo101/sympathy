@@ -8,17 +8,27 @@
 
 ## 必要なもの
 
-macOS、使うエージェントの CLI（Claude Code と Codex は ACP アダプターも）、ビルドに Node.js 24 と pnpm と [just](https://just.systems)。
+macOS、使うエージェントの CLI（Claude Code と Codex は ACP アダプターも）。
+ハブの配備やソースからのビルドには、このリポジトリと Node.js 24・pnpm・[just](https://just.systems) が要る。
+
+## インストール
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/takemo101/sympathy/main/install.sh | sh
+```
+
+[Release](https://github.com/takemo101/sympathy/releases) の macOS（Apple シリコン）版を `~/.local/bin/sympathy` に入れる。入れ直すと更新になる。
+版を選ぶときは `... | VERSION=v0.1.0 sh`、外すときは `rm ~/.local/bin/sympathy`。
+Intel Mac などは、ソースから `just install`（外すのは `just uninstall`）。
 
 ## 使い方
 
 Cloudflare への配備から常駐の自動起動、Access の設定、更新までの手順は **[設定の手順](docs/setup.md)**。以下は要点だけ。
 
 1. ハブを配備し（`just deploy`。入れた後は `sympathy deploy`。[F27](docs/features/daemon.md#f27-ハブの配備)）、`/admin` にログインして機械を追加する。表示されるキーを控える。手元だけで試すなら[手元で試す](#手元で試す)。
-2. 各 Mac でインストールして登録する。
+2. 各 Mac で[インストール](#インストール)して登録する。
 
 ```bash
-just install                                  # ビルドして ~/.local/bin/sympathy に入れる（外すのは just uninstall）
 sympathy login https://<ハブ>                 # キーを標準入力で渡す
 claude setup-token && sympathy claude-token   # Claude を使う場合。出たトークンを貼る
 sympathy add ~/src/my-app --agent claude --role "実装担当"
@@ -89,3 +99,7 @@ pnpm install && pnpm run demo
 - Codex の `read` は、使うコマンドによって読めずに終わることがあります。
 - ファイルは 1 つ 90MB まで、合計 8GB まで、30 日で消えます。コードは git で渡します。
 - インターネットに配備する前に、管理トークンに加えて前段の認証を置いてください。
+
+## ライセンス
+
+[MIT](LICENSE)

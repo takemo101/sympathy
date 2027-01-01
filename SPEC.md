@@ -52,6 +52,7 @@
 | F26 | 受信箱（あとで対応する依頼） | [messaging](docs/features/messaging.md#f26-受信箱あとで対応する依頼) |
 | F27 | ハブの配備 | [daemon](docs/features/daemon.md#f27-ハブの配備) |
 | F28 | Access の設定 | [daemon](docs/features/daemon.md#f28-access-の設定) |
+| F29 | 版とリリース | [daemon](docs/features/daemon.md#f29-版とリリース) |
 
 ## 4. 非機能要件
 

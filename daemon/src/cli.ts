@@ -10,11 +10,13 @@ import { inbox } from './cli-inbox.ts';
 import { peers, send, showLog, status } from './cli-message.ts';
 import { USAGE } from './cli-usage.ts';
 import { session, workspace, workspaces } from './cli-workspace.ts';
+import { VERSION } from './files.ts';
 import { messageOf } from './json.ts';
 
 export async function runCli(command: string, args: readonly string[]): Promise<void> {
   try {
-    if (command === 'login') await login(args);
+    if (command === '--version' || command === '-v') console.log(`sympathy ${VERSION}`);
+    else if (command === 'login') await login(args);
     else if (command === 'add') await add(args);
     else if (command === 'remove') await remove(args);
     else if (command === 'list') list(args);

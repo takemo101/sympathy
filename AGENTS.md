@@ -43,7 +43,7 @@
 
 ## GitButler と PR
 
-rikai と同じく GitButler（`but`）で進める。基本のブランチは `main`。**GitHub のリモートはまだない**：作成・push・PR は利用者の依頼があるときだけ。`main` へ直接 commit しない。コミットは利用者に見える一つの変更（`feat:`・`fix:`・`docs:`・`chore:`）。
+rikai と同じく GitButler（`but`）で進める。基本のブランチは `main`。GitHub は公開リポジトリ `takemo101/sympathy`：push・PR・リリースは利用者の依頼があるときだけ。公開なので、個人の情報を特に書かない。`main` へ直接 commit しない。コミットは利用者に見える一つの変更（`feat:`・`fix:`・`docs:`・`chore:`）。
 
 ## 設計と実装
 
