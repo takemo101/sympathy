@@ -2,7 +2,11 @@
 
 import { chmodSync, existsSync, unlinkSync } from 'node:fs';
 import { createServer, request } from 'node:http';
-import { type Fields, isFields, messageOf, parseJson } from './json.ts';
+import { LIMITS } from '../../shared/protocol.ts';
+import { FILE_MS } from './hub.ts';
+import { type Fields, isFields, messageOf, parseJson, textField } from './json.ts';
+
+const CALL_MS = 60_000;
 
 /** 16KB の本文が JSON で膨らんでも入る大きさ */
 const BODY_MAX = 256 * 1024;
@@ -75,6 +79,16 @@ export function ipcRequest(socket: string, call: IpcRequest, timeoutMs: number):
     outgoing.end(payload);
   }
   return promise;
+}
+
+/**
+ * 常駐に頼み、断られたら理由を投げる。`files` は運ぶファイルの数で、そのぶん長く待つ
+ * （早く諦めると、送れたのに失敗に見えて、送り直される）
+ */
+export async function ipcCall(socket: string, call: IpcRequest, files: number): Promise<unknown> {
+  const response = await ipcRequest(socket, call, CALL_MS + Math.min(files, LIMITS.files) * FILE_MS);
+  if (response.status !== 200) throw new Error(textField(response.body, 'error') || '常駐が断りました');
+  return response.body;
 }
 
 /** 常駐が起きているか（合言葉を持たずに確かめる：401 でも応えがあれば起きている） */

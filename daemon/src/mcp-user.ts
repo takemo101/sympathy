@@ -5,22 +5,15 @@ import { randomBytes } from 'node:crypto';
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { LIMITS, utf8Length } from '../../shared/protocol.ts';
-import {
-  attachmentsOf,
-  daemonCall,
-  finishInbox,
-  hubRequest,
-  projectHere,
-  saveAttachments,
-  USAGE,
-  waitReply,
-} from './cli.ts';
-import { ADMIN_USAGE } from './cli-admin.ts';
+import { daemonCall, hubRequest, waitReply } from './cli-client.ts';
+import { attachmentsOf, finishInbox, projectHere, saveAttachments } from './cli-inbox.ts';
+import { ADMIN_USAGE, USAGE } from './cli-usage.ts';
 import { applyEdits } from './edits.ts';
 import { selfCommand } from './files.ts';
 import { field, listField, textField } from './json.ts';
 import { peerLine, visible } from './lines.ts';
-import { APP_GUIDE, errorLines, serve } from './mcp.ts';
+import { APP_GUIDE, errorLines } from './mcp-artifact.ts';
+import { serve } from './mcp-server.ts';
 
 /** 返信の受け口を常駐に残す時間 */
 const KEEP_MS = 3_600_000;

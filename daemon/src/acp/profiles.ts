@@ -205,7 +205,7 @@ export const PROFILES: readonly AgentProfile[] = [
     // 常駐の置き場に書けないと MCP の道具（sympathy の道具）が使えないので、別の置き場にする
     stateDirs: ['.omp/agent/sessions', '.omp/agent/blobs', '.omp/logs'],
     // agent.db は、ログインの更新を保存する（保存できないと、利用者のログインが切れる）。中の API キーの `!コマンド` は
-    // 利用者の omp が実行するので、登録には承知の指定が要る（cli.ts の --accept-risk）
+    // 利用者の omp が実行するので、登録には承知の指定が要る（cli-config.ts の --accept-risk）
     stateFiles: ['.omp/agent/agent.db'],
     statePrefixes: [],
     relocateEnv: 'OMP_DAEMON_DIR',

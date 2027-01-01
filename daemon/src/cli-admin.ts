@@ -1,39 +1,15 @@
 // `sympathy admin …`（F24）：管理者の鍵で、管理画面と同じ操作をする。
 // この端末で CLI を使えるもの（手元のエージェントも）は、管理者の操作ができる。常駐が起こすエージェントは config.json を読めない
 import { readFileSync } from 'node:fs';
-import { type HubRequest, only, onOff, parseArgs, printJson, readSecretLine, session, workspace } from './cli.ts';
+import { only, onOff, parseArgs } from './cli-args.ts';
+import type { HubRequest } from './cli-client.ts';
+import { printJson, readSecretLine } from './cli-io.ts';
+import { ADMIN_USAGE } from './cli-usage.ts';
+import { session, workspace } from './cli-workspace.ts';
 import { isKey, loadConfig, saveConfig } from './config.ts';
 import { ensureHome } from './files.ts';
 import { hubJson } from './hub.ts';
 import { textField } from './json.ts';
-
-export const ADMIN_USAGE = `使い方（管理画面の「端末」で発行した、管理者の鍵が要ります）:
-  sympathy admin key                   鍵を標準入力から読んで保存する（空で削除）
-  sympathy admin status                端末・プロジェクト・接続の記録
-  sympathy admin machine add <名前>    端末を足して、端末のキーを出す
-  sympathy admin machine set <名前> [--rotate-days N] [--manage on|off] [--reach on|off]
-  sympathy admin machine rekey|revoke <名前>
-  sympathy admin workspaces
-  sympathy admin workspace create|update|add|remove|member …   （sympathy workspace と同じ指定）
-  sympathy admin workspace delete <ID>
-  sympathy admin session create|update …                        （sympathy session と同じ指定）
-  sympathy admin session delete <ワークスペースID> <セッションID>
-  sympathy admin session send <ワークスペースID> <セッションID> <本文>|- --to 宛先[,宛先] [--later]
-  sympathy admin session stop <ワークスペースID> <セッションID> <依頼ID>
-  sympathy admin session models <ワークスペースID> <セッションID> <宛先> [--model 値] [--effort 値]
-  sympathy admin messages [--workspace ID] [--session ID]
-  sympathy admin message show|delete <ID>
-  sympathy admin files [--workspace ID] [--session ID]
-  sympathy admin file delete <ID>
-  sympathy admin people                メンバー・招待・ワークスペース
-  sympathy admin invite <ワークスペースID>...   招待リンクを作る
-  sympathy admin approve|reject <招待ID>
-  sympathy admin person set <メール> --workspaces ID[,ID]
-  sympathy admin person remove <メール>
-  sympathy admin artifacts <ワークスペースID>
-  sympathy admin artifact allow <ID> <版>   その版に外部との通信を許可する
-  sympathy admin artifact deny <ID>         許可を取り消す
-  sympathy admin artifact delete <ID>`;
 
 const ROOT = '/v1/admin';
 const at = (...parts: readonly string[]): string => `${ROOT}/${parts.map(encodeURIComponent).join('/')}`;

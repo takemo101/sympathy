@@ -102,6 +102,9 @@ export function loadConfig(home: string): Config {
   };
 }
 
+export const findProject = (config: Config, name: string): Project | null =>
+  config.projects.find((p) => p.name === name) ?? null;
+
 export function saveConfig(home: string, config: Config): void {
   writePrivate(configFile(home), `${JSON.stringify(config, null, 2)}\n`);
 }
