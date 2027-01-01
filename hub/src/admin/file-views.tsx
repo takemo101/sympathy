@@ -3,6 +3,7 @@ import { expiresAt, type FileList, previewKind } from '../files.ts';
 import type { Scope, ShownFile } from '../hub-types.ts';
 import { formatSize } from '../size.ts';
 import { formatAddress } from '../store-types.ts';
+import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
 import { Modal, Page, ScopeFilter, type Shell, scopeName, scopeQuery, Tabs } from './layout.tsx';
 import { SharedSection, type SharedView } from './shared-views.tsx';
@@ -128,78 +129,65 @@ export const FilesPage = ({
           <p class="muted">発言に添えたファイルです。{LIMITS.fileDays} 日で自動的に削除されます。</p>
         </div>
       </div>
-      <div class="panel">
-        {data.files.length === 0 ? (
-          <p>
-            {scope === null ? '保管しているファイルはありません。' : 'この範囲の発言に添えられたファイルはありません。'}
-          </p>
-        ) : (
-          <table>
-            <thead>
+      {data.files.length === 0 ? (
+        <NoRows>
+          {scope === null ? '保管しているファイルはありません。' : 'この範囲の発言に添えられたファイルはありません。'}
+        </NoRows>
+      ) : (
+        <DataTable heads={['名前', '大きさ', '送り主', '削除される日', '操作']}>
+          {data.files.map((file) => {
+            const from = formatAddress(file.uploader);
+            return (
               <tr>
-                <th>名前</th>
-                <th>大きさ</th>
-                <th>送り主</th>
-                <th>削除される日</th>
-                <th aria-label="操作" />
+                <td data-label="名前">
+                  <a class="file-name" href={url(file.id)} download={file.name}>
+                    <Icon name="clip" />
+                    {file.name}
+                  </a>
+                </td>
+                <td class="nowrap" data-label="大きさ">
+                  {formatSize(file.size)}
+                </td>
+                <td data-label="送り主">{from === OWNER ? (shell.viewer.team ? '画面から' : 'あなた') : from}</td>
+                <td class="nowrap" data-label="削除される日">
+                  {jst(expiresAt(file)).slice(0, 10)}
+                </td>
+                <td data-label="操作">
+                  {shell.viewer.admin && (
+                    <div class="button-row">
+                      <button
+                        type="button"
+                        class="ghost sm square remove"
+                        popovertarget={`delete-${file.id}`}
+                        aria-label={`${file.name} を削除`}
+                        title="削除…"
+                      >
+                        <Icon name="trash" />
+                      </button>
+                    </div>
+                  )}
+                  <Modal id={`delete-${file.id}`} title="このファイルを削除しますか">
+                    <p>{file.name} を削除します。元に戻せません。</p>
+                    <form class="modal-actions" method="post" action={`${url(file.id)}/delete${scopeQuery(scope)}`}>
+                      <button
+                        type="button"
+                        class="quiet"
+                        popovertarget={`delete-${file.id}`}
+                        popovertargetaction="hide"
+                      >
+                        やめる
+                      </button>
+                      <button class="danger" type="submit">
+                        削除する
+                      </button>
+                    </form>
+                  </Modal>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {data.files.map((file) => {
-                const from = formatAddress(file.uploader);
-                return (
-                  <tr>
-                    <td data-label="名前">
-                      <a class="file-name" href={url(file.id)} download={file.name}>
-                        <Icon name="clip" />
-                        {file.name}
-                      </a>
-                    </td>
-                    <td class="nowrap" data-label="大きさ">
-                      {formatSize(file.size)}
-                    </td>
-                    <td data-label="送り主">{from === OWNER ? (shell.viewer.team ? '画面から' : 'あなた') : from}</td>
-                    <td class="nowrap" data-label="削除される日">
-                      {jst(expiresAt(file)).slice(0, 10)}
-                    </td>
-                    <td data-label="操作">
-                      {shell.viewer.admin && (
-                        <div class="button-row">
-                          <button
-                            type="button"
-                            class="ghost sm square remove"
-                            popovertarget={`delete-${file.id}`}
-                            aria-label={`${file.name} を削除`}
-                            title="削除…"
-                          >
-                            <Icon name="trash" />
-                          </button>
-                        </div>
-                      )}
-                      <Modal id={`delete-${file.id}`} title="このファイルを削除しますか">
-                        <p>{file.name} を削除します。元に戻せません。</p>
-                        <form class="modal-actions" method="post" action={`${url(file.id)}/delete${scopeQuery(scope)}`}>
-                          <button
-                            type="button"
-                            class="quiet"
-                            popovertarget={`delete-${file.id}`}
-                            popovertargetaction="hide"
-                          >
-                            やめる
-                          </button>
-                          <button class="danger" type="submit">
-                            削除する
-                          </button>
-                        </form>
-                      </Modal>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
+            );
+          })}
+        </DataTable>
+      )}
     </section>
   </Page>
 );

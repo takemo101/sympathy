@@ -1,6 +1,7 @@
 import type { AdminKey } from '../admin-keys.ts';
 import type { MachineView, Overview, ProjectUsage, ProjectView } from '../hub-types.ts';
 import type { ConnectionKind, MessageState } from '../store-types.ts';
+import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
 import { AddAdminKey, AdminKeys, RemoveAdminKey } from './key-views.tsx';
 import { Modal, Page, type Shell } from './layout.tsx';
@@ -25,46 +26,33 @@ const Work = ({ status, now }: { status: ProjectView['status']; now: number }) =
 };
 
 const ProjectTable = ({ projects, now }: { projects: ProjectView[]; now: number }) => (
-  <table>
-    <thead>
-      <tr>
-        <th>宛先</th>
-        <th>役割</th>
-        <th>エージェント</th>
-        <th>権限</th>
-        <th>状態</th>
-        <th>待ち</th>
-        <th>直近のエラー</th>
+  <DataTable heads={['宛先', '役割', 'エージェント', '権限', '状態', '待ち', '直近のエラー']}>
+    {projects.map((p) => (
+      <tr data-href={`/admin/projects/${p.address}`}>
+        <td class="keep" data-label="宛先">
+          <a href={`/admin/projects/${p.address}`} title={`${p.address} の詳細`}>
+            {p.address}
+          </a>
+        </td>
+        <td data-label="役割">{p.description === '' ? <span class="muted">—</span> : p.description}</td>
+        <td data-label="エージェント">{p.agent}</td>
+        <td data-label="権限">
+          <span class={`badge ${p.access === 'write' ? 'warn' : 'off'}`}>
+            {p.access === 'write' ? '読み書き' : '読み取り'}
+          </span>
+        </td>
+        <td data-label="状態">
+          <Work status={p.status} now={now} />
+        </td>
+        <td class="keep" data-label="待ち">
+          {p.status === null ? '—' : `${p.status.queued} 件`}
+        </td>
+        <td data-label="直近のエラー">
+          {p.status?.error == null ? <span class="muted">—</span> : <span class="bad">{p.status.error}</span>}
+        </td>
       </tr>
-    </thead>
-    <tbody>
-      {projects.map((p) => (
-        <tr data-href={`/admin/projects/${p.address}`}>
-          <td class="keep" data-label="宛先">
-            <a href={`/admin/projects/${p.address}`} title={`${p.address} の詳細`}>
-              {p.address}
-            </a>
-          </td>
-          <td data-label="役割">{p.description === '' ? <span class="muted">—</span> : p.description}</td>
-          <td data-label="エージェント">{p.agent}</td>
-          <td data-label="権限">
-            <span class={`badge ${p.access === 'write' ? 'warn' : 'off'}`}>
-              {p.access === 'write' ? '読み書き' : '読み取り'}
-            </span>
-          </td>
-          <td data-label="状態">
-            <Work status={p.status} now={now} />
-          </td>
-          <td class="keep" data-label="待ち">
-            {p.status === null ? '—' : `${p.status.queued} 件`}
-          </td>
-          <td data-label="直近のエラー">
-            {p.status?.error == null ? <span class="muted">—</span> : <span class="bad">{p.status.error}</span>}
-          </td>
-        </tr>
-      ))}
-    </tbody>
-  </table>
+    ))}
+  </DataTable>
 );
 
 /** プロジェクトの詳細：どのワークスペースにいて、最近何を頼まれたか */
@@ -185,14 +173,16 @@ export const OverviewPage = ({
   >
     <section>
       <div class="section-head">
-        <h2>端末</h2>
+        <h2>
+          端末<span class="count">{data.machines.length}</span>
+        </h2>
         <a class="button sm" href="/admin/machines">
           <Icon name="plus" />
           端末を追加
         </a>
       </div>
       {data.machines.length === 0 ? (
-        <p>まだ端末がありません。</p>
+        <NoRows>まだ端末がありません。</NoRows>
       ) : (
         <>
           <MachineTable machines={data.machines} now={data.now} owners={data.machines.some((m) => !m.mine)} />
@@ -201,9 +191,11 @@ export const OverviewPage = ({
       )}
     </section>
     <section>
-      <h2>プロジェクト</h2>
+      <h2>
+        プロジェクト<span class="count">{data.projects.length}</span>
+      </h2>
       {data.projects.length === 0 ? (
-        <p class="muted">まだありません。端末で sympathy add と sympathy daemon を実行します。</p>
+        <NoRows>まだありません。端末で sympathy add と sympathy daemon を実行します。</NoRows>
       ) : (
         <ProjectTable projects={data.projects} now={data.now} />
       )}
@@ -213,28 +205,19 @@ export const OverviewPage = ({
     <section>
       <h2>接続の履歴</h2>
       {data.events.length === 0 ? (
-        <p class="muted">まだ接続はありません。</p>
+        <NoRows>まだ接続はありません。</NoRows>
       ) : (
-        <table>
-          <thead>
+        <DataTable heads={['時刻', '端末', '出来事']}>
+          {data.events.map((event) => (
             <tr>
-              <th>時刻</th>
-              <th>端末</th>
-              <th>出来事</th>
+              <td data-label="時刻">
+                <Short at={event.at} />
+              </td>
+              <td data-label="端末">{event.machine}</td>
+              <td data-label="出来事">{CONNECTION[event.kind]}</td>
             </tr>
-          </thead>
-          <tbody>
-            {data.events.map((event) => (
-              <tr>
-                <td data-label="時刻">
-                  <Short at={event.at} />
-                </td>
-                <td data-label="端末">{event.machine}</td>
-                <td data-label="出来事">{CONNECTION[event.kind]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+          ))}
+        </DataTable>
       )}
     </section>
 

@@ -4,6 +4,7 @@ import { LIMITS } from '../../../shared/protocol.ts';
 import type { Artifact } from '../artifacts.ts';
 import { UNTITLED } from '../chat.ts';
 import type { ArtifactPageData } from '../hub-types.ts';
+import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
 import { Modal, Page, type Shell, scopeName, Tabs } from './layout.tsx';
 import { shortTime } from './view-common.tsx';
@@ -73,39 +74,32 @@ export const ArtifactsPage = ({
     >
       <section>
         <div class="section-head">
-          <h2>アーティファクト</h2>
+          <h2>
+            アーティファクト<span class="count">{artifacts.length}</span>
+          </h2>
           <button type="button" class="sm" popovertarget="add-artifact">
             <Icon name="plus" />
             追加
           </button>
         </div>
         {artifacts.length === 0 ? (
-          <p>まだありません。エージェントに「公開して」と頼むか、HTML ファイルを追加します。</p>
+          <NoRows>まだありません。エージェントに「公開して」と頼むか、HTML ファイルを追加します。</NoRows>
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>名前</th>
-                <th>版</th>
-                <th>更新</th>
+          <DataTable heads={['名前', '版', '更新']}>
+            {artifacts.map((a) => (
+              <tr data-href={`/admin/artifacts/${a.id}`}>
+                <td data-label="名前">
+                  <a href={`/admin/artifacts/${a.id}`}>{a.name}</a>
+                </td>
+                <td class="keep" data-label="版">
+                  <span class="badge">版 {a.version}</span>
+                </td>
+                <td class="keep" data-label="更新">
+                  {shortTime(a.updatedAt)}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {artifacts.map((a) => (
-                <tr data-href={`/admin/artifacts/${a.id}`}>
-                  <td data-label="名前">
-                    <a href={`/admin/artifacts/${a.id}`}>{a.name}</a>
-                  </td>
-                  <td class="keep" data-label="版">
-                    {a.version}
-                  </td>
-                  <td class="keep" data-label="更新">
-                    {shortTime(a.updatedAt)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            ))}
+          </DataTable>
         )}
       </section>
       <Upload id="add-artifact" workspace={workspace} artifact={null} error={error ?? undefined} />

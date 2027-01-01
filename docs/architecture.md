@@ -22,7 +22,7 @@ graph TD
 | `hub/src/hub-*.ts` | 配達の規則：`delivery`（配る・終える・転送）・`sending`（受け付け）・`connections`。画面と端末の操作：`artifacts`・`files`・`shared`・`inbox`・`machines`・`people`・`workspaces`・`screens`。誰に何が見えるかは `visibility` だけが決める |
 | `hub/src/store-*.ts`・`chat.ts` ほか | 保管（表のまとまりごと。表の定義は `store-schema.ts`）、ワークスペースと履歴 |
 | `hub/src/index.ts`・`*-http.ts`・`access.ts` | Worker の入口、端末の HTTP の口と認証（共通の読み取りは `http-common.ts`） |
-| `hub/src/admin/` | 管理画面。`*-routes.tsx` が経路、`*-views.tsx` が画面（チャットは `chat-*`） |
+| `hub/src/admin/` | 管理画面。`*-routes.tsx` が経路、`*-views.tsx` が画面（チャットは `chat-*`）。表は `data-table.tsx` の部品で出す |
 | `hub/src/client/` | ブラウザで動くスクリプト（`hub/build.mjs` で `hub/public/` にまとめる） |
 | `daemon/src/daemon.ts` | 常駐の組み立て：設定、ハブとの接続、停止 |
 | `daemon/src/daemon-*.ts` | 状態の持ち主ごと：`delivery`（待ちの列・二度実行しない記録）・`turn`（1 回の処理）・`sessions`（エージェントの会話）・`requests`（ハブへの問い合わせと返信待ち）・`ipc`（合言葉と経路）・`attachments`・`artifacts`・`shared`（共有ファイル）・`rotation`（キー） |

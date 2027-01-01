@@ -12,7 +12,9 @@ afterAll(async () => {
 /** 概要の 1 つの節の表を、行ごとの文字にする */
 async function table(heading: string): Promise<string[]> {
   const page = await (await hub.admin('/admin')).text();
-  const section = page.split('<section>').find((s) => s.includes(`<h2>${heading}</h2>`)) ?? '';
+  // 見出しには件数の札が付くことがある
+  const title = new RegExp(`<h2>${heading}(<span class="count">\\d+</span>)?</h2>`);
+  const section = page.split('<section>').find((s) => title.test(s)) ?? '';
   return (section.match(/<tr[ >].*?<\/tr>/gs) ?? []).map((row) =>
     row
       .replace(/<[^>]*>/g, ' ')

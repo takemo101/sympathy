@@ -30,6 +30,7 @@ a{color:var(--accent);text-underline-offset:.18em}
 .page td.keep,.page td[data-label="名前"],.page td[data-label="最終応答"]{white-space:nowrap}
 tr[data-href]{cursor:pointer}
 tr[data-href]:hover{background:var(--paper-2)}
+.panel tr[data-href]:hover td{background:var(--paper-2)}
 .modal dd .nowrap{white-space:normal}
 .setting{border-top:1px solid var(--rule);margin-top:var(--s4);padding-top:var(--s3)}
 .setting h3{margin:0 0 var(--s2);font-size:.875rem}
@@ -167,8 +168,8 @@ button.switch[aria-checked="true"] span::after{left:calc(100% - 1.35rem + 2px)}
 .section-head h2{margin:0}
 .count{display:inline-block;min-width:1.5em;margin-left:var(--s2);border-radius:99px;background:var(--paper-3);color:var(--ink-2);font-size:.75rem;font-weight:600;text-align:center;padding:0 var(--s2)}
 .button-row{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
-/* 表を 1 つの箱にする（ファイルの画面で、共有と添付を分ける） */
-.panel{border:1px solid var(--rule);border-radius:calc(var(--r) * 1.25);overflow:hidden;background:var(--paper)}
+/* 表の箱（data-table.tsx）。列の多い表は、切らずに横へ流す */
+.panel{border:1px solid var(--rule);border-radius:calc(var(--r) * 1.25);overflow-x:auto;background:var(--paper)}
 .panel>p{margin:0;padding:var(--s4);color:var(--ink-2)}
 .panel th{background:var(--paper-2)}
 .panel th,.panel td{padding:var(--s2) var(--s3);vertical-align:middle}

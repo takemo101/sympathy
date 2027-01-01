@@ -1,6 +1,8 @@
 // 人の管理（管理者）と、招待の申し込み（F20）
+
 import type { Workspace } from '../chat.ts';
 import type { Invite, Member } from '../people.ts';
+import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
 import { Document, Modal, Page, type Shell } from './layout.tsx';
 import { shortTime } from './view-common.tsx';
@@ -127,117 +129,95 @@ export const PeoplePage = ({
           <h2>
             参加の承認待ち <span class="badge warn">{waiting.length}</span>
           </h2>
-          <table>
-            <thead>
+          <DataTable heads={['名前', 'メールアドレス', 'ワークスペース', '操作']}>
+            {waiting.map((invite) => (
               <tr>
-                <th>名前</th>
-                <th>メールアドレス</th>
-                <th>ワークスペース</th>
-                <th>操作</th>
+                <td data-label="名前">{invite.claim?.name}</td>
+                <td data-label="メール">{invite.claim?.email}</td>
+                <td data-label="参加先">
+                  <Workspaces ids={invite.workspaces} names={names} />
+                </td>
+                <td data-label="操作">
+                  <div class="button-row">
+                    <form method="post" action="/admin/people/approve">
+                      <input type="hidden" name="invite" value={invite.id} />
+                      <button type="submit" class="sm">
+                        承認
+                      </button>
+                    </form>
+                    <form method="post" action="/admin/people/reject">
+                      <input type="hidden" name="invite" value={invite.id} />
+                      <button type="submit" class="quiet sm">
+                        断る
+                      </button>
+                    </form>
+                  </div>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {waiting.map((invite) => (
-                <tr>
-                  <td data-label="名前">{invite.claim?.name}</td>
-                  <td data-label="メール">{invite.claim?.email}</td>
-                  <td data-label="参加先">
-                    <Workspaces ids={invite.workspaces} names={names} />
-                  </td>
-                  <td data-label="操作">
-                    <div class="button-row">
-                      <form method="post" action="/admin/people/approve">
-                        <input type="hidden" name="invite" value={invite.id} />
-                        <button type="submit" class="sm">
-                          承認
-                        </button>
-                      </form>
-                      <form method="post" action="/admin/people/reject">
-                        <input type="hidden" name="invite" value={invite.id} />
-                        <button type="submit" class="quiet sm">
-                          断る
-                        </button>
-                      </form>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            ))}
+          </DataTable>
         </section>
       )}
       <section>
         <div class="section-head">
-          <h2>参加している人</h2>
+          <h2>
+            参加している人<span class="count">{data.people.length}</span>
+          </h2>
           <button type="button" class="sm" popovertarget="invite">
             <Icon name="plus" />
             招待する
           </button>
         </div>
         {data.people.length === 0 ? (
-          <p>まだいません。</p>
+          <NoRows>まだいません。</NoRows>
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>名前</th>
-                <th>メールアドレス</th>
-                <th>使えるワークスペース</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.people.map((person) => {
-                const href = `/admin/people?person=${encodeURIComponent(person.email)}`;
-                return (
-                  <tr data-href={href}>
-                    <td data-label="名前">
-                      <a href={href} title={`${person.name} の設定`}>
-                        {person.name}
-                      </a>
-                    </td>
-                    <td data-label="メール">{person.email}</td>
-                    <td data-label="参加先">
-                      <Workspaces ids={person.workspaces} names={names} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <DataTable heads={['名前', 'メールアドレス', '使えるワークスペース']}>
+            {data.people.map((person) => {
+              const href = `/admin/people?person=${encodeURIComponent(person.email)}`;
+              return (
+                <tr data-href={href}>
+                  <td data-label="名前">
+                    <a href={href} title={`${person.name} の設定`}>
+                      {person.name}
+                    </a>
+                  </td>
+                  <td data-label="メール">{person.email}</td>
+                  <td data-label="参加先">
+                    <Workspaces ids={person.workspaces} names={names} />
+                  </td>
+                </tr>
+              );
+            })}
+          </DataTable>
         )}
       </section>
       {unused.length > 0 && (
         <section>
-          <h2>未使用の招待</h2>
-          <table>
-            <thead>
+          <h2>
+            未使用の招待<span class="count">{unused.length}</span>
+          </h2>
+          <DataTable heads={['ワークスペース', '期限', '操作']}>
+            {unused.map((invite) => (
               <tr>
-                <th>ワークスペース</th>
-                <th>期限</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {unused.map((invite) => (
-                <tr>
-                  <td data-label="参加先">
-                    <Workspaces ids={invite.workspaces} names={names} />
-                  </td>
-                  <td class="keep" data-label="期限">
-                    {shortTime(invite.expiresAt)}
-                  </td>
-                  <td data-label="操作">
+                <td data-label="参加先">
+                  <Workspaces ids={invite.workspaces} names={names} />
+                </td>
+                <td class="keep" data-label="期限">
+                  {shortTime(invite.expiresAt)}
+                </td>
+                <td data-label="操作">
+                  <div class="button-row">
                     <form method="post" action="/admin/people/reject">
                       <input type="hidden" name="invite" value={invite.id} />
                       <button type="submit" class="quiet sm">
                         取り消す
                       </button>
                     </form>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
         </section>
       )}
       <InviteModal workspaces={data.workspaces} error={inviteError} />

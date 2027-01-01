@@ -1,4 +1,5 @@
 import type { AdminKey } from '../admin-keys.ts';
+import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
 import { Modal, Page, type Shell } from './layout.tsx';
 import { Short } from './view-common.tsx';
@@ -7,43 +8,37 @@ import { Short } from './view-common.tsx';
 export const AdminKeys = ({ keys }: { keys: readonly AdminKey[] }) => (
   <section>
     <div class="section-head">
-      <h2>管理者の鍵</h2>
+      <h2>
+        管理者の鍵<span class="count">{keys.length}</span>
+      </h2>
       <a class="button sm quiet" href="/admin/admin-keys">
         <Icon name="plus" />
         鍵を発行
       </a>
     </div>
     {keys.length === 0 ? (
-      <p class="muted">CLI で管理するときに発行します。</p>
+      <NoRows>CLI で管理するときに発行します。</NoRows>
     ) : (
-      <table>
-        <thead>
+      <DataTable heads={['名前', '発行', '最後に使った', '操作']}>
+        {keys.map((key) => (
           <tr>
-            <th>名前</th>
-            <th>発行</th>
-            <th>最後に使った</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          {keys.map((key) => (
-            <tr>
-              <td data-label="名前">{key.name}</td>
-              <td data-label="発行">
-                <Short at={key.createdAt} />
-              </td>
-              <td data-label="最後に使った">
-                {key.usedAt === null ? <span class="muted">まだ使っていません</span> : <Short at={key.usedAt} />}
-              </td>
-              <td data-label="操作">
+            <td data-label="名前">{key.name}</td>
+            <td data-label="発行">
+              <Short at={key.createdAt} />
+            </td>
+            <td data-label="最後に使った">
+              {key.usedAt === null ? <span class="muted">まだ使っていません</span> : <Short at={key.usedAt} />}
+            </td>
+            <td data-label="操作">
+              <div class="button-row">
                 <a class="button quiet sm" href={`/admin/admin-keys/${key.id}`}>
                   取り消す…
                 </a>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </div>
+            </td>
+          </tr>
+        ))}
+      </DataTable>
     )}
   </section>
 );
