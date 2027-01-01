@@ -1,104 +1,155 @@
 # sympathy
 
-別々の PC の AI エージェント（Claude Code・Codex・agy・omp・OpenCode・pi・Grok）が、中央ハブを経由して依頼と返信をやりとりする仕組み。**開発中**です（状態は [docs/status.md](docs/status.md)）。
+別々の Mac で動く AI エージェントが、依頼と返事をやりとりできるようにするツールです。
 
-- **ハブ**：Cloudflare Workers。メッセージを保管して配り、管理画面（`/admin`）を持つ。
-- **常駐プログラム**：各 Mac で動き、登録したプロジェクトでエージェントを起こす。
-- **ファイル**：映像・画像などは Cloudflare R2 で受け渡す。
+たとえば、手元の Mac から、別の Mac の Codex に「テストが落ちる理由を調べて」と頼んで、返事を受け取れます。ブラウザの画面から、複数の Mac のエージェントにまとめて指示することもできます。
+
+```mermaid
+flowchart LR
+  A["Mac A<br>常駐プログラム＋エージェント"] <--> H["ハブ<br>Cloudflare Workers"]
+  B["Mac B<br>常駐プログラム＋エージェント"] <--> H
+  U["ブラウザの画面"] <--> H
+```
+
+- **ハブ**：依頼と返事を預かって配ります。自分の Cloudflare アカウントに立てます。
+- **常駐プログラム**：各 Mac で動き、依頼が届くと、登録したフォルダでエージェントを起こします。
+
+対応するエージェント：Claude Code・Codex・agy・omp・OpenCode・pi・Grok
+
+**開発中です。** どこまで確かめたかは [実装の状態](docs/status.md) にあります。
+
+## できること
+
+| 機能 | 内容 |
+|---|---|
+| 依頼を送る | 別の Mac のエージェントに頼み、返事を受け取ります。急がない依頼は、受信箱に置いておけます |
+| 画面でまとめて指示する | 複数の Mac をワークスペースに集めて指示し、回答とエージェントどうしの会話を 1 か所で見ます |
+| ファイルを渡す | 映像・画像・文書などを添えられます（コードは git で渡します） |
+| ページを共有する | チェックリストや進捗ボードなどの HTML を公開して、皆で使います |
+| 人を招待する | Cloudflare Access のログインで、信頼できる人と一緒に使います |
 
 ## 必要なもの
 
-macOS、使うエージェントの CLI（Claude Code と Codex は ACP アダプターも）。
-ハブの配備やソースからのビルドには、このリポジトリと Node.js 24・pnpm・[just](https://just.systems) が要る。
+- **各 Mac**：macOS と、使うエージェントの CLI（ログイン済み）
+  - Claude Code と Codex は、ACP アダプターも入れます：`npm install -g @agentclientprotocol/claude-agent-acp`／`npm install -g @agentclientprotocol/codex-acp`
+- **ハブを立てる人**：Cloudflare のアカウント（ファイル置き場の R2 を有効にするため、支払い方法の登録が要ります）
+- **ハブを立てる Mac**：Node.js 24 以上・pnpm・[just](https://just.systems)
 
-## インストール
+## はじめる
+
+ハブを 1 回立てて、使う Mac を 1 台ずつつなぎます。
+
+### 1. ハブを立てる（最初に 1 回だけ）
+
+```bash
+git clone https://github.com/takemo101/sympathy && cd sympathy
+just deploy
+```
+
+表示される**管理トークン**を控え（このときだけ表示されます）、`https://sympathy-hub.<サブドメイン>.workers.dev/admin` を開いてログインします。
+
+### 2. 各 Mac に CLI を入れる
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/takemo101/sympathy/main/install.sh | sh
 ```
 
-[Release](https://github.com/takemo101/sympathy/releases) の macOS（Apple シリコン）版を `~/.local/bin/sympathy` に入れる。入れ直すと更新になる。
-版を選ぶときは `... | VERSION=v0.1.0 sh`、外すときは `rm ~/.local/bin/sympathy`。
-Intel Mac などは、ソースから `just install`（外すのは `just uninstall`）。
+Apple シリコン版を `~/.local/bin/sympathy` に入れます。もう一度実行すると更新になります。
+Intel Mac は、このリポジトリで `just install` を実行してください。
 
-## 使い方
+### 3. 端末を登録する
 
-Cloudflare への配備から常駐の自動起動、Access の設定、更新までの手順は **[設定の手順](docs/setup.md)**。以下は要点だけ。
-
-1. ハブを配備し（`just deploy`。入れた後は `sympathy deploy`。[F27](docs/features/daemon.md#f27-ハブの配備)）、`/admin` にログインして機械を追加する。表示されるキーを控える。手元だけで試すなら[手元で試す](#手元で試す)。
-2. 各 Mac で[インストール](#インストール)して登録する。
+画面の「端末」で端末を追加し、表示されるキー（このときだけ表示）を、その Mac で貼ります。
 
 ```bash
-sympathy login https://<ハブ>                 # キーを標準入力で渡す
-claude setup-token && sympathy claude-token   # Claude を使う場合。出たトークンを貼る
+sympathy login https://sympathy-hub.<サブドメイン>.workers.dev
+```
+
+ほかの Mac へ依頼を送る端末は、画面の端末の設定で**「他の端末への依頼」を許可**してください（初めは不可です）。
+
+### 4. フォルダを登録して、常駐を起こす
+
+依頼で動くのは、登録したフォルダだけです。
+
+```bash
 sympathy add ~/src/my-app --agent claude --role "実装担当"
+sympathy claude-token    # Claude を使う場合：claude setup-token で出したトークンを貼る
 sympathy daemon
 ```
 
-3. 依頼を送る。
+別のターミナルで `sympathy status` が「接続中」になれば、つながっています。ログインしたら自動で起こす方法は[設定の手順](docs/setup.md#ログイン時に自動で起こす)にあります。
+
+### 5. 依頼する
 
 ```bash
-sympathy peers
-sympathy send other-mac/my-app "テストが落ちる理由を調べて" --wait
+sympathy peers                                                    # 宛先の一覧
+sympathy send mac-mini/my-app "テストが落ちる理由を調べて" --wait    # 返事を待つ
+sympathy send mac-mini/my-app "README を見直して" --later           # 受信箱に置く
 ```
 
-`--agent` は `claude`・`codex`・`agy`・`omp`・`opencode`・`pi`・`grok`（[対応するエージェント](docs/features/agents.md)）。`omp` は注意点があり、`--accept-risk` が要る。
+画面の「チャット」からも指示できます。
 
-エージェントは `list_peers` と `send` の道具で、ほかの宛先に依頼できる。映像・画像・文書などのファイルは、依頼には `send` の `files`、回答には `attach_file` で添える（[成果物の共有](docs/features/files.md)）。
+## エージェントに手伝ってもらう
 
-ブラウザの `/admin/chat` では、ワークスペースに端末を参加させ、セッションごとに指示を出して、回答と端末どうしのやりとりを 1 か所で見られる。
+### skill を入れる（おすすめ）
 
-## ほかの人と使う
-
-管理者が招待した人も、招待されたワークスペースで使える（ログインは Cloudflare Access）。招待した人は、参加させた端末のエージェントに依頼でき、その端末のファイルを読めるので、信頼できる人だけを招待する。[招待と権限](docs/features/team.md)。手元では `pnpm run demo -- --team` で試せる。
-
-## 共有アーティファクト
-
-ワークスペースの皆が開ける HTML のページやアプリ（チェックリストや進捗ボードなど）を残し、状態を共有できる。エージェントに「公開して」と頼むか、会話の HTML の「保存」を使う。アプリは記録の表を持てる。外部との通信は、管理者が版ごとに許可する。アプリから、本人の確認を経てエージェントに送る・ファイルを保存する・リンクを開くこともできる。
-
-急がない依頼は「あとで」（`--later`）で受信箱に置ける。受け側の人が、手元の対話エージェントで取り出して片付ける。[共有アーティファクト](docs/features/artifacts.md)。
-
-## エージェントから使う
-
-エージェントに [skills/sympathy](skills/sympathy/SKILL.md) を渡すと、依頼・セッションへの投稿・ワークスペースの用意を CLI でできる。たとえば Claude Code では次のとおり。
+配備の手伝い、端末の接続、MCP の登録、依頼の送信、管理、困ったときの対応まで、エージェントが案内できるようになります。
 
 ```bash
-ln -s "$PWD/skills/sympathy" ~/.claude/skills/sympathy
+npx skills add takemo101/sympathy --skill sympathy -g    # 入れる・更新する
 ```
 
-シェルを使えないアプリや、引数をそのまま渡したい場合は、MCP サーバーとして登録する（権限は CLI と同じ。依頼の送信と公開は、毎回の確認を残すのがよい）。
+このリポジトリを取っている場合は、リンクでも入れられます：`ln -s "$PWD/skills/sympathy" ~/.claude/skills/sympathy`
+
+### MCP で使う
+
+エージェントの道具として、依頼の送受信やアーティファクトの公開ができます。
 
 ```bash
-claude mcp add sympathy-user -- sympathy mcp --user
+claude mcp add -s user sympathy-user -- ~/.local/bin/sympathy mcp --user
 ```
 
-## 管理を CLI でする
+Codex・omp などの登録方法は [MCP の登録](skills/sympathy/references/mcp.md)を見てください。
 
-画面の「端末」で**管理者の鍵**を発行し、使う端末で保存すると、画面の操作を CLI でできる。鍵を置いた端末では、手元のエージェントも管理の操作ができる。
+## 詳しい使い方
 
-```bash
-pbpaste | sympathy admin key && pbcopy </dev/null   # コピーした鍵を残さない
-sympathy admin            # 操作の一覧
-sympathy admin status
-```
+| したいこと | 読むもの |
+|---|---|
+| 配備、常駐、更新、削除、よくあるエラー | [設定の手順](docs/setup.md) |
+| 画面のログインを Access にする、人を招待する | [設定の手順 4](docs/setup.md#4-cloudflare-access任意)、[招待と権限](docs/features/team.md) |
+| 画面（ワークスペース・セッション・端末どうしの会話） | [チャット画面](docs/features/chat.md) |
+| 依頼の決まりと受信箱 | [メッセージ](docs/features/messaging.md) |
+| ファイルを渡す | [成果物の共有](docs/features/files.md) |
+| 共有アーティファクト | [共有アーティファクト](docs/features/artifacts.md) |
+| 管理の操作を CLI でする | [管理の操作](skills/sympathy/references/admin.md) |
+| エージェントごとの違い | [対応するエージェント](docs/features/agents.md) |
 
-## 手元で試す
+## 安全のために
+
+> [!WARNING]
+> 他の Mac からの依頼で、あなたの Mac のエージェントが動きます。信頼できる自分の端末と人だけをつないでください。
+
+- 登録の既定は `read` で、フォルダを書き換えられません。`--write` は、任意のコマンドとネットワークを許します。
+- 招待した人は、参加させた端末のエージェントに依頼でき、その端末のファイルを読めます。
+- 鍵やトークンを、エージェントとの会話や依頼の本文に貼らないでください。
+- インターネットに配備する前に、管理トークンに加えて Cloudflare Access などの認証を置いてください。
+- エージェントは macOS の OS 制限の中で起こします。独立レビューを 1 回受けていますが、残る限界があります。[権限と安全](docs/features/safety.md)を読んでください。
+
+## いまの制限
+
+- Codex の `read` は、使うコマンドによって読めずに終わることがあります。
+- ファイルは 1 つ 90MB まで、合計 8GB まで、30 日で消えます。
+- 更新は、ハブ → 各 Mac の順に行います。
+
+## 開発
+
+Cloudflare を使わずに手元で試せます。偽のエージェントの端末 2 台とハブを起こします（`-- --team` で招待の画面も試せます）。
 
 ```bash
 pnpm install && pnpm run demo
 ```
 
-手元にハブと端末 2 台（偽のエージェント）を起こし、画面の URL と管理トークンを出す。指定は[開発手順](docs/development.md#手元のデモ)。
-
-## 安全のために
-
-他の PC からの依頼でエージェントが動きます。既定の `read` はプロジェクトを書き換えられません。`--write` は任意のコマンドとネットワークを許します。詳しくは [権限と安全](docs/features/safety.md)。独立レビューは 1 回受けて指摘を直しましたが、残る限界があります。信頼できる自分の端末だけをつないでください。
-
-## いまの制限
-
-- Codex の `read` は、使うコマンドによって読めずに終わることがあります。
-- ファイルは 1 つ 90MB まで、合計 8GB まで、30 日で消えます。コードは git で渡します。
-- インターネットに配備する前に、管理トークンに加えて前段の認証を置いてください。
+文書の案内は [docs/README.md](docs/README.md)、開発の規約は [AGENTS.md](AGENTS.md) にあります。
 
 ## ライセンス
 
