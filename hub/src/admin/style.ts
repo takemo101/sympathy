@@ -92,6 +92,13 @@ summary{cursor:pointer;color:var(--accent)}
 .detail h2{margin:0 0 var(--s2);font-size:.75rem;font-weight:600;color:var(--ink-2)}
 .detail p{margin:var(--s2) 0 0}
 .detail .members{flex-direction:column;margin-bottom:var(--s3)}
+.detail h3{margin:var(--s3) 0 var(--s1);font-size:.75rem;font-weight:600;color:var(--ink-2)}
+.detail h2+h3{margin-top:0}
+.shared-list{list-style:none;margin:0 0 var(--s2);padding:0}
+.shared-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--s2);padding:var(--s1) 0}
+.shared-list li.muted{display:block}
+.shared-list a,.shared-list small{grid-column:1;justify-self:start}
+.shared-list button{grid-column:2;grid-row:1/span 2}
 .session-files{list-style:none;margin:0 0 var(--s2);padding:0}
 .session-files li{display:flex;flex-direction:column;padding:var(--s1) 0;overflow-wrap:anywhere}
 .session-files img{width:100%;max-height:8rem;object-fit:cover;border-radius:6px;margin-bottom:2px}

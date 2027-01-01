@@ -17,6 +17,8 @@ export interface Composer {
   ready(): boolean;
   draft(): Draft;
   restore(draft: Draft): void;
+  /** 本文の末尾に `#名前` を足す（もう指していれば、そのまま） */
+  insert(name: string): void;
   /** 参加者の状態が変わったら、呼ぶ */
   refresh(): void;
 }
@@ -322,6 +324,16 @@ export function composer(form: HTMLFormElement): Composer {
       mentioned.clear();
       for (const address of mentionsIn(draft.body)) if (draft.to.includes(address)) mentioned.add(address);
       update();
+    },
+    insert(name) {
+      const names = sharedFiles().map((f) => f.name);
+      if (!sharedRefsIn(body.value, names).includes(name)) {
+        const gap = body.value === '' || /\s$/.test(body.value) ? '' : ' ';
+        body.value = `${body.value}${gap}#${name} `;
+        body.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      body.focus();
+      body.setSelectionRange(body.value.length, body.value.length);
     },
     refresh: update,
   };

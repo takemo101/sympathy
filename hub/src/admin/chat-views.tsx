@@ -24,11 +24,38 @@ export const ChatLive = ({
   <>
     <Members members={live.members} />
     <SharedNames files={shared} />
+    <SharedList files={shared} insertable={live.members.length > 0} />
     <SessionFiles files={live.thread.files} />
     <Timeline thread={live.thread} />
     <PendingList session={session} items={live.thread.pending} />
     <Machines machines={live.machines} />
   </>
+);
+
+/** ワークスペースの共有ファイル（F31）。「添える」は、入力欄に `#名前` を足す */
+const SharedList = ({ files, insertable }: { files: readonly SharedFile[]; insertable: boolean }) => (
+  <ul class="shared-list" data-part="shared-list">
+    {files.length === 0 ? (
+      <li class="muted">まだありません。</li>
+    ) : (
+      files.map((file) => (
+        <li>
+          <a class="file-name" href={`/admin/files/${encodeURIComponent(file.fileId)}`} download={file.name}>
+            <i aria-hidden="true">#</i>
+            {file.name}
+          </a>
+          <small class="muted">
+            版 {file.version}・{formatSize(file.size)}
+          </small>
+          {insertable && (
+            <button type="button" class="quiet sm" data-insert={file.name} aria-label={`${file.name} を指示に添える`}>
+              添える
+            </button>
+          )}
+        </li>
+      ))
+    )}
+  </ul>
 );
 
 /** このセッションに添えられたファイル */
@@ -63,10 +90,12 @@ const SessionFiles = ({ files }: { files: ChatLiveView['thread']['files'] }) => 
 const Detail = ({
   current,
   thread,
+  shared,
   admin,
 }: {
   current: Current;
   thread: NonNullable<Current['thread']>;
+  shared: readonly SharedFile[];
   admin: boolean;
 }) => {
   const path = `/admin/chat/${current.workspace.id}/${thread.session.id}`;
@@ -156,6 +185,9 @@ const Detail = ({
       </section>
       <section>
         <h2>ファイル</h2>
+        <h3>共有ファイル</h3>
+        <SharedList files={shared} insertable={current.members.length > 0} />
+        <h3>このセッションの添付</h3>
         <SessionFiles files={thread.files} />
         <a
           class="button ghost sm"
@@ -432,7 +464,7 @@ export const ChatPage = ({
       here={here}
       title={thread.session.title}
       script="chat"
-      aside={<Detail current={current} thread={thread} admin={shell.viewer.admin} />}
+      aside={<Detail current={current} thread={thread} shared={shared} admin={shell.viewer.admin} />}
     >
       <header class="bar">
         <Menu />
