@@ -157,8 +157,11 @@ export type ShownMessage = Omit<StoredMessage, 'files'> & {
 export interface Pending {
   readonly id: string;
   readonly address: string;
-  /** `waiting` は順番待ち、`offline` は端末の接続待ち */
-  readonly phase: 'running' | 'waiting' | 'offline';
+  /**
+   * `waiting` は順番待ち、`offline` は端末の接続待ち。`interrupted` は処理中に切断した（常駐が生きていれば続き、
+   * 起こし直していれば失敗になる）。`silent` は接続があるのに応答がない
+   */
+  readonly phase: 'running' | 'waiting' | 'offline' | 'interrupted' | 'silent';
   readonly activity: Activity | null;
   /** 始めてからの秒数（ハブの時計） */
   readonly seconds: number | null;
@@ -1646,15 +1649,13 @@ export class Hub extends DurableObject<Env> {
     const projects = new Map(
       this.store.projects().map((p) => [formatAddress({ machine: p.machine, project: p.name }), p]),
     );
-    const online = new Set(
-      this.store
-        .machines()
-        .filter((m) => this.linkOf(m, now).link !== 'offline')
-        .map((m) => m.name),
-    );
+    const links = new Map(this.store.machines().map((m) => [m.name, this.linkOf(m, now).link]));
     return open.map(({ id, to, running, startedAt }) => {
       const address = formatAddress(to);
-      const phase = !online.has(to.machine) ? 'offline' : running ? 'running' : 'waiting';
+      const link = links.get(to.machine) ?? 'offline';
+      let phase: Pending['phase'] = running ? 'running' : 'waiting';
+      if (link === 'offline') phase = running ? 'interrupted' : 'offline';
+      else if (link === 'stale') phase = 'silent';
       return {
         id,
         address,

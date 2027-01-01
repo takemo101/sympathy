@@ -52,3 +52,5 @@ ACP の `session/new` で、標準入出力の MCP サーバー（`sympathy mcp`
 ### F10 launchd の設定の出力
 
 `sympathy service plist` は、ログイン時に `sympathy daemon` を起こす launchd の plist を標準出力に出す。登録（`launchctl`）は利用者が行う。
+
+常駐が異常終了したら、launchd が起こし直す（30 秒の間隔を空ける）。キーの失効、同じ端末の別の常駐の接続、停止の指示（SIGTERM など）で終わるときは 0 で終え、起こし直さない。plist を登録済みの端末は、出し直して登録し直す。

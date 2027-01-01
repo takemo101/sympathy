@@ -70,6 +70,7 @@ export function composer(form: HTMLFormElement): Composer {
       if (dot != null) dot.className = `dot state-${state}`;
       if (!box.checked) continue;
       if (state === 'offline') problems.push(`${box.value} は切断中です。接続したら届きます`);
+      else if (state === 'stale') problems.push(`${box.value} は応答がありません。届くのが遅れるかもしれません`);
       else if (state === 'unregistered') problems.push(`${box.value} は登録がないので送れません`);
       // この会話の中の作業は、上に処理中の行が出ている
       else if (state === 'busy' && document.querySelector(`.pending [data-address="${box.value}"]`) === null)

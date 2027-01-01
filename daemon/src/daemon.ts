@@ -980,7 +980,8 @@ export async function runDaemon(): Promise<void> {
       },
       onFatal: (why) => {
         console.error(why);
-        shutdown(1);
+        // 起こし直しても直らない（失効・別の常駐が接続した）。0 で終えて、launchd に起こし直させない
+        shutdown(0);
       },
     });
   }

@@ -305,6 +305,19 @@ describe('断る指示と失敗', () => {
     expect(html).not.toContain(`data-address="${lib}"`);
   });
 
+  it('処理中に切断した依頼は、そう表示する', async () => {
+    const { b, lib, path } = await room();
+    await say(path, lib, 'long-task');
+    const request = await b.client.delivered();
+    b.client.send({ type: 'start', id: request.id });
+    await b.client.peers();
+    expect(await live(path)).toContain('<li class="running"');
+    await b.client.disconnect();
+    const html = await live(path);
+    expect(html).toContain('<li class="interrupted"');
+    expect(html).toContain('処理中に切断しました');
+  });
+
   it('参加者の接続と処理中を出す', async () => {
     const { b, path } = await room();
     b.client.send({

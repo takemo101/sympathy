@@ -331,7 +331,8 @@ describe.skipIf(process.platform !== 'darwin')('compiled daemons against the rea
     expect((await hub.admin('/admin/machines/mac1/revoke', {})).status).toBe(303);
     await appears(b, ['status'], '待機');
     expect(b.agentLog().filter((e) => e.method === 'session/cancel')).toHaveLength(1);
-    expect(await aExit).toBe(1);
+    // 自分から終えるときは 0：launchd に起こし直させない
+    expect(await aExit).toBe(0);
     expect(a.daemonOutput()).toContain('失効');
   });
 

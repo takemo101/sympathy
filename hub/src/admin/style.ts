@@ -225,7 +225,7 @@ summary.meta::-webkit-details-marker{display:none}
 .pending .doing{display:flex;flex-wrap:wrap;gap:0 var(--s2);align-items:baseline;font-size:.85rem;color:var(--ink-2)}
 .pending .doing b{color:var(--ink)}
 .pending .doing time{font-variant-numeric:tabular-nums}
-.pending .waiting .avatar,.pending .offline .avatar{opacity:.45}
+.pending li:not(.running) .avatar{opacity:.45}
 .pending form{margin:0}
 .dots{display:inline-flex;gap:3px;align-self:center}
 .dots i{width:5px;height:5px;border-radius:50%;background:currentColor;animation:dot 1.2s ease-in-out infinite}

@@ -66,7 +66,7 @@ const Member = ({ member }: { member: ChatMember }) => {
   return (
     <li
       data-address={member.address}
-      data-state={member.busy ? 'busy' : member.link}
+      data-state={member.busy && member.link !== 'stale' ? 'busy' : member.link}
       data-role={member.rules.role.split('\n')[0] || member.description}
     >
       <span class={`dot ${member.busy ? 'warn' : link.tone}`} />
@@ -199,6 +199,8 @@ const PHASE: Record<Pending['phase'], string> = {
   running: '処理中',
   waiting: '順番を待っています',
   offline: '端末の接続を待っています',
+  interrupted: '処理中に切断しました。再接続を待っています',
+  silent: '端末の応答がありません',
 };
 
 const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -216,7 +218,9 @@ const PendingList = ({ session, items }: { session: string; items: readonly Pend
         </span>
         <span class="doing">
           <b>{item.address}</b>
-          <span>{item.activity === null ? PHASE[item.phase] : ACTIVITY[item.activity]}</span>
+          <span class={item.phase === 'interrupted' || item.phase === 'silent' ? 'bad' : undefined}>
+            {item.activity === null ? PHASE[item.phase] : ACTIVITY[item.activity]}
+          </span>
           {item.phase === 'running' && (
             <span class="dots" aria-hidden="true">
               <i />
