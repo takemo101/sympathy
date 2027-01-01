@@ -89,6 +89,10 @@ export async function makeMachine(
       child.stderr.on('data', (d) => {
         stderr += String(d);
       });
+      // 入力を読まずに終わるコマンドでは、書く側が EPIPE になる
+      child.stdin.on('error', (e: NodeJS.ErrnoException) => {
+        if (e.code !== 'EPIPE') throw e;
+      });
       child.stdin.end(input);
       child.on('close', (code) => done({ code, stdout, stderr }));
     });
