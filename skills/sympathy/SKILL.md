@@ -52,7 +52,7 @@ sympathy inbox done <ID> "やったことと結果"        # 送り主に返信�
 sympathy inbox done <ID> "できなかった理由" --fail
 ```
 
-利用者向けの MCP（`sympathy mcp --user`）があれば、`inbox`・`take_inbox`・`finish_inbox` でも同じことができる。
+利用者向けの MCP（`sympathy mcp --user`）があれば、`inbox`・`take_inbox`・`finish_inbox` でも同じことができる。結果にファイルを添えるときは、`--file パス`（MCP は `files`）。添付できるのは、登録したプロジェクトの中だけ。
 
 進め方：
 

@@ -11,6 +11,8 @@ const fail = (c: Context, status: 400 | 401 | 404, error: string, message: strin
   c.json({ error, message }, status);
 const GONE = '受信箱にありません（終わったか、取り消されたか、この端末あてではありません）';
 
+const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((id) => typeof id === 'string');
+
 inbox.use('*', async (c, next) => {
   const key = /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1];
   const machine = key === undefined ? null : await hubOf(c.env).machineOfKey(key);
@@ -32,11 +34,15 @@ inbox.post('/:id/take', async (c) => {
 
 inbox.post('/:id/done', async (c) => {
   const given: unknown = await c.req.json().catch(() => null);
-  const { ok, body } = (typeof given === 'object' && given !== null ? given : {}) as Record<string, unknown>;
-  if (typeof ok !== 'boolean' || typeof body !== 'string') {
-    return fail(c, 400, 'bad_frame', 'ok（真偽）と body（文字）が要ります');
+  const {
+    ok,
+    body,
+    files = [],
+  } = (typeof given === 'object' && given !== null ? given : {}) as Record<string, unknown>;
+  if (typeof ok !== 'boolean' || typeof body !== 'string' || !isIds(files)) {
+    return fail(c, 400, 'bad_frame', 'ok（真偽）・body（文字）・files（ファイル ID の並び）が要ります');
   }
-  const done = await hubOf(c.env).inboxDone(c.get('machine'), c.req.param('id'), ok, body);
+  const done = await hubOf(c.env).inboxDone(c.get('machine'), c.req.param('id'), { ok, body, files });
   if (done === null) return fail(c, 404, 'not_found', GONE);
   return done.error === null ? c.json({}) : fail(c, 400, 'bad_frame', done.error);
 });

@@ -245,7 +245,7 @@ describe.skipIf(process.platform !== 'darwin')('compiled daemons against the rea
     /** `sympathy mcp --user` に道具を 1 つ呼ばせる */
     const tool = async (name: string, args: object): Promise<{ text: string; failed: boolean }> => {
       const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } };
-      const { stdout } = await a.cli(['mcp', '--user'], `${JSON.stringify(request)}\n`);
+      const { stdout } = await a.cli(['mcp', '--user'], `${JSON.stringify(request)}\n`, webDir);
       const { result }: { result: { content: { text: string }[]; isError?: boolean } } = JSON.parse(stdout);
       return { text: result.content[0]?.text ?? '', failed: result.isError ?? false };
     };
@@ -270,6 +270,42 @@ describe.skipIf(process.platform !== 'darwin')('compiled daemons against the rea
     expect((await tool('take_inbox', { id: boxed })).text).toContain('"state":');
     expect((await tool('finish_inbox', { id: boxed, result: '見ました' })).failed).toBe(false);
     expect((await tool('inbox', { all: true })).text).toBe('受信箱は空です');
+
+    // CLI でできることは、道具からもできる：ワークスペースとセッションの作成、参加者
+    const run = (...args: string[]) => tool('sympathy_command', { args });
+    const made = (await run('workspace', 'create', '道具から')).text;
+    const space = /\n([0-9a-f-]{36})\n/.exec(made)?.[1] ?? '';
+    expect(await run('workspace', 'add', space, 'mac2/api')).toMatchObject({ failed: false, text: '完了しました' });
+    const session = /\n([0-9a-f-]{36})\n/.exec((await run('session', 'create', space)).text)?.[1] ?? '';
+    expect((await run('workspaces')).text).toContain('道具から');
+
+    // 添付は、登録したフォルダの中のファイルだけ。依頼にも、受信箱の結果にも付けられる
+    writeFileSync(join(webDir, 'note.txt'), 'メモ');
+    const sent = await tool('send', { to: 'mac2/api', body: '@say 受け取った', session, files: ['note.txt'] });
+    expect(sent).toMatchObject({ failed: false, text: expect.stringContaining('受け取った') });
+    writeFileSync(join(webDir, '.env'), 'KEY=1');
+    expect(await tool('send', { to: 'mac2/api', body: 'x', files: ['.env'] })).toMatchObject({
+      failed: true,
+      text: expect.stringContaining('秘密らしいファイル'),
+    });
+    expect(await tool('send', { to: 'mac2/api', body: 'x', files: ['/etc/hosts'] })).toMatchObject({ failed: true });
+    await output(b, ['send', 'mac1/web', '結果を返して', '--later']);
+    const waiting = /"id": ?"([0-9a-f-]{36})"/.exec((await tool('inbox', {})).text)?.[1] ?? '';
+    expect((await tool('finish_inbox', { id: waiting, result: '添えます', files: ['note.txt'] })).failed).toBe(false);
+    await appears(b, ['log'], /返信/);
+
+    // 鍵の入力・常駐・任意のファイルの公開・標準入力は、道具から呼べない
+    for (const args of [
+      ['login', 'https://example.com'],
+      ['claude-token'],
+      ['daemon'],
+      ['artifact', 'publish', space, join(webDir, 'secret.txt')],
+      ['admin', 'status'],
+      ['workspace', 'update', space, '--instructions', '-'],
+    ]) {
+      expect(await run(...args)).toMatchObject({ failed: true });
+    }
+    expect(await tool('sympathy_admin', { args: ['key'] })).toMatchObject({ failed: true });
 
     const page = join(webDir, 'board.html');
     writeFileSync(page, '<h1>手元</h1>');

@@ -7,7 +7,7 @@ import { ensureHome } from './files.ts';
 import { hubJson } from './hub.ts';
 import { textField } from './json.ts';
 
-const USAGE = `使い方（管理画面の「端末」で発行した、管理者の鍵が要ります）:
+export const ADMIN_USAGE = `使い方（管理画面の「端末」で発行した、管理者の鍵が要ります）:
   sympathy admin key                   鍵を標準入力から読んで保存する（空で削除）
   sympathy admin status                端末・プロジェクト・接続の記録
   sympathy admin machine add <名前>    端末を足して、端末のキーを出す
@@ -76,7 +76,7 @@ async function machine(args: readonly string[], request: HubRequest): Promise<vo
     if (manage !== undefined) body.manage = onOff(manage, '--manage');
     if (reach !== undefined) body.reach = onOff(reach, '--reach');
     await request('POST', at('machines', name), body);
-  } else throw new Error(USAGE);
+  } else throw new Error(ADMIN_USAGE);
 }
 
 async function sessionAdmin(args: readonly string[], request: HubRequest): Promise<void> {
@@ -84,7 +84,7 @@ async function sessionAdmin(args: readonly string[], request: HubRequest): Promi
   if (action === 'create' || action === 'update') return session(args, request, at('workspaces'));
   const options = parseArgs(args.slice(1), ['--to', '--model', '--effort'], ['--later']);
   const [workspaceId = '', sessionId = '', third = ''] = options.positional;
-  if (sessionId === '') throw new Error(USAGE);
+  if (sessionId === '') throw new Error(ADMIN_USAGE);
   const of = (what: string): string => at('workspaces', workspaceId, 'sessions', sessionId, what);
   if (action === 'delete') await request('POST', of('delete'), {});
   else if (action === 'send') {
@@ -96,7 +96,7 @@ async function sessionAdmin(args: readonly string[], request: HubRequest): Promi
     const model = options.values.get('--model') ?? '';
     const effort = options.values.get('--effort') ?? '';
     await request('POST', of('models'), { address: third, model, effort });
-  } else throw new Error(USAGE);
+  } else throw new Error(ADMIN_USAGE);
 }
 
 async function run(noun: string, args: readonly string[], request: HubRequest): Promise<void> {
@@ -128,7 +128,7 @@ async function run(noun: string, args: readonly string[], request: HubRequest): 
     const options = parseArgs(rest, ['--workspaces'], []);
     const [email = ''] = only(options, 1);
     const workspaces = options.values.get('--workspaces');
-    if (workspaces === undefined) throw new Error(USAGE);
+    if (workspaces === undefined) throw new Error(ADMIN_USAGE);
     await request('POST', at('people', 'workspaces'), { email, workspaces: comma(workspaces) });
   } else if (noun === 'person' && action === 'remove')
     await request('POST', at('people', 'remove'), { email: target() });
@@ -140,13 +140,13 @@ async function run(noun: string, args: readonly string[], request: HubRequest): 
     await request('POST', at('artifacts', id, 'network'), { version: Number(version) });
   } else if (noun === 'artifact' && action === 'deny') await request('POST', at('artifacts', target(), 'network'), {});
   else if (noun === 'artifact' && action === 'delete') await request('POST', at('artifacts', target(), 'delete'), {});
-  else throw new Error(USAGE);
+  else throw new Error(ADMIN_USAGE);
 }
 
 export async function admin(args: readonly string[]): Promise<void> {
   const noun = args[0] ?? '';
   if (noun === 'key') return saveKey();
-  if (noun === '') throw new Error(USAGE);
+  if (noun === '') throw new Error(ADMIN_USAGE);
   const config = loadConfig(ensureHome());
   const { hub, adminKey, access } = config;
   if (hub === null || adminKey === null) {

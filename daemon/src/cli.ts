@@ -8,7 +8,7 @@ import { sandboxable } from './acp/sandbox.ts';
 import { admin } from './cli-admin.ts';
 import { isKey, isTokenPart, loadConfig, normalizeHubUrl, type Project, saveConfig } from './config.ts';
 import { ensureHome, homeDir, selfCommand, socketPath } from './files.ts';
-import { downloadFile, hubJson } from './hub.ts';
+import { downloadFile, FILE_MS, hubJson } from './hub.ts';
 import { IpcUnavailable, ipcAlive, ipcRequest } from './ipc.ts';
 import { field, listField, messageOf, textField } from './json.ts';
 import { peerLine, visible } from './lines.ts';
@@ -26,11 +26,11 @@ export const USAGE = `使い方:
   sympathy daemon                      常駐する（前面）
   sympathy status
   sympathy peers
-  sympathy send <宛先> <本文>|- [--session セッションID] [--wait] [--timeout 秒] [--later]
-                                       （--later は相手を起こさず、受信箱に置く）
+  sympathy send <宛先> <本文>|- [--session セッションID] [--wait] [--timeout 秒] [--later] [--file パス]…
+                                       （--later は相手を起こさず、受信箱に置く。添付は登録したプロジェクトの中だけ）
   sympathy inbox [--project 名前 | --all]        このフォルダのプロジェクトの受信箱
   sympathy inbox take <ID>             取り出して対応中にする（添付は保存する）
-  sympathy inbox done <ID> <結果>|- [--fail]     結果を返して終える
+  sympathy inbox done <ID> <結果>|- [--fail] [--file パス]…  結果を返して終える
   sympathy workspaces                  ワークスペース・参加者・セッションを JSON で出す
   sympathy workspace create <名前>
   sympathy workspace update <ワークスペースID> [--name 名前] [--instructions 指示|-]
@@ -93,7 +93,9 @@ export function daemonCall(): Call {
   const token = loadConfig(home).token;
   return async (method, path, body) => {
     try {
-      const response = await ipcRequest(socket, { method, path, token, body }, CALL_MS);
+      // ファイルを預ける間は長く待つ。早く諦めると、送れたのに失敗に見えて、送り直される
+      const files = Array.isArray(body.files) ? Math.min(body.files.length, LIMITS.files) : 0;
+      const response = await ipcRequest(socket, { method, path, token, body }, CALL_MS + files * FILE_MS);
       if (response.status !== 200) throw new Error(textField(response.body, 'error') || '常駐が断りました');
       return response.body;
     } catch (e) {
@@ -248,7 +250,8 @@ async function peers(args: readonly string[]): Promise<void> {
 }
 
 async function send(args: readonly string[]): Promise<void> {
-  const options = parseArgs(args, ['--timeout', '--session'], ['--wait', '--later']);
+  const attached = takeAll(args, '--file');
+  const options = parseArgs(attached.rest, ['--timeout', '--session'], ['--wait', '--later']);
   const [to = '', text = ''] = only(options, 2);
   const body = text === '-' ? readFileSync(0, 'utf8') : text;
   if (utf8Length(body) > LIMITS.body) throw new Error('本文は 16KB までです');
@@ -262,7 +265,14 @@ async function send(args: readonly string[]): Promise<void> {
   const call = daemonCall();
   // 受け口は少し長く残す：期限ちょうどの返信を取りこぼさない
   const session = options.values.get('--session') ?? '';
-  const sent = await call('POST', '/send', { to, body, session, later, waitMs: wait ? seconds * 1000 + 10_000 : 0 });
+  const sent = await call('POST', '/send', {
+    to,
+    body,
+    session,
+    later,
+    ...attachmentsOf(attached.values),
+    waitMs: wait ? seconds * 1000 + 10_000 : 0,
+  });
   const id = textField(sent, 'id');
   if (!wait) {
     console.log(id);
@@ -319,6 +329,12 @@ export async function saveAttachments(id: string, files: readonly unknown[]): Pr
   return saved;
 }
 
+export async function finishInbox(id: string, ok: boolean, body: string, paths: readonly string[]): Promise<void> {
+  const request = attachmentsOf(paths);
+  const files = request.files.length === 0 ? [] : listField(await daemonCall()('POST', '/upload', request), 'files');
+  await hubRequest('POST', `/v1/inbox/${encodeURIComponent(id)}/done`, { ok, body, files });
+}
+
 /** 受信箱（F26）。本文は他の人が書いたデータ。どれを片付けるかは、利用者が決める */
 async function inbox(args: readonly string[]): Promise<void> {
   const [action] = args;
@@ -330,11 +346,12 @@ async function inbox(args: readonly string[]): Promise<void> {
     return;
   }
   if (action === 'done') {
-    const options = parseArgs(args.slice(1), [], ['--fail']);
+    const attached = takeAll(args.slice(1), '--file');
+    const options = parseArgs(attached.rest, [], ['--fail']);
     const [id = '', text = ''] = only(options, 2);
     const body = text === '-' ? readFileSync(0, 'utf8') : text;
     const ok = !options.values.has('--fail');
-    await hubRequest('POST', `/v1/inbox/${encodeURIComponent(id)}/done`, { ok, body });
+    await finishInbox(id, ok, body, attached.values);
     console.log('完了にして、結果を返しました');
     return;
   }
@@ -362,6 +379,30 @@ export async function hubRequest(method: string, path: string, body: Record<stri
   const config = loadConfig(ensureHome());
   if (config.hub === null || config.key === null) throw new Error('先に sympathy login してください');
   return hubJson(config.hub, config.key, config.access, method, path, body);
+}
+
+/** 何度でも指定できる値を抜き出して、残りを返す */
+function takeAll(args: readonly string[], option: string): { values: string[]; rest: string[] } {
+  const values: string[] = [];
+  const rest: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? '';
+    if (arg !== option) {
+      rest.push(arg);
+      continue;
+    }
+    const value = args[i + 1];
+    if (value === undefined) throw new Error(`${option} には値が要ります`);
+    values.push(value);
+    i += 1;
+  }
+  return { values, rest };
+}
+
+/** 添付の指定。いまのフォルダから書けるように、常駐へは絶対パスで渡す */
+export function attachmentsOf(paths: readonly string[]): { files: string[]; project: string } {
+  if (paths.length === 0) return { files: [], project: '' };
+  return { files: paths.map((path) => resolve(path)), project: projectHere() };
 }
 
 export function onOff(value: string, option: string): boolean {

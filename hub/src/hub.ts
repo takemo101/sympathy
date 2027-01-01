@@ -1226,12 +1226,23 @@ export class Hub extends DurableObject<Env> {
   }
 
   /** 結果を返して終える。送り主へは、ふつうの返信になる */
-  inboxDone(machine: string, id: string, ok: boolean, body: string): { error: string | null } | null {
+  inboxDone(
+    machine: string,
+    id: string,
+    result: { ok: boolean; body: string; files: readonly string[] },
+  ): { error: string | null } | null {
     const message = this.openHeld(machine, id);
     if (message === null) return null;
+    const { ok, body } = result;
     if (body.trim() === '') return { error: '結果を書いてください' };
     if (utf8Length(body) > LIMITS.body) return { error: tooLarge('返信の本文').message };
-    this.finish(message, ok, body);
+    const ids = [...new Set(result.files)];
+    if (ids.length > LIMITS.files) return { error: `添付は ${LIMITS.files} 個までです` };
+    const files = this.attached(machine, ids);
+    if (files.length !== ids.length) return { error: '添付したファイルがハブにありません。添え直してください' };
+    const rules = message.session === null ? null : this.chatStore.rulesFor(message.session, message.to);
+    if (files.length > 0 && rules !== null && !rules.attach) return { error: 'この依頼の返信には、添付できません' };
+    this.finish(message, ok, body, files);
     return { error: null };
   }
 

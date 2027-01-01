@@ -696,6 +696,17 @@ export async function runDaemon(): Promise<void> {
     return paths;
   };
 
+  /** CLI と手元の MCP の添付。エージェントの添付と同じ規則：登録したプロジェクトの中のファイルだけ */
+  const attachFrom = (body: Record<string, unknown>): (() => Promise<string[]>) | null => {
+    const paths = filePaths(body.files);
+    if (paths.length === 0) return null;
+    const project = config.projects.find((p) => p.name === textField(body, 'project'));
+    if (project === undefined) {
+      throw new IpcError(400, 'ファイルを添えられるのは、登録したプロジェクトのフォルダの中からだけです');
+    }
+    return () => upload(project.name, project.path, paths);
+  };
+
   const sendMessage = async (
     from: string,
     call: IpcRequest,
@@ -787,7 +798,12 @@ export async function runDaemon(): Promise<void> {
       const waitMs = call.body.waitMs;
       const wait = typeof waitMs === 'number' && waitMs > 0 ? waitMs : 0;
       // 投稿先のセッションを指定できるのは、この端末の CLI だけ
-      return sendMessage(CLI_PROJECT, call, null, wait, null, textField(call.body, 'session') || null);
+      return sendMessage(CLI_PROJECT, call, null, wait, attachFrom(call.body), textField(call.body, 'session') || null);
+    }
+    // 受信箱の結果に添えるファイル（F26）
+    if (route === 'POST /upload') {
+      const attach = attachFrom(call.body);
+      return { files: attach === null ? [] : await attach() };
     }
     if (route === 'POST /reply') {
       const id = textField(call.body, 'id');
