@@ -351,9 +351,19 @@ fieldset.picks legend{font-weight:600;padding:0;margin-bottom:var(--s1)}
 .picked input{width:auto}
 .picked button{min-height:0;margin:0 calc(-1 * var(--s2)) 0 0;padding:0 var(--s2);font-size:1.05rem;line-height:1.2}
 
-.files{display:flex;flex-wrap:wrap;gap:var(--s3);list-style:none;margin:var(--s2) 0 0;padding:0;font-size:.82rem}
-.files li{display:flex;flex-direction:column;gap:var(--s1);min-width:0;max-width:min(100%,24rem);overflow-wrap:anywhere}
-.files img,.files video{display:block;max-width:100%;max-height:18rem;width:auto;border:1px solid var(--rule);border-radius:var(--r);background:var(--paper-2)}
+.files{display:flex;flex-wrap:wrap;gap:var(--s2);list-style:none;margin:var(--s2) 0 0;padding:0;font-size:.82rem}
+.files li{min-width:0;max-width:min(100%,24rem)}
+.files.media{gap:var(--s3)}
+.files.media li{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s1)}
+.files .chip{display:inline-flex;align-items:center;gap:var(--s2);max-width:100%;border:1px solid var(--rule);border-radius:99px;padding:var(--s1) var(--s3);background:var(--paper);color:inherit;text-decoration:none}
+.files .chip span{overflow-wrap:anywhere}
+.files .chip small{color:var(--ink-2);white-space:nowrap}
+.files .chip svg{width:1em;height:1em;flex:none;color:var(--ink-2)}
+.files .chip i{color:var(--accent);font-style:normal;font-weight:700}
+.files .chip.ref{border-color:var(--accent);background:var(--accent-soft)}
+.files a.chip:hover{border-color:var(--accent);text-decoration:underline}
+.files .chip.gone{border-style:dashed;color:var(--ink-2)}
+.files img,.files video{display:block;max-width:100%;max-height:18rem;width:auto;min-width:6rem;min-height:4rem;object-fit:contain;border:1px solid var(--rule);border-radius:var(--r);background:var(--paper-2)}
 .files video{width:24rem}
 .files audio{width:20rem;max-width:100%}
 meter{width:min(100%,28rem)}

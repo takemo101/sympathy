@@ -175,14 +175,15 @@ export class HubShared {
     const workspace = body.includes('#') ? this.chatStore.workspaceOf(session) : null;
     if (workspace === null) return [];
     const files = this.sharedStore.list(workspace);
-    const names = new Set(
-      sharedRefsIn(
-        body,
-        files.map((f) => f.name),
-      ),
+    const names = sharedRefsIn(
+      body,
+      files.map((f) => f.name),
     );
-    return files
-      .filter((f) => names.has(f.name))
-      .map((f) => ({ id: f.fileId, name: f.name, size: f.size, type: f.type, version: f.version }));
+    const byName = new Map(files.map((f) => [f.name, f]));
+    // 本文で指した順に添える（入力欄の札と同じ並び）
+    return names.flatMap((name) => {
+      const f = byName.get(name);
+      return f === undefined ? [] : [{ id: f.fileId, name: f.name, size: f.size, type: f.type, version: f.version }];
+    });
   }
 }

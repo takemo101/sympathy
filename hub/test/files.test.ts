@@ -379,7 +379,8 @@ describe('削除と期限', () => {
     expect((await download(a.key, file.id)).status).toBe(404);
     expect(await (await hub.admin('/admin/files')).text()).not.toContain('gone.png');
     const live = await (await hub.admin(`${path}/live`)).text();
-    expect(live).toContain('gone.png（削除済み）');
+    // 名前は残り、削除済みと分かる（保存のリンクは出さない）
+    expect(live).toMatch(/<span class="chip gone">.*?<span>gone\.png<\/span><small>削除済み<\/small><\/span>/);
     expect(live).not.toContain(`/admin/files/${file.id}`);
   });
 

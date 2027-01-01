@@ -28,28 +28,59 @@ const Preview = ({ file }: { file: ShownFile }) => {
   return null;
 };
 
-/** 発言の添付。`preview` は、画像・映像・音声を読み込める画面（会話）だけ */
-export const Attachments = ({ files, preview }: { files: readonly ShownFile[]; preview: boolean }) =>
-  files.length === 0 ? null : (
-    <ul class="files">
-      {files.map((file) => (
-        <li>
-          {preview && !file.deleted && <Preview file={file} />}
-          <span>
-            {file.deleted ? (
-              <span class="muted">{file.name}（削除済み）</span>
-            ) : (
-              <a href={url(file.id)} download={file.name}>
-                {file.name}
-              </a>
-            )}
-            {file.version !== undefined && `（版 ${file.version}）`}{' '}
-            <small class="muted">{formatSize(file.size)}</small>
-          </span>
-        </li>
-      ))}
-    </ul>
+/** 名前・版・大きさを 1 つにまとめた札。入力欄の添付と同じ見た目で、押すと保存する */
+const Chip = ({ file }: { file: ShownFile }) => {
+  const shared = file.version !== undefined;
+  const label = (
+    <>
+      {shared ? <i aria-hidden="true">#</i> : <Icon name="clip" />}
+      <span>{file.name}</span>
+      <small>
+        {shared && `版 ${file.version}・`}
+        {file.deleted ? '削除済み' : formatSize(file.size)}
+      </small>
+    </>
   );
+  const kind = shared ? 'chip ref' : 'chip';
+  return file.deleted ? (
+    <span class={`${kind} gone`}>{label}</span>
+  ) : (
+    <a class={kind} href={url(file.id)} download={file.name}>
+      {label}
+    </a>
+  );
+};
+
+/** 発言の添付。`preview` は、画像・映像・音声を読み込める画面（会話）だけ */
+export const Attachments = ({ files, preview }: { files: readonly ShownFile[]; preview: boolean }) => {
+  const shows = (file: ShownFile) => preview && !file.deleted && previewKind(file.type) !== null;
+  const media = files.filter(shows);
+  const others = files.filter((file) => !shows(file));
+  return (
+    <>
+      {/* 見えるものは大きさが違うので、札だけの行と分ける */}
+      {media.length > 0 && (
+        <ul class="files media">
+          {media.map((file) => (
+            <li>
+              <Preview file={file} />
+              <Chip file={file} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {others.length > 0 && (
+        <ul class="files">
+          {others.map((file) => (
+            <li>
+              <Chip file={file} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+};
 
 export const FilesPage = ({
   shell,
