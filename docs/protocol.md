@@ -103,7 +103,7 @@
 | 要求 | 内容 |
 |---|---|
 | `GET /v1/artifacts` | `artifacts`（一覧。`network` は外部との通信を許可した版か null） |
-| `POST /v1/artifacts` | 公開。`name`・`html`・`id`（版を足すとき）・`base`（元の版。別の版が出ていたら断る）→ `id`・`version` |
+| `POST /v1/artifacts` | 公開。`name`・`html`・`id`（版を足すとき）・`base`（元の版。別の版が出ていたら断る。番号でも null でもない値は 400）→ `id`・`version` |
 | `GET /v1/artifacts/:id` | 最新の版の `html` と `version` |
 | `GET /v1/artifacts/:id/errors` | `version` と `errors`（開いた画面のエラー：`text`・`by`・`at`） |
 | `GET /v1/artifacts/:id/state` | `revision` と `state` |

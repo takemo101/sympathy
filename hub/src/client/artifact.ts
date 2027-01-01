@@ -3,6 +3,7 @@
 import { download, open, send } from './artifact-actions.ts';
 import { presenceBeacon } from './artifact-presence.ts';
 import { autosubmit } from './autosubmit.ts';
+import { loginExpired } from './dom.ts';
 
 /** 終わっていない要求の上限（暴走した枠を止める） */
 const PENDING_MAX = 100;
@@ -69,8 +70,8 @@ function bridge(box: HTMLElement): void {
     if (state !== null && pending === 0) post({ sympathy: 'state', state });
   };
   const refresh = async (): Promise<void> => {
-    const response = await fetch(`${url}?since=${revision}`);
-    if (!response.ok) return;
+    const response = await fetch(`${url}?since=${revision}`, { redirect: 'manual' });
+    if (loginExpired(response) || !response.ok) return;
     const data = (await response.json()) as { revision: number; state?: unknown };
     if (data.state === undefined) return;
     revision = data.revision;
@@ -84,7 +85,9 @@ function bridge(box: HTMLElement): void {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body,
+      redirect: 'manual',
     });
+    if (loginExpired(response)) throw new Error('ログインの期限が切れました');
     const answer = (await response.json()) as { message?: string } | null;
     if (!response.ok) throw new Error(answer?.message ?? '失敗しました');
     return answer;
@@ -181,8 +184,10 @@ function bridge(box: HTMLElement): void {
   });
   frame.src = box.dataset.frame ?? '';
   box.append(frame);
-  void refresh();
+  // 通信が切れていても、次の回で取り直す
+  const tick = () => void refresh().catch(() => {});
+  tick();
   setInterval(() => {
-    if (!document.hidden && !closed) void refresh();
+    if (!document.hidden && !closed) tick();
   }, POLL_MS);
 }

@@ -41,13 +41,17 @@ artifacts.get('/', async (c) => {
 });
 
 artifacts.post('/', async (c) => {
-  const { id, name, html, base } = c.get('body');
+  const { id, name, html, base = null } = c.get('body');
+  // 読めない指定を「指定なし」にすると、版の確かめを飛ばして上書きする
+  if (base !== null && !(typeof base === 'number' && Number.isInteger(base) && base > 0)) {
+    return invalid(c, 'base は、元の版の番号か、新しく作るときは null にしてください');
+  }
   const result = await hubOf(c.env).publishArtifact({
     ...c.get('scope'),
     id: nonEmpty(id),
     name: typeof name === 'string' ? artifactName(name) : '',
     html: typeof html === 'string' ? html : '',
-    base: typeof base === 'number' ? base : null,
+    base,
     session: nonEmpty(c.get('body').session),
   });
   if (result === null) return fail(c, 404, 'not_found', NOT_FOUND);

@@ -54,7 +54,13 @@ export async function hubJson(
     signal: AbortSignal.timeout(FILE_MS),
   });
   if (!response.ok) throw await refusal(response);
-  return parseJson(await response.text());
+  const answer = parseJson(await response.text());
+  // ログイン画面などの HTML を、成功や空の一覧にしない
+  if (answer === undefined)
+    throw new Error(
+      `ハブの応えが JSON ではありません（${String(response.status)}）。sympathy login の URL がハブのものか、Cloudflare Access を使うなら sympathy access-token を保存したかを確かめてください`,
+    );
+  return answer;
 }
 
 /** ファイルを預けて、ID を返す。キーはヘッダーにだけ載せる（docs/protocol.md「ファイル（HTTP）」） */

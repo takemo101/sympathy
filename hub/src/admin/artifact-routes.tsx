@@ -125,7 +125,7 @@ const reply = (c: Context<AdminEnv>, result: object | null) => {
   return 'error' in result ? c.json({ message: result.error as string }, 400) : c.json(result);
 };
 
-artifactPages.post('/:id/state', async (c) => {
+artifactPages.post('/:id/state', appBody, async (c) => {
   const { key, value } = (await jsonBody(c)) ?? {};
   if (typeof key !== 'string' || (value !== null && typeof value !== 'string')) {
     return c.json({ message: '状態の形が正しくありません' }, 400);

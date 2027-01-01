@@ -17,6 +17,7 @@ launchctl print gui/$(id -u)/dev.sympathy.daemon | grep -E "state|pid|last exit"
 | `sympathy: command not found` | `~/.local/bin` を `PATH` に入れる |
 | `常駐プログラムが動いていません` | `sympathy daemon` か launchd を起こす。常駐が動いているのに出るなら、いまのシェルの `SYMPATHY_HOME` が常駐と違う（`echo $SYMPATHY_HOME`） |
 | 常駐が 30 秒ごとに起動し直す | 未ログインか設定の不備。`daemon.log` を見る |
+| `ハブの応えが JSON ではありません` | `sympathy login` の URL がハブのものか。Cloudflare Access を使うなら `sympathy access-token` を保存したか |
 | `接続していません` | ハブの URL、キーの失効、Access のサービストークンを確かめる |
 | `error 1010` でつながらない | `workers.dev` のブラウザ検査にはじかれた可能性（未確認）。表示とログを添えて報告する |
 | `先に sympathy login` | [setup.md](setup.md#端末をつなぐ) |

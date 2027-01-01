@@ -78,6 +78,7 @@ export const ArtifactsPage = ({
       title={scopeName(shell.nav, scope) ?? 'アーティファクト'}
       tools={<Tabs scope={scope} view="artifacts" />}
       // 行のどこを押しても開く
+      script="ui"
     >
       <section>
         <div class="section-head">
