@@ -17,6 +17,7 @@
 | 機能の要件・変更 | `docs/features/<group>.md` に `### F<次の番号> <題>`。SPEC.md の機能一覧に 1 行。F-ID は付け替えず、再利用しない |
 | 非機能要件・用語・対象外・未決事項 | SPEC.md の該当の節 |
 | フレームの形・配達の規則 | 型は `shared/protocol.ts`、意味は [docs/protocol.md](docs/protocol.md)。同じ変更で直す |
+| 利用者の操作（コマンド・指定・MCP の道具・手順・エラー文）の追加と変更 | `skills/sympathy/` も同じ変更で直す（[F30](docs/features/device-ops.md#f30-sympathy-の-skill)）。コマンドと道具の書き忘れは `skill.test.ts` が落とすが、手順と注意は人が確かめる |
 | 実装の状態 | [docs/status.md](docs/status.md) |
 | 利用者の決定 | [docs/decisions/user-decisions.md](docs/decisions/user-decisions.md) の末尾に日付つきで |
 | AI の設計の判断 | 新しい ADR（`docs/decisions/NNNN-<題>.md`） |

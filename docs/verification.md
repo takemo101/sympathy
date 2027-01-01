@@ -279,3 +279,4 @@ macOS（Apple silicon）・scriptc 0.6.0。使い捨ての試作で、UNIX ソ�
 - 公開前の確認：全履歴に鍵・個人のパス・アカウント ID はなかった（テスト用の偽のトークンだけ）。独立レビューは重大な指摘なし、`install.sh` の 1 件を直した。
 - リリースの 1 回目（GitHub の macOS ランナー）は、`pnpm test` が 2 ファイルの後で 11 分以上止まり、中止した。原因は特定できていない。同じ checkout の条件でやり直すと、事前ビルドなし 4 回・あり 1 回はすべて通った（304 件、約 100〜120 秒）。途中で見つけたテストの補助の `EPIPE` を直し、リリースの job に時間制限と詳細表示を足した。
 - 公開（`takemo101/sympathy`）と v0.1.0：タグで Release ができた（バイナリと `checksums.txt`）。公開の `install.sh` を `curl … | sh` で一時の場所に実行し、最新版と `VERSION=v0.1.0` の指定で入り、`sympathy -v` が `sympathy 0.1.0` を出した。
+- skill `sympathy`（F30）：前の skill だけを読んだエージェントは、配備・MCP の登録・端末の接続の指示に手順を出せず止まった。書き直した skill では 3 つとも手順を出し、会話に貼られたキーは使わず作り直しを求め、招待リンクは `| pbcopy` にした（コマンドは実行させていない）。MCP の登録は、一時の HOME で claude・codex・agy・opencode・pi・grok の追加コマンドを実行し、設定に書かれることを確認した（omp と Claude Desktop は文書のとおりで未実行）。`opencode mcp add` は `--global` がないと作業フォルダに書く。`npx skills add` で参照ファイルごと入ることを、手元のリポジトリから確認した。

@@ -86,6 +86,14 @@ tail -f ~/.sympathy/daemon.log                            # ログ
 
 エージェントを探す `PATH` は、`service plist` を実行したシェルのものが書き込まれる。CLI の場所が変わったら、`bootout` してから登録し直す。
 
+### エージェントに手伝ってもらう
+
+この手順は skill [sympathy](../skills/sympathy/SKILL.md) にもある。入れておくと、エージェントが手順の案内と確認を手伝う（鍵やトークンの入力は、自分の端末で行う）。
+
+```bash
+npx skills add takemo101/sympathy --skill sympathy -g
+```
+
 ## 4. Cloudflare Access（任意）
 
 > **Worker の画面の「Access」タブは使わない。** Worker 全体を守る方式は WebSocket に対応しておらず、端末がつながらなくなる（[Cloudflare の説明](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-one-worker)）。下のように、Zero Trust で**パスを指定した Self-hosted アプリ**を作る。
