@@ -40,3 +40,4 @@
 | [0029](0029-deploy-command.md) | ハブの配備は手元のソースと wrangler のコマンド。トークンと保存データは更新で変えない |
 | [0030](0030-access-setup.md) | 画面の Access の設定は、使い捨ての API トークンでアプリを作る |
 | [0031](0031-release.md) | CLI は GitHub の Release で配り、install.sh で入れる。MIT で公開する |
+| [0032](0032-skill.md) | skill は 1 つにまとめて参照に分け、コマンドと道具の書き忘れはテストで落とす |

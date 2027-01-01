@@ -33,3 +33,4 @@
 | 2027-01-01 | `just deploy` が欲しく、`sympathy deploy` でも配備できるようにする。更新の配備も考える | [0029](0029-deploy-command.md) |
 | 2027-01-01 | 画面のログインを Access にする設定を `sympathy` コマンドで行う。API トークンを貼り、アプリの作成まで自動にする | [0030](0030-access-setup.md) |
 | 2027-01-01 | 公開リポジトリ（MIT、履歴はそのまま）にして v0.1.0 を出し、Release から CLI を入れられるようにする（Apple シリコンのみ、README は日本語）。`--version`・`-v` を足す | [0031](0031-release.md) |
+| 2027-01-01 | skill で、配備の補助や MCP の設定を含む sympathy のすべてを扱えるようにする。今後の機能も skill に反映していく | [0032](0032-skill.md) |
