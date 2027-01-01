@@ -1,12 +1,13 @@
 // 添付の規則（常駐の側）：プロジェクトのファイルをハブに預ける。ファイルそのものの検査は attachments.ts。
 
+import type { Fields } from '../../shared/json.ts';
 import { LIMITS } from '../../shared/protocol.ts';
 import { checkAttachment, readAttachment } from './attachments.ts';
 import type { Config } from './config.ts';
 import type { Turn } from './daemon-turn.ts';
 import { uploadFile } from './hub.ts';
 import { IpcError } from './ipc.ts';
-import { type Fields, messageOf, textField } from './json.ts';
+import { messageOf, textField } from './json.ts';
 
 export interface Uploads {
   /** プロジェクトのファイルをハブに預けて、ID を返す。どれか 1 つでも添えられなければ、何も預けない */

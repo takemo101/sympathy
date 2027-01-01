@@ -1,7 +1,8 @@
 // 標準入出力の MCP サーバー（1 行 1 件の JSON-RPC）。道具と権限は、呼ぶ側（mcp.ts・mcp-user.ts）が決める。
 
+import { type Fields, isFields } from '../../shared/json.ts';
 import { VERSION } from './files.ts';
-import { type Fields, field, isFields, messageOf, parseJson, textField } from './json.ts';
+import { field, messageOf, parseJson, textField } from './json.ts';
 
 function reply(id: unknown, result: unknown): void {
   process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id, result })}\n`);

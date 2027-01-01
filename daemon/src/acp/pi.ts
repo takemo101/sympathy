@@ -6,8 +6,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { type Fields, isFields } from '../../../shared/json.ts';
 import { writePrivate } from '../files.ts';
-import { type Fields, field, isFields, listField, parseJson, textField } from '../json.ts';
+import { field, listField, parseJson, textField } from '../json.ts';
 
 /** 訳した結果：相手へ書く行と、こちら（ACP）へ届けるもの */
 export interface Translated {

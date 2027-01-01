@@ -8,9 +8,10 @@
 import { accessSync, constants, existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
+import { isFields } from '../../../shared/json.ts';
 import type { AgentKind } from '../../../shared/protocol.ts';
 import { readOptional } from '../files.ts';
-import { field, isFields, parseJson, textField } from '../json.ts';
+import { field, parseJson, textField } from '../json.ts';
 import { SECRET_GLOBS, type ToolCall } from './permission.ts';
 import { type Bridge, type McpServer, piBridge } from './pi.ts';
 

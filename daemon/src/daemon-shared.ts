@@ -1,5 +1,6 @@
 // 共有ファイル（F31）のエージェントの要求。セッションと送り主は、ここで決める（道具の引数は信じない）。
 
+import type { Fields } from '../../shared/json.ts';
 import { isFileName, LIMITS, utf8Length } from '../../shared/protocol.ts';
 import { checkAttachment, readAttachment, receiveFiles } from './attachments.ts';
 import type { Config } from './config.ts';
@@ -7,7 +8,7 @@ import { assertAttachable } from './daemon-attachments.ts';
 import type { Turn } from './daemon-turn.ts';
 import { hubJson, uploadFile } from './hub.ts';
 import { IpcError } from './ipc.ts';
-import { type Fields, field, messageOf, textField } from './json.ts';
+import { field, messageOf, textField } from './json.ts';
 import { baseOf, sharedRef, sourceOf } from './shared-files.ts';
 
 export interface SharedDeps {

@@ -4,8 +4,9 @@
 
 import { realpathSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { isFields } from '../../../shared/json.ts';
 import type { Access } from '../../../shared/protocol.ts';
-import { field, isFields, listField, textField } from '../json.ts';
+import { field, listField, textField } from '../json.ts';
 import { isReadCommand } from './command.ts';
 
 /** 秘密らしいファイルの名前（`*` は名前の中の任意の文字。大文字小文字は区別しない）。OS の制限・Claude の設定も同じもの */

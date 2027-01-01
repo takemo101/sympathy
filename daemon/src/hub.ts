@@ -1,5 +1,6 @@
 // ハブへの外向きの通信：WebSocket（接続・生存確認・間隔を延ばした再接続）と、ファイルの HTTP。
 
+import { parseServerFrame } from '../../shared/frames.ts';
 import {
   CLOSE_REPLACED,
   CLOSE_REVOKED,
@@ -8,7 +9,6 @@ import {
   LIMITS,
   PING,
   PONG,
-  parseServerFrame,
   type ServerFrame,
   SUBPROTOCOL,
 } from '../../shared/protocol.ts';

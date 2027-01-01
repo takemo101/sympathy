@@ -1,7 +1,8 @@
 // ハブの Durable Object。Worker が呼ぶ RPC と WebSocket の入口をここに置き、実装は hub-*.ts に分ける。
 // SQLite の保管と在席は、ここで一度だけ作って渡す
 import { DurableObject } from 'cloudflare:workers';
-import { type Address, CLOSE_BAD_FRAME, type FileRef, PING, PONG, parseClientFrame } from '../../shared/protocol.ts';
+import { parseClientFrame } from '../../shared/frames.ts';
+import { type Address, CLOSE_BAD_FRAME, type FileRef, PING, PONG } from '../../shared/protocol.ts';
 import type { AdminKeys } from './admin-keys.ts';
 import type { Artifact, ArtifactError, ArtifactState } from './artifacts.ts';
 import type { MemberRules, ModelChoice, Workspace } from './chat.ts';

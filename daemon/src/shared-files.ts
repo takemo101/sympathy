@@ -1,7 +1,8 @@
 // 共有ファイル（F31）の境界の検査：エージェントの道具・CLI・手元の MCP が同じ形にする。
 
+import type { Fields } from '../../shared/json.ts';
 import { type FileRef, isFileName } from '../../shared/protocol.ts';
-import { type Fields, field, textField } from './json.ts';
+import { field, textField } from './json.ts';
 
 /** ハブの「最新の版」の応えを、取り寄せる形にする。名前は保存先のファイル名になるので、ここで確かめる */
 export function sharedRef(answer: unknown): FileRef & { readonly version: number } {

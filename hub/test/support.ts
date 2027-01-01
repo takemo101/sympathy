@@ -1,12 +1,12 @@
 // 手元の workerd でハブを起こし、本物の HTTP と WebSocket で話す
 import { createTestHarness, type TestHarness } from 'wrangler';
 import { WebSocket } from 'ws';
+import { parseServerFrame } from '../../shared/frames.ts';
 import {
   type ClientFrame,
   KEY_PREFIX,
   type Message,
   type ProjectInfo,
-  parseServerFrame,
   type ServerFrame,
   SUBPROTOCOL,
 } from '../../shared/protocol.ts';

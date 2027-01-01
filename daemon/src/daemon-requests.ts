@@ -1,6 +1,7 @@
 // ハブへの要求と応えの対応づけ：`ref` を待つ send・peers と、`@cli` の send が待つ返信の受け口。
 
 import { randomBytes } from 'node:crypto';
+import type { Fields } from '../../shared/json.ts';
 import {
   type ClientFrame,
   LIMITS,
@@ -10,7 +11,7 @@ import {
   utf8Length,
 } from '../../shared/protocol.ts';
 import { IpcError } from './ipc.ts';
-import { type Fields, textField } from './json.ts';
+import { textField } from './json.ts';
 import { record } from './store.ts';
 
 const HUB_ANSWER_MS = 30_000;

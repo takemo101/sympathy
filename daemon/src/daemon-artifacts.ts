@@ -1,5 +1,6 @@
 // 共有アーティファクト（F21）のエージェントの要求。セッションと送り主は、ここで決める（道具の引数は信じない）。
 
+import type { Fields } from '../../shared/json.ts';
 import { LIMITS } from '../../shared/protocol.ts';
 import { checkAttachment, readAttachment } from './attachments.ts';
 import type { Config } from './config.ts';
@@ -8,7 +9,7 @@ import type { Turn } from './daemon-turn.ts';
 import { applyEdits } from './edits.ts';
 import { hubJson } from './hub.ts';
 import { IpcError } from './ipc.ts';
-import { type Fields, field, messageOf, textField } from './json.ts';
+import { field, messageOf, textField } from './json.ts';
 
 export interface ArtifactsDeps {
   readonly home: string;

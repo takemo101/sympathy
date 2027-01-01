@@ -2,13 +2,13 @@
 
 import { createServer } from 'node:http';
 import { type WebSocket, WebSocketServer } from 'ws';
+import { parseClientFrame } from '../../shared/frames.ts';
 import {
   type ClientFrame,
   type FileRef,
   type HistoryEntry,
   type Message,
   type Peer,
-  parseClientFrame,
   SUBPROTOCOL,
   type WorkspaceRules,
 } from '../../shared/protocol.ts';

@@ -1,9 +1,10 @@
 // エージェントに渡す道具（F8・ADR-0006）：標準入出力の MCP サーバー。UNIX ソケットで常駐に取り次ぐだけで、
 // config.json は読まない（制限の中では読めない）。
 
+import type { Fields } from '../../shared/json.ts';
 import { LIMITS } from '../../shared/protocol.ts';
 import { ipcCall } from './ipc.ts';
-import { type Fields, field, listField, textField } from './json.ts';
+import { field, listField, textField } from './json.ts';
 import { peerLine, visible } from './lines.ts';
 import { APP_GUIDE, errorLines } from './mcp-artifact.ts';
 import { serve } from './mcp-server.ts';
