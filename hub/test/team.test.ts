@@ -378,7 +378,7 @@ describe('共有アーティファクト', () => {
     const agent = { session, project: 'app' };
     const query = `session=${session}&project=app`;
     const published: { id: string } = await (await call('', { ...agent, name: '端末から', html: '<p>d</p>' })).json();
-    expect(await (await call(`/${published.id}?${query}`)).json()).toEqual({ html: '<p>d</p>' });
+    expect(await (await call(`/${published.id}?${query}`)).json()).toEqual({ html: '<p>d</p>', version: 1 });
     expect((await call(`/${published.id}/state`, { ...agent, key: 'k', value: '1' })).status).toBe(200);
     expect(await (await call(`/${published.id}/state?${query}`)).json()).toMatchObject({ state: { k: 1 } });
     expect((await call(`/${published.id}?session=${session}&project=outside`)).status).toBe(404);
@@ -519,6 +519,68 @@ describe('共有アーティファクト', () => {
 
     await admin(`${path}/network`, { version: '1' });
     expect(await policy(1)).not.toContain('https:');
+  });
+
+  it('アプリからの送信・エラー・在席は、ワークスペースを使える人だけ', async () => {
+    const owner = await machine(OWNER, 'app-mac', 'app');
+    const joined = await workspace('操作');
+    const closed = await workspace('操作のよそ');
+    await admin(`${joined}/members`, { member: 'app-mac/app' });
+    const email = 'actor@example.com';
+    const member = as(email);
+    const link = linkOf(await text(admin('/admin/people/invite', { workspace: idOf(joined) })));
+    await member(link, { name: '操作する人' });
+    const page = await text(admin('/admin/people'));
+    await admin('/admin/people/approve', { invite: /name="invite" value="([0-9a-f]+)"/.exec(page)?.[1] ?? '' });
+    const path = (await upload(email, idOf(joined), '操作盤', '<p>v1</p>')).headers.get('Location') ?? '';
+    const other = (await upload(OWNER, idOf(closed), 'x', '<p>x</p>')).headers.get('Location') ?? '';
+    for (const route of ['errors', 'presence', 'send']) {
+      expect([route, (await post(email, `${other}/${route}`, { client: 'c1', version: 1 })).status]).toEqual([
+        route,
+        404,
+      ]);
+    }
+
+    // 送信は、本人の指示として届き、アプリからのものだと添える。宛先は参加者だけ
+    const send = (body: object) => post(email, `${path}/send`, { version: 1, session: null, body: '調べて', ...body });
+    expect((await send({ to: [] })).status).toBe(400);
+    expect((await send({ to: ['nobody/none'] })).status).toBe(400);
+    expect((await send({ to: ['app-mac/app'], version: 9 })).status).toBe(400);
+    const sent = (await json(send({ to: ['app-mac/app'] }))) as { session: string };
+    const received = await owner.client.delivered();
+    expect(received).toMatchObject({ person: '操作する人', session: sent.session });
+    expect(received.body).toBe('（アーティファクト「操作盤」版 1 から、本人が確かめて送った内容）\n調べて');
+
+    // 画面で見えない文字と長い空白は、送る前に落とす
+    await send({ to: ['app-mac/app'], session: sent.session, body: `a${'\n'.repeat(50)}b\u{E0041}\u200b\u2028c` });
+    expect((await owner.client.delivered()).body.split('\n').slice(1)).toEqual(['a', '', 'b', 'c']);
+
+    // エラーは、最新の版の分だけを残す
+    await post(email, `${path}/errors`, { version: 1, text: 'x is not defined (3 行目)' });
+    await post(email, `${path}/errors`, { version: 1, text: 'x is not defined (3 行目)' });
+    const device = await machine(email, 'actor-mac', 'app');
+    await member('/admin/machines/actor-mac/reach', { reach: 'on' });
+    const errors = async () =>
+      (await fetch(`${hub.origin}/v1/artifacts/${idOf(path)}/errors`, {
+        headers: { Authorization: `Bearer ${device.key}` },
+      }).then((r) => r.json())) as { version: number; errors: { text: string; by: string }[] };
+    expect(await errors()).toMatchObject({ version: 1, errors: [{ by: '操作する人' }] });
+    await upload(email, idOf(joined), '', '<p>v2</p>', idOf(path));
+    await post(email, `${path}/errors`, { version: 1, text: '古い版のエラー' });
+    expect(await errors()).toEqual({ version: 2, errors: [] });
+
+    // 在席：他の人の席は、画面の ID が同じでも別のもの
+    const beat = async (who: string, value: string | null) =>
+      (await json(post(who, `${path}/presence`, { client: 'same', value }))) as {
+        people: { name: string; me: boolean; value: unknown }[];
+      };
+    await beat(OWNER, '{"row":1}');
+    const seen = await beat(email, '"見ている"');
+    expect(seen.people.map((p) => [p.name, p.me, p.value])).toEqual([
+      ['管理者', false, { row: 1 }],
+      ['操作する人', true, '見ている'],
+    ]);
+    expect((await post(email, `${path}/presence`, { client: 'same', value: 'not json' })).status).toBe(400);
   });
 
   it('会話の HTML を、そのまま保存できる', async () => {

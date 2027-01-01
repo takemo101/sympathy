@@ -1,6 +1,9 @@
 // 共有アーティファクトの画面（F21）：ワークスペースの一覧・1 件の表示・発言からの保存
+
 import { LIMITS } from '../../../shared/protocol.ts';
-import type { Artifact, ArtifactVersion } from '../artifacts.ts';
+import type { Artifact } from '../artifacts.ts';
+import { UNTITLED } from '../chat.ts';
+import type { ArtifactPageData } from '../hub.ts';
 import { Icon } from './icons.tsx';
 import { Modal, Page, type Shell, scopeName, Tabs } from './layout.tsx';
 import { shortTime } from './views.tsx';
@@ -110,15 +113,84 @@ export const ArtifactsPage = ({
   );
 };
 
+/** アプリが頼んだ操作を、本人が確かめる画面（F25）。開くのと押した後は、スクリプトが行う */
+const ActionDialogs = ({ members, sessions }: Pick<ArtifactPageData, 'members' | 'sessions'>) => (
+  <>
+    <Modal id="artifact-send" title="エージェントに送りますか">
+      <p class="muted">このアプリが用意した内容です。確かめて、必要なら直してから送ってください。</p>
+      {members.length === 0 ? (
+        <p>ワークスペースに参加者がいません。</p>
+      ) : (
+        <fieldset class="picks">
+          <legend>宛先</legend>
+          <div class="choices">
+            {members.map((address) => (
+              <label class="check">
+                <input type="checkbox" name="to" value={address} />
+                <span>{address}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <label for="send-session">セッション</label>
+      <select id="send-session">
+        <option value="">新しく作る</option>
+        {sessions.map((s) => (
+          <option value={s.id}>{s.title === '' ? UNTITLED : s.title}</option>
+        ))}
+      </select>
+      <label for="send-body">内容</label>
+      <textarea id="send-body" rows={8} data-read />
+      <p class="muted" data-count />
+      <p class="bad" data-failed role="alert" />
+      <div class="modal-actions">
+        <button type="button" class="quiet" popovertarget="artifact-send" popovertargetaction="hide">
+          やめる
+        </button>
+        <button type="button" data-confirm>
+          送る
+        </button>
+      </div>
+    </Modal>
+    <Modal id="artifact-save" title="ファイルを保存しますか">
+      <p data-name />
+      <div class="modal-actions">
+        <button type="button" class="quiet" popovertarget="artifact-save" popovertargetaction="hide">
+          やめる
+        </button>
+        <button type="button" data-confirm>
+          保存
+        </button>
+      </div>
+    </Modal>
+    <Modal id="artifact-open" title="このリンクを開きますか">
+      <p class="muted">このアプリが指定した先です。新しいタブで開きます。</p>
+      <p>
+        開く先: <b data-host />
+      </p>
+      <pre class="link-target" data-url />
+      <div class="modal-actions">
+        <button type="button" class="quiet" popovertarget="artifact-open" popovertargetaction="hide">
+          やめる
+        </button>
+        <button type="button" data-confirm>
+          開く
+        </button>
+      </div>
+    </Modal>
+  </>
+);
+
 export const ArtifactPage = ({
   shell,
   artifact,
   versions,
+  members,
+  sessions,
   version,
-}: {
+}: ArtifactPageData & {
   shell: Shell;
-  artifact: Artifact;
-  versions: ArtifactVersion[];
   version: number;
 }) => {
   const scope = { workspace: artifact.workspace, session: null };
@@ -189,10 +261,17 @@ export const ArtifactPage = ({
         </div>
       )}
       {/* 枠はスクリプトが作る：状態の橋渡しを、読み込みより先に用意する */}
-      <div class="artifact" data-artifact data-frame={`${path}/frame?v=${version}`} data-state={`${path}/state`}>
+      <div
+        class="artifact"
+        data-artifact
+        data-version={version}
+        data-frame={`${path}/frame?v=${version}`}
+        data-state={`${path}/state`}
+      >
         <noscript>表示には JavaScript が必要です。</noscript>
       </div>
       <Upload id="add-version" workspace={artifact.workspace} artifact={artifact} />
+      <ActionDialogs members={members} sessions={sessions} />
       {shell.viewer.admin && (
         <Modal id="network" title={`版 ${version} に外部通信を許可しますか`}>
           <p class="warning">

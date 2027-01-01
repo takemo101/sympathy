@@ -1,10 +1,15 @@
 // アーティファクトの枠の橋渡し（F21・F22）。枠はハブと直接は話せないので、この画面が代わりに読み書きする。
 // 扱うのは、この画面が持つアーティファクトだけ（どれを対象にするかを、枠は選べない）
+import { download, open, send } from './artifact-actions.ts';
 import { autosubmit } from './autosubmit.ts';
 
 /** 終わっていない要求の上限（暴走した枠を止める） */
 const PENDING_MAX = 100;
 const POLL_MS = 2000;
+const PRESENCE_MS = 4000;
+const PRESENCE_GAP_MS = 500;
+/** 1 回開いている間に、ハブへ知らせるエラーの数 */
+const ERRORS_MAX = 20;
 
 autosubmit();
 const box = document.querySelector<HTMLElement>('[data-artifact]');
@@ -60,7 +65,7 @@ function bridge(box: HTMLElement): void {
   };
 
   /** この画面のアーティファクトへの要求。断られた理由は、投げる */
-  const ask = async (route: 'state' | 'db', body: string): Promise<unknown> => {
+  const ask = async (route: 'state' | 'db' | 'errors' | 'presence' | 'send', body: string): Promise<unknown> => {
     const response = await fetch(route === 'state' ? url : url.replace(/state$/, route), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -96,6 +101,63 @@ function bridge(box: HTMLElement): void {
     await reload();
   };
 
+  const version = Number(box.dataset.version);
+  const errors = new Set<string>();
+  const report = (text: unknown): void => {
+    if (typeof text !== 'string' || errors.has(text) || errors.size >= ERRORS_MAX) return;
+    errors.add(text);
+    void ask('errors', JSON.stringify({ version, text })).catch(() => {});
+  };
+
+  // 在席は、アプリが使う時だけ知らせる
+  const client = crypto.randomUUID();
+  let here: string | null = null;
+  let present = false;
+  // 知らせは 1 つずつ。続けて変わる値は、まとめて次の 1 回で送る（枠が回し続けても、要求を増やさない）
+  let beating = false;
+  let changed = false;
+  const beat = async (): Promise<void> => {
+    if (document.hidden || closed) return;
+    if (beating) {
+      changed = true;
+      return;
+    }
+    beating = true;
+    try {
+      const found = (await ask('presence', JSON.stringify({ client, value: here }))) as { people: unknown };
+      post({ sympathy: 'presence', people: found.people });
+    } finally {
+      setTimeout(() => {
+        beating = false;
+        if (!changed) return;
+        changed = false;
+        void beat().catch(() => {});
+      }, PRESENCE_GAP_MS);
+    }
+  };
+  const presence = (value: unknown): void => {
+    if (value !== undefined) here = value === null ? null : JSON.stringify(value);
+    if (present && value === undefined) return;
+    if (!present) setInterval(() => void beat().catch(() => {}), PRESENCE_MS);
+    present = true;
+    void beat().catch(() => {});
+  };
+
+  /** 本人の確認が要る操作。返すのは、行ったかどうか */
+  const act = (data: {
+    sympathy: unknown;
+    value?: unknown;
+    to?: unknown;
+    name?: unknown;
+    blob?: unknown;
+    url?: unknown;
+  }) => {
+    if (data.sympathy === 'send') {
+      return send(data.value, data.to, (body) => ask('send', JSON.stringify({ ...body, version })));
+    }
+    return data.sympathy === 'download' ? download(data.name, data.blob) : open(data.url);
+  };
+
   window.addEventListener('message', (event) => {
     if (closed || event.source !== frame.contentWindow) return;
     const data = event.data as {
@@ -105,6 +167,11 @@ function bridge(box: HTMLElement): void {
       value?: unknown;
       request?: { op?: unknown };
       uri?: unknown;
+      text?: unknown;
+      to?: unknown;
+      name?: unknown;
+      blob?: unknown;
+      url?: unknown;
     } | null;
     // 枠に最初に足したスクリプトが、1 回だけ名乗る。2 回目は、別の文書へ移った
     if (data?.sympathy === 'ready') {
@@ -113,8 +180,14 @@ function bridge(box: HTMLElement): void {
       ready = true;
     }
     if (data?.sympathy === 'blocked') showBlocked(data.uri);
+    if (data?.sympathy === 'error') report(data.text);
+    if (data?.sympathy === 'presence') presence(data.value);
     if (data === null || typeof data.id !== 'number') return;
     const { sympathy, id, key, value, request } = data;
+    if (sympathy === 'send' || sympathy === 'download' || sympathy === 'open') {
+      void answer(id, () => act({ ...data, sympathy }));
+      return;
+    }
     if (sympathy !== 'set' && sympathy !== 'db') return;
     if (pending + running >= PENDING_MAX) {
       post({ sympathy: 'result', id, error: '要求が多すぎます' });

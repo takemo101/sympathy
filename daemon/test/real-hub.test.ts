@@ -266,6 +266,11 @@ describe.skipIf(process.platform !== 'darwin')('compiled daemons against the rea
     const published = await tool('publish_artifact', { workspace, path: page });
     const artifact = /id: ([0-9a-f-]+)/.exec(published.text)?.[1] ?? '';
     expect((await tool('read_artifact', { id: artifact })).text).toContain('>\n<h1>手元</h1>\n</data-');
+    expect((await tool('edit_artifact', { id: artifact, edits: [{ old: '手元', new: '直した' }] })).text).toContain(
+      '版 2',
+    );
+    expect((await tool('edit_artifact', { id: artifact, edits: [{ old: 'ない', new: 'x' }] })).failed).toBe(true);
+    expect((await tool('artifact_errors', { id: artifact })).failed).toBe(false);
     expect((await tool('list_artifacts', { workspace })).text).toContain('"name":"board"');
 
     // 鍵などのファイルは、名前を .html にしたリンクでも出さない
@@ -296,6 +301,10 @@ describe.skipIf(process.platform !== 'darwin')('compiled daemons against the rea
     expect(published).toContain('版 1');
     expect(await ask('list_artifacts', {})).toContain(`${id}\t進捗\t版 1`);
     expect(await ask('read_artifact', { id })).toContain('<h1>板</h1>');
+    // 一部だけ書き換えると、新しい版になる
+    expect(await ask('edit_artifact', { id, edits: [{ old: '板', new: '盤' }] })).toContain('版 2');
+    expect(await ask('read_artifact', { id })).toContain('<h1>盤</h1>');
+    expect(await ask('artifact_errors', { id })).toContain('版 2 のエラーは届いていません');
     await ask('set_artifact_state', { id, key: 'agent', value: '{"ok":true}' });
 
     expect((await a.cli(['artifact', 'set', id, 'cli', '2'])).code).toBe(0);
@@ -304,7 +313,7 @@ describe.skipIf(process.platform !== 'darwin')('compiled daemons against the rea
     writeFileSync(join(webDir, 'next.html'), '<h1>次</h1>');
     await a.cli(['artifact', 'publish', workspace, join(webDir, 'next.html'), '--id', id]);
     expect(await output(a, ['artifact', 'get', id])).toBe('<h1>次</h1>');
-    expect(await output(a, ['artifact', 'list', workspace])).toContain('"version": 2');
+    expect(await output(a, ['artifact', 'list', workspace])).toContain('"version": 3');
 
     // 表は、エージェントと CLI で同じもの
     const added = await ask('artifact_db', { id, request: '{"op":"add","collection":"tasks","data":{"title":"PV"}}' });

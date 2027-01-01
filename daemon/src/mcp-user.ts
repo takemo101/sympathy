@@ -5,9 +5,10 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync }
 import { basename, resolve } from 'node:path';
 import { LIMITS, utf8Length } from '../../shared/protocol.ts';
 import { daemonCall, hubRequest, waitReply } from './cli.ts';
+import { applyEdits } from './edits.ts';
 import { field, listField, textField } from './json.ts';
 import { peerLine, visible } from './lines.ts';
-import { APP_GUIDE, serve } from './mcp.ts';
+import { APP_GUIDE, errorLines, serve } from './mcp.ts';
 
 /** 返信の受け口を常駐に残す時間 */
 const KEEP_MS = 3_600_000;
@@ -73,6 +74,24 @@ const TOOLS: unknown = [
     },
     ['workspace'],
   ),
+  tool(
+    'edit_artifact',
+    false,
+    '共有アーティファクトの HTML の一部を書き換えて、新しい版にする。old は、いまの HTML にちょうど 1 回だけある文字。',
+    {
+      id: ID,
+      edits: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { old: { type: 'string' }, new: { type: 'string' } },
+          required: ['old', 'new'],
+        },
+      },
+    },
+    ['id', 'edits'],
+  ),
+  tool('artifact_errors', true, '共有アーティファクトの最新の版を開いた画面で起きたエラー。', { id: ID }, ['id']),
   tool('artifact_state', true, '共有アーティファクトの、皆で共有している状態を読む。', { id: ID }, ['id']),
   tool(
     'set_artifact_state',
@@ -175,6 +194,14 @@ async function call(name: string, args: unknown): Promise<string> {
   const of = `/v1/artifacts/${encodeURIComponent(id)}`;
   if (name === 'read_artifact')
     return data('アーティファクトの HTML', textField(await hubRequest('GET', of, null), 'html'));
+  if (name === 'artifact_errors') return errorLines(await hubRequest('GET', `${of}/errors`, null));
+  if (name === 'edit_artifact') {
+    const source = await hubRequest('GET', of, null);
+    const html = applyEdits(textField(source, 'html'), field(args, 'edits'));
+    // ワークスペースは、ハブが id から決める
+    const done = await hubRequest('POST', '/v1/artifacts', { id, name: '', html, base: field(source, 'version') });
+    return `書き換えました（版 ${String(field(done, 'version'))}）`;
+  }
   if (name === 'artifact_state') return json('共有状態', field(await hubRequest('GET', `${of}/state`, null), 'state'));
   if (name === 'set_artifact_state') {
     const value = field(args, 'value');

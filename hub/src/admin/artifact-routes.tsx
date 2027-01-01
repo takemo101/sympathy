@@ -152,6 +152,34 @@ artifactPages.get('/:id/source', async (c) => {
   return html === null ? notFound(c) : c.text(html);
 });
 
+/** アプリの橋渡しが送る JSON。大きすぎる本文は断る */
+const bodyOf = async (c: Context<AdminEnv>): Promise<Record<string, unknown>> => {
+  const body: unknown = await c.req.json().catch(() => null);
+  return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+};
+const MISSING = { message: 'アーティファクトがありません' };
+
+artifactPages.post('/:id/errors', appBody, async (c) => {
+  const { version, text } = await bodyOf(c);
+  const found = await hubOf(c.env).reportArtifactError(c.get('person'), c.req.param('id'), version, text);
+  return found ? c.json({}) : c.json(MISSING, 404);
+});
+
+artifactPages.post('/:id/presence', appBody, async (c) => {
+  const { client, value } = await bodyOf(c);
+  const result = await hubOf(c.env).artifactPresence(c.get('person'), c.req.param('id'), client, value);
+  if (result === null) return c.json(MISSING, 404);
+  return 'error' in result ? c.json({ message: result.error }, 400) : c.json(result);
+});
+
+artifactPages.post('/:id/send', appBody, async (c) => {
+  const { version, session, to, body } = await bodyOf(c);
+  const request = { version, session, to, body };
+  const result = await hubOf(c.env).sendFromArtifact(c.get('person'), c.req.param('id'), request);
+  if (result === null) return c.json(MISSING, 404);
+  return 'error' in result ? c.json({ message: result.error }, 400) : c.json(result);
+});
+
 // 外部との通信の許可（F22）。版を指定する：画面で見た版より後のものを、まとめて許可しない
 artifactPages.post('/:id/network', async (c) => {
   const id = c.req.param('id');

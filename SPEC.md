@@ -48,6 +48,7 @@
 | F22 | アプリの表と外部との通信 | [artifacts](docs/features/artifacts.md#f22-アプリの表と外部との通信) |
 | F23 | 手元の対話エージェント向けの MCP | [device-ops](docs/features/device-ops.md#f23-手元の対話エージェント向けの-mcp) |
 | F24 | 管理者の鍵での CLI 操作 | [device-ops](docs/features/device-ops.md#f24-管理者の鍵での-cli-操作) |
+| F25 | アプリの操作と、エージェントとのやりとり | [artifacts](docs/features/artifacts.md#f25-アプリの操作とエージェントとのやりとり) |
 
 ## 4. 非機能要件
 

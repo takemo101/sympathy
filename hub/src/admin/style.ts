@@ -176,6 +176,8 @@ button.switch[aria-checked="true"] span::after{left:calc(100% - 1.35rem + 2px)}
 .artifact-bar form{display:flex;gap:var(--s2);align-items:center;min-width:0}
 .artifact-bar form[method=get]{margin-right:auto}
 .artifact-bar select{width:auto;max-width:100%}
+[data-confirm][aria-disabled=true]{opacity:.45;cursor:default}
+.link-target{white-space:pre-wrap;overflow-wrap:anywhere;max-height:12rem;overflow:auto}
 .blocked-notice{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s4);align-items:center;justify-content:space-between;background:color-mix(in oklab,var(--warn) 14%,transparent);border-bottom:1px solid color-mix(in oklab,var(--warn) 45%,transparent);padding:var(--s3) var(--s4)}
 .blocked-notice[hidden]{display:none}
 .blocked-notice p{margin:0;min-width:0;overflow-wrap:anywhere}

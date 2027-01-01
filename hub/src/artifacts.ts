@@ -39,6 +39,9 @@ const SCHEMA = `
     artifact TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (artifact, key)
   );
   CREATE TABLE IF NOT EXISTS artifact_network (artifact TEXT PRIMARY KEY, version INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS artifact_errors (
+    artifact TEXT NOT NULL, text TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (artifact, text)
+  );
 `;
 
 type Row = { id: string; workspace: string; name: string; updated_at: number; version: number; network: number | null };
@@ -56,6 +59,13 @@ const toArtifact = (r: Row): Artifact => ({
   network: r.network,
   updatedAt: r.updated_at,
 });
+
+/** 開いた画面で起きたエラー。最新の版の分だけを残す */
+export interface ArtifactError {
+  readonly text: string;
+  readonly by: string;
+  readonly at: number;
+}
 
 export class ArtifactStore {
   private readonly sql: SqlStorage;
@@ -124,6 +134,7 @@ export class ArtifactStore {
       now,
     );
     this.sql.exec('DELETE FROM artifact_versions WHERE artifact = ? AND version <= ?', id, version - keep);
+    this.sql.exec('DELETE FROM artifact_errors WHERE artifact = ?', id);
     this.sql.exec('UPDATE artifacts SET updated_at = ? WHERE id = ?', now, id);
     return version;
   }
@@ -131,6 +142,7 @@ export class ArtifactStore {
   remove(id: string): void {
     this.sql.exec('DELETE FROM artifact_state WHERE artifact = ?', id);
     this.sql.exec('DELETE FROM artifact_network WHERE artifact = ?', id);
+    this.sql.exec('DELETE FROM artifact_errors WHERE artifact = ?', id);
     this.sql.exec('DELETE FROM artifact_versions WHERE artifact = ?', id);
     this.sql.exec('DELETE FROM artifacts WHERE id = ?', id);
   }
@@ -143,6 +155,27 @@ export class ArtifactStore {
   setNetwork(id: string, version: number | null): void {
     this.sql.exec('DELETE FROM artifact_network WHERE artifact = ?', id);
     if (version !== null) this.sql.exec('INSERT INTO artifact_network (artifact, version) VALUES (?, ?)', id, version);
+  }
+
+  /** 同じ文は 1 度だけ。`keep` 件を超えたら足さない */
+  addError(id: string, text: string, by: string, now: number, keep: number): void {
+    if (this.errors(id).length >= keep) return;
+    this.sql.exec(
+      'INSERT OR IGNORE INTO artifact_errors (artifact, text, by, at) VALUES (?, ?, ?, ?)',
+      id,
+      text,
+      by,
+      now,
+    );
+  }
+
+  errors(id: string): ArtifactError[] {
+    return this.sql
+      .exec<{ text: string; by: string; at: number }>(
+        'SELECT text, by, at FROM artifact_errors WHERE artifact = ? ORDER BY at',
+        id,
+      )
+      .toArray();
   }
 
   revision(id: string): number {

@@ -33,6 +33,7 @@ import {
 } from './acp/session.ts';
 import { checkAttachment, inboxDir, pruneInbox, type Received, readAttachment, receiveFiles } from './attachments.ts';
 import { type Config, loadConfig, type Project, saveConfig } from './config.ts';
+import { applyEdits } from './edits.ts';
 import { ensureHome, selfCommand, socketPath, VERSION } from './files.ts';
 import { connectHub, type HubClient, hubJson, uploadFile } from './hub.ts';
 import { IpcError, type IpcRequest, serveIpc } from './ipc.ts';
@@ -853,6 +854,19 @@ export async function runDaemon(): Promise<void> {
     if (id === '') throw new IpcError(400, 'id がありません');
     const path = `/v1/artifacts/${encodeURIComponent(id)}`;
     if (action === 'read') return api('GET', `${path}?${context}`, null);
+    if (action === 'errors') return api('GET', `${path}/errors?${context}`, null);
+    if (action === 'edit') {
+      assertAttachable(turn);
+      const source = await api('GET', `${path}?${context}`, null);
+      let html: string;
+      try {
+        html = applyEdits(textField(source, 'html'), field(call.body, 'edits'));
+      } catch (e) {
+        throw new IpcError(400, messageOf(e));
+      }
+      const version = field(source, 'version');
+      return api('POST', '/v1/artifacts', { session, project, id, name: '', html, base: version });
+    }
     if (action === 'state') return api('GET', `${path}/state?${context}`, null);
     if (action === 'db')
       return api('POST', `${path}/db`, { session, project, request: textField(call.body, 'request') });

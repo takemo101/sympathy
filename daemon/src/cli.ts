@@ -40,6 +40,7 @@ export const USAGE = `使い方:
   sympathy artifact publish <ワークスペースID> <HTMLファイル> [--name 名前] [--id アーティファクトID]
   sympathy artifact get <アーティファクトID>          最新の版の HTML を出す
   sympathy artifact state <アーティファクトID>        共有状態を JSON で出す
+  sympathy artifact errors <アーティファクトID>       開いた画面で起きたエラーを出す
   sympathy artifact set <アーティファクトID> <項目> [JSONの値]    値を省くと消す
   sympathy artifact db <アーティファクトID> <JSONの要求>    表の操作（{"op":"list","collection":"tasks"} など）
   sympathy log [-n 件数]
@@ -387,6 +388,8 @@ async function artifact(args: readonly string[]): Promise<void> {
     const raw = textField(await hubRequest('GET', of(first), null), 'html');
     // 端末に出すときは、他の人が書いた制御文字で端末を操作させない
     process.stdout.write(process.stdout.isTTY === true ? visible(raw) : raw);
+  } else if (action === 'errors') {
+    printJson(await hubRequest('GET', `${of(first)}/errors`, null));
   } else if (action === 'state') {
     printJson(field(await hubRequest('GET', `${of(first)}/state`, null), 'state'));
   } else if (action === 'db') {

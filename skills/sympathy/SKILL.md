@@ -62,6 +62,7 @@ sympathy artifact publish <ワークスペースID> board.html --name "進捗ボ
 sympathy artifact publish <ワークスペースID> board.html --id <ID>   # 版を足す
 sympathy artifact get <ID>                      # いまの HTML を読む
 sympathy artifact state <ID>                    # 共有状態
+sympathy artifact errors <ID>                   # 開いた画面で起きたエラー
 sympathy artifact set <ID> task1 '{"done":true}'
 sympathy artifact db <ID> '{"op":"list","collection":"tasks","where":{"done":false}}'
 ```

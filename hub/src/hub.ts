@@ -25,9 +25,16 @@ import {
   SUBPROTOCOL,
   utf8Length,
 } from '../../shared/protocol.ts';
+import { readable } from '../../shared/text.ts';
 import { ADMIN_KEY_PREFIX, type AdminKey, AdminKeys } from './admin-keys.ts';
 import { ArtifactDb } from './artifact-db.ts';
-import { type Artifact, type ArtifactState, ArtifactStore, type ArtifactVersion } from './artifacts.ts';
+import {
+  type Artifact,
+  type ArtifactError,
+  type ArtifactState,
+  ArtifactStore,
+  type ArtifactVersion,
+} from './artifacts.ts';
 import {
   ChatStore,
   fitHistory,
@@ -42,6 +49,7 @@ import type { Env } from './env.ts';
 import { parseMarkdown } from './fences.ts';
 import { type FileList, FileStore, fileType, type StoredFile } from './files.ts';
 import { ADMIN, type Invite, type Member as Joined, PeopleStore, type Person } from './people.ts';
+import { Presence, type Present } from './presence.ts';
 import { generateKey, sha256Hex } from './secret.ts';
 import {
   type ConnectionEvent,
@@ -285,6 +293,14 @@ function drop(ws: WebSocket, code: number, reason: string): void {
   ws.close(code, reason);
 }
 
+export interface ArtifactPageData {
+  readonly artifact: Artifact;
+  readonly versions: ArtifactVersion[];
+  /** ワークスペースの参加者の宛先と、セッション */
+  readonly members: string[];
+  readonly sessions: { readonly id: string; readonly title: string }[];
+}
+
 /** アプリからの要求（JSON の文字列）。形は、受け取る側が確かめる */
 function appRequest(text: string): { value: unknown } | { error: string } {
   if (text.length > LIMITS.appRequest) return { error: '要求が大きすぎます' };
@@ -302,6 +318,7 @@ export class Hub extends DurableObject<Env> {
   private readonly people: PeopleStore;
   private readonly artifacts: ArtifactStore;
   private readonly records: ArtifactDb;
+  private readonly presence = new Presence();
   private readonly adminKeys: AdminKeys;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -577,9 +594,76 @@ export class Hub extends DurableObject<Env> {
       : null;
   }
 
-  artifactPage(person: Person, id: string): { artifact: Artifact; versions: ArtifactVersion[] } | null {
+  artifactPage(person: Person, id: string): ArtifactPageData | null {
     const artifact = this.artifactFor(person, id);
-    return artifact === null ? null : { artifact, versions: this.artifacts.versions(id) };
+    if (artifact === null) return null;
+    // アプリから送る時の、宛先とセッションの選択肢
+    const members = this.chatStore.members(artifact.workspace).map(formatAddress);
+    const sessions = this.chatStore.sessions(artifact.workspace);
+    return { artifact, versions: this.artifacts.versions(id), members, sessions };
+  }
+
+  /** いまの版の HTML と番号（部分の書き換えの元） */
+  artifactSource(person: Person, id: string): { html: string; version: number } | null {
+    const artifact = this.artifactFor(person, id);
+    const html = artifact === null ? null : this.artifacts.html(id, artifact.version);
+    return artifact === null || html === null ? null : { html, version: artifact.version };
+  }
+
+  /** 開いた画面のエラー。最新の版の分だけを残す */
+  reportArtifactError(person: Person, id: string, version: unknown, text: unknown): boolean {
+    const artifact = this.artifactFor(person, id);
+    if (artifact === null) return false;
+    if (version === artifact.version && typeof text === 'string' && text !== '') {
+      this.artifacts.addError(id, text.slice(0, 500), this.nameOf(person), Date.now(), LIMITS.artifactErrors);
+    }
+    return true;
+  }
+
+  artifactErrors(person: Person, id: string): { version: number; errors: ArtifactError[] } | null {
+    const artifact = this.artifactFor(person, id);
+    return artifact === null ? null : { version: artifact.version, errors: this.artifacts.errors(id) };
+  }
+
+  /** 見えなければ null */
+  artifactPresence(
+    person: Person,
+    id: string,
+    client: unknown,
+    value: unknown,
+  ): { people: Present[] } | { error: string } | null {
+    if (this.artifactFor(person, id) === null) return null;
+    const people = this.presence.beat(id, person, client, value, Date.now(), (p) => this.nameOf(p));
+    return people === null ? { error: '在席の通知の形が違います' } : { people };
+  }
+
+  /**
+   * アプリが用意し、本人が画面で確かめた文を、その人の指示として送る。`session` が null なら、新しく作る。
+   * 見えなければ null
+   */
+  sendFromArtifact(
+    person: Person,
+    id: string,
+    request: { version: unknown; session: unknown; to: unknown; body: unknown },
+  ): { session: string } | { error: string } | null {
+    const artifact = this.artifactFor(person, id);
+    if (artifact === null) return null;
+    const { version, session, to, body } = request;
+    const recipients = Array.isArray(to) && to.every((a) => typeof a === 'string') ? (to as string[]) : [];
+    if (recipients.length === 0) return { error: '宛先を選んでください' };
+    const shown = typeof body === 'string' ? readable(body) : '';
+    if (shown.trim() === '') return { error: '送る内容がありません' };
+    if (typeof version !== 'number' || this.artifacts.html(id, version) === null)
+      return { error: 'この版はありません' };
+    const chosen = typeof session === 'string' && session !== '' ? session : null;
+    const target = chosen ?? this.createSession(person, artifact.workspace, artifact.name);
+    if (target === null) return null;
+    const text = `（アーティファクト「${artifact.name}」版 ${version} から、本人が確かめて送った内容）\n${shown}`;
+    const sent = this.sendAsOwner(person, artifact.workspace, target, recipients, text, []);
+    if (sent === null) return null;
+    // 送れなければ、作った空のセッションを残さない
+    if (sent.error !== null && chosen === null) this.chatStore.deleteSession(target);
+    return sent.error === null ? { session: target } : { error: sent.error };
   }
 
   /** `version` を省くと最新 */
@@ -617,6 +701,8 @@ export class Hub extends DurableObject<Env> {
     html: string;
     /** 端末からなら、その呼び名。画面からは null（人の名前） */
     by: string | null;
+    /** 書き換えの元の版。その後に別の版が出ていたら、上書きしない */
+    base?: number | null;
   }): { id: string; version: number } | { error: string } | null {
     const { person, workspace, name, html } = input;
     if (!this.sees(person, workspace) || !this.chatStore.hasWorkspace(workspace)) return null;
@@ -635,7 +721,13 @@ export class Hub extends DurableObject<Env> {
       }
       id = crypto.randomUUID();
       this.artifacts.create(id, workspace, name, now);
-    } else if (this.artifacts.find(id)?.workspace !== workspace) return null;
+    } else {
+      const found = this.artifacts.find(id);
+      if (found?.workspace !== workspace) return null;
+      if (input.base != null && found.version !== input.base) {
+        return { error: '別の版が出ています。読み直してから書き換えてください' };
+      }
+    }
     const by = input.by ?? this.nameOf(person);
     return { id, version: this.artifacts.addVersion(id, html, by, now, LIMITS.artifactVersions) };
   }
@@ -652,6 +744,7 @@ export class Hub extends DurableObject<Env> {
     const artifact = this.artifacts.find(id);
     if (person !== ADMIN || artifact === null) return null;
     this.records.remove(id);
+    this.presence.remove(id);
     this.artifacts.remove(id);
     return artifact.workspace;
   }

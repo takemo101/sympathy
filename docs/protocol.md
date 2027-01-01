@@ -100,8 +100,9 @@
 | 要求 | 内容 |
 |---|---|
 | `GET /v1/artifacts` | `artifacts`（一覧。`network` は外部との通信を許可した版か null） |
-| `POST /v1/artifacts` | 公開。`name`・`html`・`id`（版を足すとき）→ `id`・`version` |
-| `GET /v1/artifacts/:id` | 最新の版の `html` |
+| `POST /v1/artifacts` | 公開。`name`・`html`・`id`（版を足すとき）・`base`（元の版。別の版が出ていたら断る）→ `id`・`version` |
+| `GET /v1/artifacts/:id` | 最新の版の `html` と `version` |
+| `GET /v1/artifacts/:id/errors` | `version` と `errors`（開いた画面のエラー：`text`・`by`・`at`） |
 | `GET /v1/artifacts/:id/state` | `revision` と `state` |
 | `POST /v1/artifacts/:id/state` | `key` と `value`（JSON の文字列。null で消す） |
 | `POST /v1/artifacts/:id/db` | `request`（表の操作の JSON の文字列：`op`・`collection` と、`id`・`data`・`where`・`sort`・`desc`・`limit`・`offset`）→ `result`（JSON の文字列） |

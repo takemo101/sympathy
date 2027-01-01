@@ -49,21 +49,26 @@ artifacts.get('/', async (c) => {
 });
 
 artifacts.post('/', async (c) => {
-  const { id, name, html } = c.get('body');
+  const { id, name, html, base } = c.get('body');
   const result = await hubOf(c.env).publishArtifact({
     ...c.get('scope'),
     id: text(id),
     name: typeof name === 'string' ? name.trim().slice(0, 80) : '',
     html: typeof html === 'string' ? html : '',
+    base: typeof base === 'number' ? base : null,
   });
   if (result === null) return fail(c, 404, 'not_found', NOT_FOUND);
   return 'error' in result ? fail(c, 400, 'bad_frame', result.error) : c.json(result, 201);
 });
 
 artifacts.get('/:id', async (c) => {
-  const { person } = c.get('scope');
-  const html = await hubOf(c.env).artifactHtml(person, c.req.param('id'), null);
-  return html === null ? fail(c, 404, 'not_found', NOT_FOUND) : c.json({ html });
+  const source = await hubOf(c.env).artifactSource(c.get('scope').person, c.req.param('id'));
+  return source === null ? fail(c, 404, 'not_found', NOT_FOUND) : c.json(source);
+});
+
+artifacts.get('/:id/errors', async (c) => {
+  const found = await hubOf(c.env).artifactErrors(c.get('scope').person, c.req.param('id'));
+  return found === null ? fail(c, 404, 'not_found', NOT_FOUND) : c.json(found);
 });
 
 // 表の操作。`request` は JSON の文字列
