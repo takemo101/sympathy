@@ -15,6 +15,7 @@ import {
 import { type ChatStore, fitHistory } from './chat.ts';
 import { type Attachment, emit, type HubConnections } from './hub-connections.ts';
 import type { HubFiles } from './hub-files.ts';
+import type { HubShared } from './hub-shared.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import type { MachineStore } from './store-machines.ts';
 import type { MessageStore } from './store-messages.ts';
@@ -54,6 +55,7 @@ interface Deps {
   readonly visibility: HubVisibility;
   readonly connections: HubConnections;
   readonly files: HubFiles;
+  readonly shared: HubShared;
 }
 
 export class HubDelivery {
@@ -63,6 +65,7 @@ export class HubDelivery {
   private readonly visibility: HubVisibility;
   private readonly connections: HubConnections;
   private readonly files: HubFiles;
+  private readonly shared: HubShared;
 
   constructor(deps: Deps) {
     this.machineStore = deps.machineStore;
@@ -71,6 +74,7 @@ export class HubDelivery {
     this.visibility = deps.visibility;
     this.connections = deps.connections;
     this.files = deps.files;
+    this.shared = deps.shared;
   }
 
   onRegister(ws: WebSocket, machine: string, projects: readonly ProjectInfo[], active: readonly string[]): void {
@@ -215,19 +219,22 @@ export class HubDelivery {
     if (answered.kind === 'request') skip.add(formatAddress(answered.from));
     const refused: string[] = [];
     const hop = answered.hop + 1;
+    const attached = [...files, ...this.shared.referenced(session, body)];
     for (const name of names) {
       const to = skip.has(name) ? null : parseAddress(name);
       // 登録のない名前は、ただの文
       if (to === null || !this.machineStore.hasProject(to)) continue;
       const why = !peers.includes(name)
         ? 'ワークスペースの参加者ではありません'
-        : hop > LIMITS.hop
-          ? `受け渡しが上限（${LIMITS.hop} 段）を超えます`
-          : this.messageStore.chainRequestCount(answered.root) >= LIMITS.chain
-            ? `この指示から始まる依頼が、上限（${LIMITS.chain} 件）に達しました`
-            : this.messageStore.pendingCount(to) >= LIMITS.pending
-              ? BUSY.message
-              : null;
+        : attached.length > LIMITS.files
+          ? `添付と #名前 の共有ファイルが、合わせて ${LIMITS.files} 個を超えます`
+          : hop > LIMITS.hop
+            ? `受け渡しが上限（${LIMITS.hop} 段）を超えます`
+            : this.messageStore.chainRequestCount(answered.root) >= LIMITS.chain
+              ? `この指示から始まる依頼が、上限（${LIMITS.chain} 件）に達しました`
+              : this.messageStore.pendingCount(to) >= LIMITS.pending
+                ? BUSY.message
+                : null;
       if (why !== null) {
         refused.push(`- ${name}：${why}`);
         continue;
@@ -246,7 +253,7 @@ export class HubDelivery {
         createdAt: Date.now(),
         session,
         cause: answered.id,
-        files,
+        files: attached,
         person: '',
       };
       this.messageStore.insert(request);

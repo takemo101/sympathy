@@ -1,6 +1,7 @@
 // 入力欄の添付。選んだファイルは送る直前に 1 つずつ上げ、フォームには ID だけを載せる
 import { LIMITS } from '../../../shared/protocol.ts';
 import { formatSize } from '../size.ts';
+import { uploadFile } from './upload.ts';
 
 export interface Attachments {
   /** まだ上げていないファイルがある */
@@ -36,7 +37,7 @@ export function attachments(form: HTMLFormElement): Attachments {
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'ghost sm';
-    remove.textContent = '外す';
+    remove.textContent = '×';
     remove.setAttribute('aria-label', `${file.name} を外す`);
     remove.addEventListener('click', () => {
       picked.delete(item);
@@ -95,19 +96,10 @@ export function attachments(form: HTMLFormElement): Attachments {
       try {
         for (const [item, file] of picked) {
           say(`アップロード中（${total - picked.size + 1} / ${total}）`);
-          const response = await fetch(`/admin/files?name=${encodeURIComponent(file.name)}`, {
-            method: 'POST',
-            body: file,
-            redirect: 'manual',
-          });
-          // ログインの期限が切れると、ログイン画面への移動が返る
-          if (response.type === 'opaqueredirect') {
-            location.assign('/admin/login');
-            return false;
-          }
-          const result = (await response.json()) as { id: string; message: string };
-          if (!response.ok) {
-            say(`${file.name}：${result.message}`);
+          const result = await uploadFile(file, file.name);
+          if (result === null) return false;
+          if ('error' in result) {
+            say(`${file.name}：${result.error}`);
             return false;
           }
           keep(item, file, result.id);

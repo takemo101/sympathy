@@ -25,6 +25,7 @@ import type {
 } from './hub-types.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import { ADMIN, type Person } from './people.ts';
+import type { SharedStore } from './shared-files.ts';
 import type { MachineStore } from './store-machines.ts';
 import type { MessageStore } from './store-messages.ts';
 import {
@@ -44,6 +45,7 @@ interface Deps {
   readonly messageStore: MessageStore;
   readonly chatStore: ChatStore;
   readonly fileStore: FileStore;
+  readonly sharedStore: SharedStore;
   readonly artifactStore: ArtifactStore;
   readonly adminKeys: AdminKeys;
   readonly visibility: HubVisibility;
@@ -55,6 +57,7 @@ export class HubScreens {
   private readonly messageStore: MessageStore;
   private readonly chatStore: ChatStore;
   private readonly fileStore: FileStore;
+  private readonly sharedStore: SharedStore;
   private readonly artifactStore: ArtifactStore;
   private readonly adminKeys: AdminKeys;
   private readonly visibility: HubVisibility;
@@ -65,6 +68,7 @@ export class HubScreens {
     this.messageStore = deps.messageStore;
     this.chatStore = deps.chatStore;
     this.fileStore = deps.fileStore;
+    this.sharedStore = deps.sharedStore;
     this.artifactStore = deps.artifactStore;
     this.adminKeys = deps.adminKeys;
     this.visibility = deps.visibility;
@@ -183,7 +187,9 @@ export class HubScreens {
     return {
       messages: this.messageStore.countIn(sessions),
       open: this.messageStore.openIn(sessions).length,
-      files: this.messageStore.fileIdsIn(sessions).size,
+      // 共有ファイルは、セッションを消しても残る
+      files: [...this.messageStore.fileIdsIn(sessions)].filter((id) => this.sharedStore.workspaceOf(id) === null)
+        .length,
     };
   }
 

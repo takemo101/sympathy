@@ -25,6 +25,7 @@ flowchart LR
 | 依頼を送る | 別の Mac のエージェントに頼み、返事を受け取ります。急がない依頼は、受信箱に置いておけます |
 | 画面でまとめて指示する | 複数の Mac をワークスペースに集めて指示し、回答とエージェントどうしの会話を 1 か所で見ます |
 | ファイルを渡す | 映像・画像・文書などを添えられます（コードは git で渡します） |
+| ファイルを共有して直す | 版を残す共有ファイルを置き、依頼の本文に `#名前` と書いて読み書きさせます |
 | ページを共有する | チェックリストや進捗ボードなどの HTML を公開して、皆で使います |
 | 人を招待する | Cloudflare Access のログインで、信頼できる人と一緒に使います |
 
@@ -119,7 +120,7 @@ Codex・omp などの登録方法は [MCP の登録](skills/sympathy/references/
 | 画面のログインを Access にする、人を招待する | [設定の手順 4](docs/setup.md#4-cloudflare-access任意)、[招待と権限](docs/features/team.md) |
 | 画面（ワークスペース・セッション・端末どうしの会話） | [チャット画面](docs/features/chat.md) |
 | 依頼の決まりと受信箱 | [メッセージ](docs/features/messaging.md) |
-| ファイルを渡す | [成果物の共有](docs/features/files.md) |
+| ファイルを渡す、共有ファイル | [成果物の共有](docs/features/files.md) |
 | 共有アーティファクト | [共有アーティファクト](docs/features/artifacts.md) |
 | 管理の操作を CLI でする | [管理の操作](skills/sympathy/references/admin.md) |
 | エージェントごとの違い | [対応するエージェント](docs/features/agents.md) |
@@ -138,7 +139,7 @@ Codex・omp などの登録方法は [MCP の登録](skills/sympathy/references/
 ## いまの制限
 
 - Codex の `read` は、使うコマンドによって読めずに終わることがあります。
-- ファイルは 1 つ 90MB まで、合計 8GB まで、30 日で消えます。
+- ファイルは 1 つ 90MB まで、合計 8GB まで。添付は 30 日で消え、共有ファイルは消すまで残ります。
 - 更新は、ハブ → 各 Mac の順に行います。
 
 ## 開発

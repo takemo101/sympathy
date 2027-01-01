@@ -108,7 +108,13 @@ async function run(noun: string, args: readonly string[], request: HubRequest): 
     await request('POST', at('people', 'workspaces'), { email, workspaces: comma(workspaces) });
   } else if (noun === 'person' && action === 'remove')
     await request('POST', at('people', 'remove'), { email: target() });
-  else if (noun === 'artifacts') {
+  else if (noun === 'shared' && action === 'delete') {
+    const [workspaceId = '', name = ''] = only(parseArgs(rest, [], []), 2);
+    await request('POST', at('shared', 'delete'), { workspace: workspaceId, name });
+  } else if (noun === 'shared') {
+    const [id = ''] = only(parseArgs(args, [], []), 1);
+    return show(`${at('shared')}?workspace=${encodeURIComponent(id)}`);
+  } else if (noun === 'artifacts') {
     const [id = ''] = only(parseArgs(args, [], []), 1);
     return show(`${at('artifacts')}?workspace=${encodeURIComponent(id)}`);
   } else if (noun === 'artifact' && action === 'allow') {

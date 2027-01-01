@@ -4,6 +4,8 @@ import { type Address, type FileRef, LIMITS } from '../../shared/protocol.ts';
 const FILE_TTL_MS = LIMITS.fileDays * 24 * 60 * 60 * 1000;
 /** 保存の途中で止まった予約を捨てるまで */
 const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
+/** 共有ファイル（F31）の版（shared-files.ts の表）。期限がなく、添付の一覧にも出さない */
+const SHARED = '(SELECT file FROM shared_versions)';
 
 /** その場で見せてよい種類。ここにないもの（HTML・SVG・文書）は、保存だけにする */
 const PREVIEW: readonly (readonly [string, string])[] = [
@@ -130,14 +132,19 @@ export class FileStore {
     return this.sql.exec('UPDATE files SET ready = 1 WHERE id = ? RETURNING id', id).toArray().length > 0;
   }
 
+  /** 保存の途中と同じ扱いに戻す：使用量には数え、ほかからは見えない */
+  retire(id: string): void {
+    this.sql.exec('UPDATE files SET ready = 0 WHERE id = ?', id);
+  }
+
   remove(id: string): void {
     this.sql.exec('DELETE FROM files WHERE id = ?', id);
   }
 
-  /** 保存が済み、期限内のもの */
+  /** 保存が済み、期限内か、共有ファイルの版 */
   find(id: string, now: number): StoredFile | null {
     const rows = this.sql.exec<Row>(
-      `SELECT ${COLUMNS} FROM files WHERE id = ? AND ready = 1 AND created_at > ?`,
+      `SELECT ${COLUMNS} FROM files WHERE id = ? AND ready = 1 AND (created_at > ? OR id IN ${SHARED})`,
       id,
       now - FILE_TTL_MS,
     );
@@ -145,11 +152,11 @@ export class FileStore {
     return row === undefined ? null : toFile(row);
   }
 
-  /** 新しい順 */
+  /** 添えたファイル。新しい順 */
   list(now: number): StoredFile[] {
     return this.sql
       .exec<Row>(
-        `SELECT ${COLUMNS} FROM files WHERE ready = 1 AND created_at > ? ORDER BY rowid DESC`,
+        `SELECT ${COLUMNS} FROM files WHERE ready = 1 AND created_at > ? AND id NOT IN ${SHARED} ORDER BY rowid DESC`,
         now - FILE_TTL_MS,
       )
       .toArray()
@@ -160,7 +167,7 @@ export class FileStore {
   nextExpiry(): number | null {
     return this.sql
       .exec<{ at: number | null }>(
-        'SELECT MIN(created_at + CASE ready WHEN 1 THEN ? ELSE ? END) AS at FROM files',
+        `SELECT MIN(created_at + CASE ready WHEN 1 THEN ? ELSE ? END) AS at FROM files WHERE id NOT IN ${SHARED}`,
         FILE_TTL_MS,
         UPLOAD_TTL_MS,
       )
@@ -171,7 +178,7 @@ export class FileStore {
   expired(now: number): string[] {
     return this.sql
       .exec<{ id: string }>(
-        'SELECT id FROM files WHERE created_at <= CASE ready WHEN 1 THEN ? ELSE ? END LIMIT 1000',
+        `SELECT id FROM files WHERE created_at <= CASE ready WHEN 1 THEN ? ELSE ? END AND id NOT IN ${SHARED} LIMIT 1000`,
         now - FILE_TTL_MS,
         now - UPLOAD_TTL_MS,
       )

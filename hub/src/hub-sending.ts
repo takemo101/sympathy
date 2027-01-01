@@ -12,6 +12,7 @@ import { type ChatStore, titleFrom } from './chat.ts';
 import { emit } from './hub-connections.ts';
 import { BUSY, type HubDelivery, type Rejection, tooLarge, unknownPeer } from './hub-delivery.ts';
 import type { HubFiles } from './hub-files.ts';
+import type { HubShared } from './hub-shared.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import { ADMIN, type Person } from './people.ts';
 import type { MachineStore } from './store-machines.ts';
@@ -42,6 +43,7 @@ const NO_CROSS: Rejection = {
   message: '別の人の端末へは、同じワークスペースのセッションの中でだけ送れます（--session を指定してください）',
 };
 const NOT_JOINED: Rejection = { code: 'not_allowed', message: 'このワークスペースの参加者ではなくなりました' };
+const TOO_MANY_FILES = `添付と #名前 の共有ファイルは、合わせて ${LIMITS.files} 個までです`;
 
 interface Deps {
   readonly machineStore: MachineStore;
@@ -49,6 +51,7 @@ interface Deps {
   readonly chatStore: ChatStore;
   readonly visibility: HubVisibility;
   readonly files: HubFiles;
+  readonly shared: HubShared;
   readonly delivery: HubDelivery;
 }
 
@@ -58,6 +61,7 @@ export class HubSending {
   private readonly chatStore: ChatStore;
   private readonly visibility: HubVisibility;
   private readonly files: HubFiles;
+  private readonly shared: HubShared;
   private readonly delivery: HubDelivery;
 
   constructor(deps: Deps) {
@@ -66,6 +70,7 @@ export class HubSending {
     this.chatStore = deps.chatStore;
     this.visibility = deps.visibility;
     this.files = deps.files;
+    this.shared = deps.shared;
     this.delivery = deps.delivery;
   }
 
@@ -104,6 +109,8 @@ export class HubSending {
     if (utf8Length(body) > LIMITS.body) return refuse(tooLarge('本文').message);
     if (ids.length > LIMITS.files) return refuse(`添付は ${LIMITS.files} 個までです`);
     if (files.length !== ids.length) return refuse('添付したファイルが見つかりません。添付し直してください');
+    const attached = [...files, ...this.shared.referenced(sessionId, body)];
+    if (attached.length > LIMITS.files) return refuse(TOO_MANY_FILES);
 
     const root = crypto.randomUUID();
     const createdAt = Date.now();
@@ -122,7 +129,7 @@ export class HubSending {
         createdAt,
         session: sessionId,
         cause: null,
-        files,
+        files: attached,
         person,
       }),
     );
@@ -221,6 +228,8 @@ export class HubSending {
     if (this.messageStore.chainRequestCount(root) >= LIMITS.chain) {
       return { code: 'chain_limit', message: `1 つの連鎖の依頼は ${LIMITS.chain} 件までです` };
     }
+    const attached = session === null ? files : [...files, ...this.shared.referenced(session, frame.body)];
+    if (attached.length > LIMITS.files) return { code: 'too_large', message: TOO_MANY_FILES };
     const full = this.full(to, frame.later === true);
     if (full !== null) return full;
 
@@ -238,7 +247,7 @@ export class HubSending {
       createdAt: Date.now(),
       session,
       cause: frame.cause,
-      files,
+      files: attached,
       person: '',
     };
   }

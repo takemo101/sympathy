@@ -1,25 +1,61 @@
 import { OWNER } from '../../../shared/protocol.ts';
 import { UNTITLED } from '../chat.ts';
 import { previewKind } from '../files.ts';
-import type { ChatLiveView, ChatView } from '../hub-types.ts';
+import type { ChatLiveView, ChatView, SharedFile } from '../hub-types.ts';
 import { formatSize } from '../size.ts';
 import { formatAddress } from '../store-types.ts';
 import { Alert, type ChatForm, type Current } from './chat-common.tsx';
-import { Compose } from './chat-compose.tsx';
+import { Compose, SharedNames } from './chat-compose.tsx';
 import { MemberActions, MemberModal, Members, ModelChoices, RulesModal } from './chat-members.tsx';
 import { PendingList, Timeline } from './chat-timeline.tsx';
 import { Icon } from './icons.tsx';
 import { AppShell, Machines, Menu, Modal, NewSession, PeekClose, type Shell, scopeQuery, Tabs } from './layout.tsx';
 
 /** 5 秒ごとの読み直しの応答 */
-export const ChatLive = ({ live, session }: { live: ChatLiveView; session: string }) => (
+export const ChatLive = ({
+  live,
+  shared,
+  session,
+}: {
+  live: ChatLiveView;
+  shared: readonly SharedFile[];
+  session: string;
+}) => (
   <>
     <Members members={live.members} />
+    <SharedNames files={shared} />
+    <SharedList files={shared} insertable={live.members.length > 0} />
     <SessionFiles files={live.thread.files} />
     <Timeline thread={live.thread} />
     <PendingList session={session} items={live.thread.pending} />
     <Machines machines={live.machines} />
   </>
+);
+
+/** ワークスペースの共有ファイル（F31）。「添える」は、入力欄に `#名前` を足す */
+const SharedList = ({ files, insertable }: { files: readonly SharedFile[]; insertable: boolean }) => (
+  <ul class="shared-list" data-part="shared-list">
+    {files.length === 0 ? (
+      <li class="muted">まだありません。</li>
+    ) : (
+      files.map((file) => (
+        <li>
+          <a class="file-name" href={`/admin/files/${encodeURIComponent(file.fileId)}`} download={file.name}>
+            <i aria-hidden="true">#</i>
+            {file.name}
+          </a>
+          <small class="muted">
+            版 {file.version}・{formatSize(file.size)}
+          </small>
+          {insertable && (
+            <button type="button" class="quiet sm" data-insert={file.name} aria-label={`${file.name} を指示に添える`}>
+              添える
+            </button>
+          )}
+        </li>
+      ))
+    )}
+  </ul>
 );
 
 /** このセッションに添えられたファイル */
@@ -54,10 +90,12 @@ const SessionFiles = ({ files }: { files: ChatLiveView['thread']['files'] }) => 
 const Detail = ({
   current,
   thread,
+  shared,
   admin,
 }: {
   current: Current;
   thread: NonNullable<Current['thread']>;
+  shared: readonly SharedFile[];
   admin: boolean;
 }) => {
   const path = `/admin/chat/${current.workspace.id}/${thread.session.id}`;
@@ -147,6 +185,9 @@ const Detail = ({
       </section>
       <section>
         <h2>ファイル</h2>
+        <h3>共有ファイル</h3>
+        <SharedList files={shared} insertable={current.members.length > 0} />
+        <h3>このセッションの添付</h3>
         <SessionFiles files={thread.files} />
         <a
           class="button ghost sm"
@@ -198,6 +239,7 @@ const DeleteModal = ({
         </li>
       )}
       {impact.files > 0 && <li>添付ファイルも削除されます（端末に保存した分は残ります）。</li>}
+      {kind === 'ワークスペース' && <li>共有ファイルも削除されます。</li>}
       <li>端末とプロジェクトの登録は残ります。</li>
     </ul>
     <form method="post" action={action}>
@@ -307,7 +349,17 @@ const Steps = ({ view, shell }: { view: ChatView; shell: Shell }) => {
   );
 };
 
-export const ChatPage = ({ shell, view, form }: { shell: Shell; view: ChatView; form: ChatForm }) => {
+export const ChatPage = ({
+  shell,
+  view,
+  shared,
+  form,
+}: {
+  shell: Shell;
+  view: ChatView;
+  shared: readonly SharedFile[];
+  form: ChatForm;
+}) => {
   const { current } = view;
   const thread = current?.thread ?? null;
   const here = {
@@ -412,7 +464,7 @@ export const ChatPage = ({ shell, view, form }: { shell: Shell; view: ChatView; 
       here={here}
       title={thread.session.title}
       script="chat"
-      aside={<Detail current={current} thread={thread} admin={shell.viewer.admin} />}
+      aside={<Detail current={current} thread={thread} shared={shared} admin={shell.viewer.admin} />}
     >
       <header class="bar">
         <Menu />
@@ -441,7 +493,7 @@ export const ChatPage = ({ shell, view, form }: { shell: Shell; view: ChatView; 
         <Timeline thread={thread} />
         <PendingList session={back} items={thread.pending} />
       </div>
-      <Compose current={current} form={form} />
+      <Compose current={current} shared={shared} form={form} />
       {modals}
     </AppShell>
   );

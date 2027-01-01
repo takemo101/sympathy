@@ -1,50 +1,38 @@
 import { NAME_PATTERN } from '../../../shared/protocol.ts';
 import type { MachineView } from '../hub-types.ts';
+import { DataTable } from './data-table.tsx';
 import { LINK, Modal } from './layout.tsx';
 import { duration, jst, Short } from './view-common.tsx';
 
 export const MachineTable = ({ machines, now, owners }: { machines: MachineView[]; now: number; owners: boolean }) => (
-  <table>
-    <thead>
-      <tr>
-        <th>名前</th>
-        {owners && <th>持ち主</th>}
-        <th>状態</th>
-        <th>最終応答</th>
-        <th>接続・切断</th>
-        <th>バージョン</th>
-        <th>他の端末への依頼</th>
+  <DataTable heads={['名前', owners && '持ち主', '状態', '最終応答', '接続・切断', 'バージョン', '他の端末への依頼']}>
+    {machines.map((m) => (
+      // 行のどこを押しても、設定を開く（`client/ui.ts`）。スクリプトがなくても、名前のリンクで開ける
+      <tr data-href={`/admin/machines/${m.name}`}>
+        <td data-label="名前">
+          <a href={`/admin/machines/${m.name}`} title={`${m.name} の設定`}>
+            {m.name}
+          </a>
+        </td>
+        {owners && (
+          <td class="keep" data-label="持ち主">
+            {m.ownerName}
+          </td>
+        )}
+        <td data-label="状態">
+          <span class={`badge ${LINK[m.link].tone}`}>{LINK[m.link].label}</span>
+        </td>
+        <td data-label="最終応答">{m.lastSeenAt === null ? '—' : `${duration(now - m.lastSeenAt)}前`}</td>
+        <td data-label="時刻">
+          <LinkChange machine={m} />
+        </td>
+        <td data-label="バージョン">{m.version ?? '—'}</td>
+        <td class="keep" data-label="他への依頼">
+          {m.reach ? <span class="badge warn">許可</span> : <span class="muted">不可</span>}
+        </td>
       </tr>
-    </thead>
-    <tbody>
-      {machines.map((m) => (
-        // 行のどこを押しても、設定を開く（`client/ui.ts`）。スクリプトがなくても、名前のリンクで開ける
-        <tr data-href={`/admin/machines/${m.name}`}>
-          <td data-label="名前">
-            <a href={`/admin/machines/${m.name}`} title={`${m.name} の設定`}>
-              {m.name}
-            </a>
-          </td>
-          {owners && (
-            <td class="keep" data-label="持ち主">
-              {m.ownerName}
-            </td>
-          )}
-          <td data-label="状態">
-            <span class={`badge ${LINK[m.link].tone}`}>{LINK[m.link].label}</span>
-          </td>
-          <td data-label="最終応答">{m.lastSeenAt === null ? '—' : `${duration(now - m.lastSeenAt)}前`}</td>
-          <td data-label="時刻">
-            <LinkChange machine={m} />
-          </td>
-          <td data-label="バージョン">{m.version ?? '—'}</td>
-          <td class="keep" data-label="他への依頼">
-            {m.reach ? <span class="badge warn">許可</span> : <span class="muted">不可</span>}
-          </td>
-        </tr>
-      ))}
-    </tbody>
-  </table>
+    ))}
+  </DataTable>
 );
 
 const LinkChange = ({ machine }: { machine: MachineView }) =>

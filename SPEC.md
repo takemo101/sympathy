@@ -54,6 +54,7 @@
 | F28 | Access の設定 | [daemon](docs/features/daemon.md#f28-access-の設定) |
 | F29 | 版とリリース | [daemon](docs/features/daemon.md#f29-版とリリース) |
 | F30 | sympathy の skill | [device-ops](docs/features/device-ops.md#f30-sympathy-の-skill) |
+| F31 | 共有ファイル | [files](docs/features/files.md#f31-共有ファイル) |
 
 ## 4. 非機能要件
 

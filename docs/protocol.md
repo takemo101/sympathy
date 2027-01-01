@@ -76,9 +76,11 @@
 | `POST /v1/files?project=<登録名か @cli>&name=<名前>`（本文はファイルそのもの。`Content-Length` 必須） | 201 `{id,name,size,type}` |
 | `GET /v1/files/<id>` | 200 中身。なければ 404 |
 
+ハブは `name` を Unicode の NFC に揃えて保管する。
+
 失敗は `{"error":<code>,"message":<利用者向けの文>}`：401 `unauthorized`・400 `bad_frame`／`unknown_project`・404 `not_found`・411 `length_required`・413 `too_large`・507 `storage_full`。取り寄せは、その端末の持ち主に見える発言の添付と、その端末あて・発のものに限る。
 
-`send` と `done` の `files` は、その機械が送ったファイルの ID。知らない・消えた ID は、`send` では `unknown_file` で断り、`done` では落とす（回答は失わない）。`message.files` は `{id,name,size,type}` の配列で、返信にも持ち主への発言にも付く。
+`send` と `done` の `files` は、その機械が送ったファイルの ID。知らない・消えた ID は、`send` では `unknown_file` で断り、`done` では落とす（回答は失わない）。`message.files` は `{id,name,size,type}` の配列で、返信にも持ち主への発言にも付く。共有ファイル（F31）の版には `version` も付く。共有ファイルの版は `send`・`done` の `files` に指定できず、依頼の本文の `#<名前>` で添える。
 
 ## 端末の操作（HTTP）
 
@@ -108,6 +110,16 @@
 | `POST /v1/artifacts/:id/state` | `key` と `value`（JSON の文字列。null で消す） |
 | `POST /v1/artifacts/:id/db` | `request`（表の操作の JSON の文字列：`op`・`collection` と、`id`・`data`・`where`・`sort`・`desc`・`limit`・`offset`）→ `result`（JSON の文字列） |
 
+## 共有ファイル（HTTP）
+
+`/v1/shared`（F31）。認証と、使えるワークスペースの決め方は、共有アーティファクトと同じ（エージェントは `session` と `project`、CLI は `workspace`）。本体は「ファイル（HTTP）」で受け渡す。
+
+| 要求 | 内容 |
+|---|---|
+| `GET /v1/shared` | `files`：名前ごとの最新の版（`name`・`version`・`fileId`・`size`・`type`・`by`・`updatedAt`） |
+| `GET /v1/shared/file?name=` | `name`・`version`・`file`（`{id,name,size,type,version}`。中身は `GET /v1/files/<id>`） |
+| `POST /v1/shared` | 保存。`name`・`file`（その宛先が同じ名前で上げた ID）・`base`（直した元の版。新しく作るなら null）→ 201 `version`。違えば 409 `conflict`（上げたものは捨てる） |
+
 ## 監視
 
 - ハブは、機械ごとの接続開始・切断の時刻・常駐の版と、接続の出来事（接続・切断・置き換え・失効。新しい 100 件）を持つ。
@@ -131,6 +143,7 @@
 | `GET /files`、`POST /files/:id/delete` | ファイル |
 | `GET /people`、`POST /people/{invite,approve,reject,workspaces,remove}` | メンバーと招待。`invite` は `path`（招待リンクの経路）を返す |
 | `GET /artifacts?workspace=`、`POST /artifacts/:id/delete` | アーティファクト |
+| `GET /shared?workspace=`、`POST /shared/delete` | 共有ファイル（`workspace`・`name`） |
 | `POST /artifacts/:id/network` | `version` の版に外部との通信を許す。省くと取り消す |
 
 鍵の発行と取り消しの経路は、ここにはない（画面だけ）。

@@ -1,8 +1,26 @@
+import type { SharedFile } from '../hub-types.ts';
 import { formatSize } from '../size.ts';
 import { Alert, type ChatForm, type Current } from './chat-common.tsx';
 import { Icon } from './icons.tsx';
 
-export const Compose = ({ current, form }: { current: Current; form: ChatForm }) => {
+/** `#` の候補と添える版（F31）のための、共有ファイルの一覧。画面の読み直しで入れ替える */
+export const SharedNames = ({ files }: { files: readonly SharedFile[] }) => (
+  <ul data-part="shared" hidden>
+    {files.map((file) => (
+      <li data-name={file.name} data-version={file.version} data-size={formatSize(file.size)} />
+    ))}
+  </ul>
+);
+
+export const Compose = ({
+  current,
+  shared,
+  form,
+}: {
+  current: Current;
+  shared: readonly SharedFile[];
+  form: ChatForm;
+}) => {
   if (current.members.length === 0) {
     return (
       <div class="compose">
@@ -19,7 +37,8 @@ export const Compose = ({ current, form }: { current: Current; form: ChatForm })
     <form id="compose" class="compose" method="post">
       {/* 選んだファイルは、ブラウザのスクリプトが 1 つずつ上げて、ID のチェックボックスにする */}
       <Alert text={form.sendError} />
-      <div id="mention-list" class="mentions" role="listbox" aria-label="宛先の候補" hidden />
+      <div id="mention-list" class="mentions" role="listbox" aria-label="宛先・共有ファイルの候補" hidden />
+      <SharedNames files={shared} />
       <div class="box">
         <fieldset class="to">
           <legend>宛先</legend>
@@ -40,7 +59,7 @@ export const Compose = ({ current, form }: { current: Current; form: ChatForm })
           aria-label="指示"
           aria-autocomplete="list"
           aria-controls="mention-list"
-          placeholder="指示を入力。@ で宛先を指定できます"
+          placeholder="指示を入力。@ で宛先、# で共有ファイル"
         >
           {/* HTML は textarea の先頭の改行を 1 つ捨てる */}
           {`\n${form.body ?? ''}`}

@@ -16,6 +16,27 @@ export function typingMention(text: string, caret: number): Typing | null {
   return match === null ? null : { start: match.index, query: (match[1] ?? '').toLowerCase() };
 }
 
+/**
+ * カーソルの直前が打ちかけの共有ファイル名（F31）なら、その位置と、当てはまる名前。
+ * 名前には空白や `#` も使えるので、行の中の手前の `#` から順に当てる
+ */
+export function typingShared(
+  text: string,
+  caret: number,
+  names: readonly string[],
+): (Typing & { readonly found: string[] }) | null {
+  const line = text.lastIndexOf('\n', caret - 1) + 1;
+  for (let start = text.indexOf('#', line); start >= 0 && start < caret; start = text.indexOf('#', start + 1)) {
+    const query = text.slice(start + 1, caret).toLowerCase();
+    // `# 見出し` は名前ではない。名前の後に空白まで打ったら、打ち終えている
+    if (/^#*\s/.test(query)) continue;
+    if (/\s$/.test(query) && names.some((name) => name.toLowerCase() === query.trimEnd())) continue;
+    const found = names.filter((name) => name.toLowerCase().includes(query));
+    if (found.length > 0) return { start, query, found };
+  }
+  return null;
+}
+
 /** 整形した本文のメンションに印を付ける（コード・リンク・図の中は変えない） */
 export function markMentions(root: DocumentFragment): void {
   const walker = root.ownerDocument.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);

@@ -9,6 +9,7 @@ import type { HubFiles } from './hub-files.ts';
 import type { WorkspaceInfo } from './hub-types.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import { ADMIN, type PeopleStore, type Person } from './people.ts';
+import type { SharedStore } from './shared-files.ts';
 import type { MachineStore } from './store-machines.ts';
 import type { MessageStore } from './store-messages.ts';
 import { formatAddress } from './store-types.ts';
@@ -20,6 +21,7 @@ interface Deps {
   readonly peopleStore: PeopleStore;
   readonly artifactStore: ArtifactStore;
   readonly records: ArtifactDb;
+  readonly sharedStore: SharedStore;
   readonly visibility: HubVisibility;
   readonly files: HubFiles;
   readonly connections: HubConnections;
@@ -33,6 +35,7 @@ export class HubWorkspaces {
   private readonly peopleStore: PeopleStore;
   private readonly artifactStore: ArtifactStore;
   private readonly records: ArtifactDb;
+  private readonly sharedStore: SharedStore;
   private readonly visibility: HubVisibility;
   private readonly files: HubFiles;
   private readonly connections: HubConnections;
@@ -45,6 +48,7 @@ export class HubWorkspaces {
     this.peopleStore = deps.peopleStore;
     this.artifactStore = deps.artifactStore;
     this.records = deps.records;
+    this.sharedStore = deps.sharedStore;
     this.visibility = deps.visibility;
     this.files = deps.files;
     this.connections = deps.connections;
@@ -133,7 +137,9 @@ export class HubWorkspaces {
     this.peopleStore.removeWorkspace(workspaceId);
     for (const { id } of this.artifactStore.list(workspaceId)) this.records.remove(id);
     this.artifactStore.removeWorkspace(workspaceId);
+    const shared = this.sharedStore.removeWorkspace(workspaceId);
     await this.discard(sessions);
+    await this.files.discardFiles(shared);
     return true;
   }
 
@@ -220,12 +226,14 @@ export class HubWorkspaces {
     return id;
   }
 
-  /** セッションの発言を消し、処理中は止め、そこだけで使っていたファイルを消す */
+  /** セッションの発言を消し、処理中は止め、そこだけで使っていた添付を消す（共有ファイルは残す） */
   private async discard(sessions: readonly string[]): Promise<void> {
     const attached = this.messageStore.fileIdsIn(sessions);
     for (const open of this.messageStore.openIn(sessions)) this.connections.cancel(open.to.machine, open.id);
     this.messageStore.deleteSessions(sessions);
     const used = this.messageStore.referencedFileIds();
-    await this.files.discardFiles([...attached].filter((id) => !used.has(id)));
+    await this.files.discardFiles(
+      [...attached].filter((id) => !used.has(id) && this.sharedStore.workspaceOf(id) === null),
+    );
   }
 }

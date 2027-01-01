@@ -51,6 +51,9 @@ export const LIMITS = {
   storage: 8_000_000_000,
   /** 保管の日数 */
   fileDays: 30,
+  /** 共有ファイル（F31）：ワークスペースあたりの数と、残す版の数 */
+  sharedFiles: 200,
+  sharedVersions: 20,
   /** 共有アーティファクト（F21）：HTML 1 版の大きさ・残す版の数・ワークスペースあたりの数 */
   artifact: 1_000_000,
   artifactVersions: 100,
@@ -121,6 +124,8 @@ export interface FileRef {
   readonly size: number;
   /** MIME の種類（ハブが拡張子から決める） */
   readonly type: string;
+  /** 共有ファイル（F31）の版。共有ファイルでない添付にはない */
+  readonly version?: number;
 }
 
 /** 区切り・制御文字・先頭の `.` を持たない名前。そのまま保存先のファイル名にできる */
@@ -326,9 +331,11 @@ function parseFileRefs(v: unknown): FileRef[] | null {
   const files: FileRef[] = [];
   for (const item of v as readonly unknown[]) {
     if (!isFields(item)) return null;
-    const { id, name, size, type } = item;
+    const { id, name, size, type, version } = item;
     if (!isId(id) || !isFileName(name) || typeof size !== 'number' || typeof type !== 'string') return null;
-    files.push({ id, name, size, type });
+    if (version !== undefined && !(typeof version === 'number' && Number.isInteger(version) && version > 0))
+      return null;
+    files.push({ id, name, size, type, ...(version === undefined ? {} : { version }) });
   }
   return files;
 }

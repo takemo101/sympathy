@@ -32,6 +32,8 @@ const MEMBER_ROUTES: Readonly<Record<string, readonly RegExp[]>> = {
     `/chat/${ID}(?:/(?:members|rules|${ID}(?:/(?:title|models|talk|stop))?))?`,
     `/machines(?:/${NAME_PATTERN}/(?:rekey|rotation|reach|manage|revoke))?`,
     '/files',
+    // 削除（`/shared/delete`）は、管理者だけ
+    '/shared',
     `/inbox/${ID}/cancel`,
     `/artifacts(?:/from-message|/${ID}/(?:state|db|errors|presence|send))?`,
     `/invite/[A-Za-z0-9_-]+`,

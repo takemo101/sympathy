@@ -68,6 +68,11 @@ if (form !== null) {
   const key = `sympathy:compose:${location.pathname}`;
   const recipients = composer(form);
   compose = recipients;
+  // 右のパネルの共有ファイルの「添える」。一覧は読み直しで入れ替わるので、まとめて受ける
+  document.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-insert]') : null;
+    if (button?.dataset.insert !== undefined) recipients.insert(button.dataset.insert);
+  });
   const url = new URL(location.href);
   if (url.searchParams.has('sent')) {
     sessionStorage.removeItem(key);

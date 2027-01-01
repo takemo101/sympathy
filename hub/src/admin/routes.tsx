@@ -1,5 +1,5 @@
 import { type Context, Hono } from 'hono';
-import { isName, isRotateDays } from '../../../shared/protocol.ts';
+import { isFileName, isName, isRotateDays } from '../../../shared/protocol.ts';
 import { accessRequired } from '../access.ts';
 import { hubOf } from '../env.ts';
 import { parseMarkdown } from '../fences.ts';
@@ -16,6 +16,7 @@ import { type AdminEnv, notFound, shellOf } from './common.tsx';
 import { FilesPage } from './file-views.tsx';
 import { FRAME_CSP, FRAME_HEAD } from './frame.ts';
 import { AdminKeyPage, KeyPage } from './key-views.tsx';
+import { scopeQuery } from './layout.tsx';
 import { InboxPage, MessagePage, MessagesPage } from './message-views.tsx';
 import { type OverviewDialog, OverviewPage } from './overview-views.tsx';
 import { people } from './people-routes.tsx';
@@ -23,13 +24,15 @@ import { endSession, startSession } from './session.ts';
 
 export const admin = new Hono<AdminEnv>();
 
-function contentPolicy(page: 'chat' | 'artifact' | undefined, nonce: string, origin: string): string {
+function contentPolicy(page: 'chat' | 'files' | 'artifact' | undefined, nonce: string, origin: string): string {
   // スクリプトは、同じサーバーの静的ファイルだけ。インラインと eval は許さない
   const base = "default-src 'none'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
   // アーティファクトの画面は、状態の読み書きと、自分の枠だけ。枠が別の場所へ移るのも止める
   if (page === 'artifact') {
     return `${base}; style-src 'nonce-${nonce}'; connect-src 'self'; frame-src ${origin}/admin/artifacts/`;
   }
+  // 共有ファイルは、スクリプトが上げる
+  if (page === 'files') return `${base}; style-src 'nonce-${nonce}'; connect-src 'self'`;
   if (page !== 'chat') return `${base}; style-src 'nonce-${nonce}'`;
   // Mermaid は、図の中に `<style>` と `style` 属性を作るので、style だけ緩める。
   // 本文の `style` は無害化で落とし、外への読み込みは `default-src 'none'` が止める。
@@ -273,11 +276,61 @@ admin.post('/inbox/:id/cancel', async (c) => {
   return c.redirect(`/admin/inbox${new URL(c.req.url).search}`, 303);
 });
 
-admin.get('/files', async (c) => {
-  const scope = scopeOf(c);
-  const data = await hubOf(c.env).fileList(c.get('person'), scope);
+/** ファイルの一覧。ワークスペースで絞り込むと、共有ファイル（F31）も出す */
+async function filesPage(
+  c: Context<AdminEnv>,
+  scope: Scope | null,
+  error: string | null = null,
+  status: 200 | 400 | 409 = 200,
+) {
+  const hub = hubOf(c.env);
+  const person = c.get('person');
+  const data = await hub.fileList(person, scope);
   if (data === null) return notFound(c);
-  return c.html(<FilesPage shell={await shellOf(c)} data={data} scope={scope} />);
+  let shared = null;
+  if (scope !== null) {
+    const files = await hub.sharedList(person, scope.workspace);
+    if (files === null) return notFound(c);
+    const name = c.req.query('history');
+    let history = null;
+    if (name !== undefined) {
+      const versions = await hub.sharedVersions(person, scope.workspace, name);
+      if (versions === null) return notFound(c);
+      history = { name, versions };
+    }
+    shared = { files, history, error };
+    c.set('page', 'files');
+  }
+  return c.html(<FilesPage shell={await shellOf(c)} data={data} scope={scope} shared={shared} />, status);
+}
+
+admin.get('/files', (c) => filesPage(c, scopeOf(c)));
+
+// 共有ファイルの保存。中身は、先に `/files` に上げてある
+admin.post('/shared', async (c) => {
+  const scope = scopeOf(c);
+  const { name, file, base } = await c.req.parseBody();
+  const from = base === '' ? null : Number(base);
+  if (
+    scope === null ||
+    !isFileName(name) ||
+    typeof file !== 'string' ||
+    (from !== null && !(Number.isSafeInteger(from) && from > 0))
+  ) {
+    return c.text('指定が正しくありません', 400);
+  }
+  const result = await hubOf(c.env).saveSharedByPerson(c.get('person'), scope.workspace, name, file, from);
+  if (result === null) return notFound(c);
+  if ('error' in result) return filesPage(c, scope, `${name}：${result.error}`, result.conflict ? 409 : 400);
+  return c.redirect(`/admin/files${scopeQuery(scope)}`, 303);
+});
+
+admin.post('/shared/delete', async (c) => {
+  const scope = scopeOf(c);
+  const { name } = await c.req.parseBody();
+  if (scope === null || typeof name !== 'string') return notFound(c);
+  if (!(await hubOf(c.env).deleteShared(c.get('person'), scope.workspace, name))) return notFound(c);
+  return c.redirect(`/admin/files${scopeQuery(scope)}`, 303);
 });
 
 // 本文がファイルそのもの（multipart にすると、Worker が全部を溜める）。ログインと Origin の確認は手前で済んでいる

@@ -4,14 +4,19 @@ import { type FileList, type FileStore, fileType } from './files.ts';
 import type { Scope } from './hub-types.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import { ADMIN, type Person } from './people.ts';
+import type { SharedStore } from './shared-files.ts';
 import type { MachineStore } from './store-machines.ts';
 import type { MessageStore } from './store-messages.ts';
 import { OWNER_ADDRESS } from './store-types.ts';
+
+/** R2 が 1 回で消せる数 */
+const DELETE_BATCH = 1000;
 
 interface Deps {
   readonly storage: DurableObjectStorage;
   readonly bucket: R2Bucket;
   readonly fileStore: FileStore;
+  readonly sharedStore: SharedStore;
   readonly machineStore: MachineStore;
   readonly messageStore: MessageStore;
   readonly visibility: HubVisibility;
@@ -21,6 +26,7 @@ export class HubFiles {
   private readonly storage: DurableObjectStorage;
   private readonly bucket: R2Bucket;
   private readonly fileStore: FileStore;
+  private readonly sharedStore: SharedStore;
   private readonly machineStore: MachineStore;
   private readonly messageStore: MessageStore;
   private readonly visibility: HubVisibility;
@@ -29,6 +35,7 @@ export class HubFiles {
     this.storage = deps.storage;
     this.bucket = deps.bucket;
     this.fileStore = deps.fileStore;
+    this.sharedStore = deps.sharedStore;
     this.machineStore = deps.machineStore;
     this.messageStore = deps.messageStore;
     this.visibility = deps.visibility;
@@ -37,6 +44,9 @@ export class HubFiles {
   /** 画面からの取得。見える発言の添付と、まだ送っていない画面の添付（ID は推測できない） */
   mayDownload(person: Person, id: string): boolean {
     if (person === ADMIN) return true;
+    // 共有ファイルは、上げた者ではなく、ワークスペースを使えるかで決める
+    const workspace = this.sharedStore.workspaceOf(id);
+    if (workspace !== null) return this.visibility.sees(person, workspace);
     if (this.messageStore.fileIdsIn(this.visibility.visibleSessions(person)).has(id)) return true;
     const file = this.fileStore.find(id, Date.now());
     if (file === null) return false;
@@ -79,17 +89,23 @@ export class HubFiles {
     return { files: files.filter((file) => ids.has(file.id)), used };
   }
 
+  /** 添えたファイルを消す。共有ファイルの版は、ここでは消せない */
   async deleteFile(id: string): Promise<boolean> {
-    if (this.fileStore.find(id, Date.now()) === null) return false;
+    if (this.fileStore.find(id, Date.now()) === null || this.sharedStore.workspaceOf(id) !== null) return false;
     await this.discardFiles([id]);
     return true;
   }
 
   /** R2 と一覧から消す */
   async discardFiles(ids: string[]): Promise<void> {
-    if (ids.length === 0) return;
-    await this.bucket.delete(ids);
-    for (const id of ids) this.fileStore.remove(id);
+    // R2 から消している間も、ほかの要求は進む。消すと決めたものは、先に使えなくする（版や添付にさせない）。
+    // 消せなければ、予約と同じ扱いで、期限の処理がもう一度消す
+    for (const id of ids) this.fileStore.retire(id);
+    for (let at = 0; at < ids.length; at += DELETE_BATCH) {
+      const batch = ids.slice(at, at + DELETE_BATCH);
+      await this.bucket.delete(batch);
+      for (const id of batch) this.fileStore.remove(id);
+    }
   }
 
   /** 期限の切れたファイルを消し、次の期限に起きる */
@@ -105,13 +121,16 @@ export class HubFiles {
     if (current === null || at < current) await this.storage.setAlarm(at);
   }
 
-  /** `ids` のうち、その機械（画面は空）が送って、まだあるもの。画面の分は、`person` が上げたもの */
+  /**
+   * `ids` のうち、その機械（画面は空）が送って、まだあるもの。画面の分は、`person` が上げたもの。
+   * 共有ファイルの版は、添付にしない（本文の `#<名前>` で指す）
+   */
   attached(machine: string, ids: readonly string[], person: Person = ADMIN): FileRef[] {
     const now = Date.now();
     const files: FileRef[] = [];
     for (const id of ids) {
       const file = this.fileStore.find(id, now);
-      if (file === null || file.uploader.machine !== machine) continue;
+      if (file === null || file.uploader.machine !== machine || this.sharedStore.workspaceOf(id) !== null) continue;
       if (machine === OWNER_ADDRESS.machine && file.person !== person) continue;
       files.push({ id, name: file.name, size: file.size, type: file.type });
     }

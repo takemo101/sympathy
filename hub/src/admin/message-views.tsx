@@ -1,5 +1,6 @@
 import type { InboxRow, Scope, ShownMessage } from '../hub-types.ts';
 import type { MessageSummary } from '../store-types.ts';
+import { DataTable, NoRows } from './data-table.tsx';
 import { Attachments } from './file-views.tsx';
 import { Icon } from './icons.tsx';
 import { Modal, Page, ScopeFilter, type Shell, scopeName, scopeQuery, Tabs } from './layout.tsx';
@@ -23,40 +24,29 @@ export const MessagesPage = ({
     <ScopeFilter nav={shell.nav} path="/admin/messages" scope={scope} />
     <section>
       {messages.length === 0 ? (
-        <p>
+        <NoRows>
           メッセージはありません。<a href="/admin/chat">チャット</a>から指示を送ると、ここに残ります。
-        </p>
+        </NoRows>
       ) : (
-        <table>
-          <thead>
+        <DataTable heads={['時刻', '送り主', '宛先', '種類', '状態']}>
+          {messages.map((m) => (
             <tr>
-              <th>時刻</th>
-              <th>送り主</th>
-              <th>宛先</th>
-              <th>種類</th>
-              <th>状態</th>
+              <td data-label="時刻">
+                <a href={`/admin/messages/${m.id}`}>
+                  <Short at={m.createdAt} />
+                </a>
+              </td>
+              <td data-label="送り主">{party(m.from)}</td>
+              <td data-label="宛先">{party(m.to)}</td>
+              <td data-label="種類">
+                <Kind kind={m.kind} ok={m.ok} />
+              </td>
+              <td data-label="状態">
+                <State state={m.state} />
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {messages.map((m) => (
-              <tr>
-                <td data-label="時刻">
-                  <a href={`/admin/messages/${m.id}`}>
-                    <Short at={m.createdAt} />
-                  </a>
-                </td>
-                <td data-label="送り主">{party(m.from)}</td>
-                <td data-label="宛先">{party(m.to)}</td>
-                <td data-label="種類">
-                  <Kind kind={m.kind} ok={m.ok} />
-                </td>
-                <td data-label="状態">
-                  <State state={m.state} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+          ))}
+        </DataTable>
       )}
     </section>
     <p class="muted">直近の 100 件を表示します。完了したものは 30 日で削除されます。</p>
@@ -81,48 +71,38 @@ export const InboxPage = ({ shell, rows, scope }: { shell: Shell; rows: InboxRow
     <ScopeFilter nav={shell.nav} path="/admin/inbox" scope={scope} />
     <section>
       {rows.length === 0 ? (
-        <p>
+        <NoRows>
           受信箱は空です。<a href="/admin/chat">チャット</a>で「あとで」を付けて送ると、ここに入ります。
-        </p>
+        </NoRows>
       ) : (
-        <table>
-          <thead>
+        <DataTable heads={['状態', '内容', '宛先', '送り主', '時刻', '操作']}>
+          {rows.map((row) => (
             <tr>
-              <th>状態</th>
-              <th>内容</th>
-              <th>宛先</th>
-              <th>送り主</th>
-              <th>時刻</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr>
-                <td data-label="状態">
-                  <span class={`badge ${INBOX[row.status].tone}`}>{INBOX[row.status].label}</span>
-                </td>
-                <td data-label="内容">
-                  <a href={`/admin/messages/${row.id}`}>{row.excerpt}</a>
-                </td>
-                <td data-label="宛先">{row.to}</td>
-                <td data-label="送り主">{row.from}</td>
-                <td data-label="時刻">
-                  <Short at={row.createdAt} />
-                </td>
-                <td>
-                  {(row.status === 'queued' || row.status === 'running') && (
+              <td data-label="状態">
+                <span class={`badge ${INBOX[row.status].tone}`}>{INBOX[row.status].label}</span>
+              </td>
+              <td data-label="内容">
+                <a href={`/admin/messages/${row.id}`}>{row.excerpt}</a>
+              </td>
+              <td data-label="宛先">{row.to}</td>
+              <td data-label="送り主">{row.from}</td>
+              <td data-label="時刻">
+                <Short at={row.createdAt} />
+              </td>
+              <td data-label="操作">
+                {(row.status === 'queued' || row.status === 'running') && (
+                  <div class="button-row">
                     <form method="post" action={`/admin/inbox/${row.id}/cancel${scopeQuery(scope)}`}>
                       <button type="submit" class="quiet sm">
                         取り消す
                       </button>
                     </form>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  </div>
+                )}
+              </td>
+            </tr>
+          ))}
+        </DataTable>
       )}
     </section>
     <p class="muted">
