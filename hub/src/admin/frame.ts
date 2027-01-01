@@ -1,4 +1,6 @@
 // 非信頼の HTML を動かす枠（ADR-0012）。オリジンのない文書にし、通信と外の読み込みを止める
+import { LIMITS } from '../../../shared/protocol.ts';
+
 export const FRAME_CSP =
   "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src 'none'; connect-src 'none'; webrtc 'block'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
@@ -47,7 +49,7 @@ export const FRAME_HEAD = `<!doctype html><meta charset="utf-8"><script>addEvent
 const HEAD = `<!doctype html><meta charset="utf-8"><script>(()=>{
 const up=(message)=>parent.postMessage(message,'*');
 addEventListener('securitypolicyviolation',(e)=>{if(/^https?:/.test(e.blockedURI))up({sympathy:'blocked',uri:e.blockedURI})});
-const report=(text)=>up({sympathy:'error',text:String(text).slice(0,500)});
+const report=(text)=>up({sympathy:'error',text:String(text).slice(0,${LIMITS.artifactErrorText})});
 addEventListener('error',(e)=>{if(e.message)report(e.message+(e.lineno>OFFSET?' ('+(e.lineno-OFFSET)+' 行目)':''))});
 addEventListener('unhandledrejection',(e)=>report(e.reason?.message??e.reason));
 const log=console.error.bind(console);console.error=(...a)=>{report(a.map(String).join(' '));log(...a)};

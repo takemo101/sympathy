@@ -25,6 +25,15 @@ export interface ArtifactState {
   readonly entries: [string, string][];
 }
 
+/** 受け取った名前の整え方。端末の口と画面で同じにする */
+export const artifactName = (name: string): string => name.trim().slice(0, 80);
+
+/** 状態の応答の JSON。値は保管した JSON の文字列なので、そのまま組み立てる */
+export function stateJson(revision: number, entries: readonly (readonly string[])[]): string {
+  const fields = entries.map(([key, value]) => `${JSON.stringify(key)}:${value}`).join(',');
+  return `{"revision":${revision},"state":{${fields}}}`;
+}
+
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS artifacts (
     id TEXT PRIMARY KEY, workspace TEXT NOT NULL, name TEXT NOT NULL, updated_at INTEGER NOT NULL,

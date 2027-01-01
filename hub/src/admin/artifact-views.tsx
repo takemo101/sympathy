@@ -3,10 +3,10 @@
 import { LIMITS } from '../../../shared/protocol.ts';
 import type { Artifact } from '../artifacts.ts';
 import { UNTITLED } from '../chat.ts';
-import type { ArtifactPageData } from '../hub.ts';
+import type { ArtifactPageData } from '../hub-types.ts';
 import { Icon } from './icons.tsx';
 import { Modal, Page, type Shell, scopeName, Tabs } from './layout.tsx';
-import { shortTime } from './views.tsx';
+import { shortTime } from './view-common.tsx';
 
 const accept = '.html,.htm,text/html';
 const limit = `${LIMITS.artifact / 1_000_000}MB までの HTML ファイル 1 つ。`;

@@ -3,7 +3,8 @@ import { mentionsIn } from '../../../shared/mention.ts';
 import { LIMITS } from '../../../shared/protocol.ts';
 import { type MemberRules, NAME_MAX } from '../chat.ts';
 import { hubOf } from '../env.ts';
-import { type ChatForm, ChatLive, ChatPage } from './chat-views.tsx';
+import type { ChatForm } from './chat-common.tsx';
+import { ChatLive, ChatPage } from './chat-views.tsx';
 import { type AdminEnv, notFound, shellOf } from './common.tsx';
 
 const NAME_ERROR = `名前は 1〜${NAME_MAX} 文字で入力してください。`;

@@ -3,6 +3,7 @@
 import { type Address, CLI_PROJECT, isFileName, isName, LIMITS } from '../../shared/protocol.ts';
 import { type Env, hubOf } from './env.ts';
 import { previewKind } from './files.ts';
+import { bearerKey } from './http-common.ts';
 
 /**
  * 配るファイルは何も実行させない（スクリプトは許さない）。画像・映像・音声を、直に開いて見られる分だけ許す。
@@ -59,7 +60,7 @@ export async function receiveFile(env: Env, request: Request, uploader: Address,
 
 /** 機械のキー（`Authorization: Bearer`）から機械を決める。失効したキーは null */
 async function machineOf(env: Env, request: Request): Promise<string | null> {
-  const key = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1];
+  const key = bearerKey(request.headers.get('Authorization'));
   return key === undefined ? null : hubOf(env).machineOfKey(key);
 }
 

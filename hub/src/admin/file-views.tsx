@@ -1,11 +1,11 @@
 import { LIMITS, OWNER } from '../../../shared/protocol.ts';
 import { expiresAt, type FileList, previewKind } from '../files.ts';
-import type { Scope, ShownFile } from '../hub.ts';
+import type { Scope, ShownFile } from '../hub-types.ts';
 import { formatSize } from '../size.ts';
-import { formatAddress } from '../store.ts';
+import { formatAddress } from '../store-types.ts';
 import { Icon } from './icons.tsx';
 import { Modal, Page, ScopeFilter, type Shell, scopeName, scopeQuery, Tabs } from './layout.tsx';
-import { jst } from './views.tsx';
+import { jst } from './view-common.tsx';
 
 const url = (id: string): string => `/admin/files/${encodeURIComponent(id)}`;
 

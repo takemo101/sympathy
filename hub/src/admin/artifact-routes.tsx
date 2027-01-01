@@ -2,6 +2,7 @@
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { LIMITS } from '../../../shared/protocol.ts';
+import { artifactName, stateJson } from '../artifacts.ts';
 import { hubOf } from '../env.ts';
 import { ArtifactPage, ArtifactsPage, SaveArtifactPage } from './artifact-views.tsx';
 import { type AdminEnv, notFound, shellOf } from './common.tsx';
@@ -39,7 +40,7 @@ artifactPages.post('/', async (c) => {
     person: c.get('person'),
     workspace,
     id: field(body, 'id') || null,
-    name: field(body, 'name').trim().slice(0, 80),
+    name: artifactName(field(body, 'name')),
     html: await file.text(),
     by: null,
   });
@@ -77,7 +78,7 @@ artifactPages.post('/from-message', async (c) => {
     person: c.get('person'),
     workspace: source.workspace,
     id: field(body, 'id') || null,
-    name: field(body, 'name').trim().slice(0, 80),
+    name: artifactName(field(body, 'name')),
     html: source.html,
     by: null,
     session: source.session,
@@ -116,9 +117,7 @@ artifactPages.get('/:id/state', async (c) => {
   );
   if (state === null) return notFound(c);
   if (state.entries === null) return c.json({ revision: state.revision });
-  // 値は保管した JSON の文字列なので、そのまま組み立てる
-  const fields = state.entries.map(([key, value]) => `${JSON.stringify(key)}:${value}`).join(',');
-  return c.body(`{"revision":${state.revision},"state":{${fields}}}`, 200, { 'Content-Type': 'application/json' });
+  return c.body(stateJson(state.revision, state.entries), 200, { 'Content-Type': 'application/json' });
 });
 
 artifactPages.post('/:id/state', async (c) => {

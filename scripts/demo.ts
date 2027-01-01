@@ -149,7 +149,7 @@ async function fakeAccess(): Promise<(email: string) => string> {
     return given.length === expected.length && timingSafeEqual(given, expected) ? email : null;
   };
   const escape = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  /** 本体のログイン画面（`views.tsx` の LoginPage）と同じ部品と並び */
+  /** 本体のログイン画面（`auth-views.tsx` の LoginPage）と同じ部品と並び */
   const picker = (back: string, error: string | null): string => `<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
 <title>ハブにログイン - sympathy</title><style>${STYLE}

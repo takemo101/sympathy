@@ -4,6 +4,7 @@ import { type Context, Hono } from 'hono';
 import { LIMITS } from '../../shared/protocol.ts';
 import { type MemberRules, NAME_MAX } from './chat.ts';
 import { type Env, hubOf } from './env.ts';
+import { bearerKey, fail, invalid, jsonBody } from './http-common.ts';
 import { ADMIN, type Person } from './people.ts';
 
 /** `person` は、端末の持ち主。操作は、持ち主の画面でできる範囲に限る */
@@ -14,14 +15,11 @@ export const workspaceRoutes = new Hono<Manage>();
 
 export const manage = new Hono<Manage>();
 
-export const fail = (c: Context, status: 400 | 401 | 403 | 404, error: string, message: string) =>
-  c.json({ error, message }, status);
-export const invalid = (c: Context, message: string) => fail(c, 400, 'bad_frame', message);
 const missing = (c: Context) => fail(c, 404, 'not_found', 'ワークスペースかセッションがありません');
 
 // 一覧は、投稿できる端末にも見せる。作る・変えるは、操作を許可した端末だけ
 manage.use('*', async (c, next) => {
-  const key = /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1];
+  const key = bearerKey(c.req.header('Authorization'));
   const hub = hubOf(c.env);
   const machine = key === undefined ? null : await hub.machineOfKey(key);
   if (machine === null) return fail(c, 401, 'unauthorized', '端末のキーが無効です');
@@ -40,12 +38,6 @@ manage.use('*', async (c, next) => {
   }
   await next();
 });
-
-/** 本文の JSON のオブジェクト。ほかの形なら null */
-export async function jsonBody(c: Context): Promise<Record<string, unknown> | null> {
-  const body: unknown = await c.req.json().catch(() => null);
-  return typeof body !== 'object' || body === null || Array.isArray(body) ? null : (body as Record<string, unknown>);
-}
 
 /** 前後の空白を落とした名前。使えなければ null */
 export const nameOf = (v: unknown): string | null => {

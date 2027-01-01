@@ -5,13 +5,14 @@ import { isName, isRotateDays, LIMITS } from '../../shared/protocol.ts';
 import { multiUser } from './access.ts';
 import { ADMIN_KEY_PREFIX } from './admin-keys.ts';
 import { hubOf } from './env.ts';
-import { fail, invalid, jsonBody, type Manage, textOf, workspaceRoutes } from './manage-http.ts';
+import { bearerKey, fail, invalid, jsonBody } from './http-common.ts';
+import { type Manage, textOf, workspaceRoutes } from './manage-http.ts';
 import { ADMIN } from './people.ts';
 
 export const adminApi = new Hono<Manage>();
 
 adminApi.use('*', async (c, next) => {
-  const key = /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1];
+  const key = bearerKey(c.req.header('Authorization'));
   if (key === undefined || !key.startsWith(ADMIN_KEY_PREFIX) || !(await hubOf(c.env).useAdminKey(key))) {
     return fail(c, 401, 'unauthorized', '管理者の鍵が無効です');
   }

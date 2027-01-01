@@ -1,15 +1,15 @@
 // 画面を開いた人を確かめる（F20）。1 人で使うハブは管理トークン、招待した人も使うハブは Cloudflare Access のログイン
 import type { MiddlewareHandler } from 'hono';
+import { NAME_PATTERN } from '../../../shared/protocol.ts';
 import { loginEmail, multiUser } from '../access.ts';
 import { hubOf } from '../env.ts';
 import { ADMIN } from '../people.ts';
+import { NoticePage } from './auth-views.tsx';
 import { type AdminEnv, notFound } from './common.tsx';
 import { hasSession } from './session.ts';
-import { NoticePage } from './views.tsx';
 
 // ワークスペースとセッションの ID は UUID。`delete` や `title` を、セッションの ID と読み違えない
 const ID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-const NAME = '[a-z0-9][a-z0-9_-]{0,31}';
 
 /**
  * 招待された人が使える経路。載っていない経路は、管理者だけ。
@@ -20,8 +20,8 @@ const MEMBER_ROUTES: Readonly<Record<string, readonly RegExp[]>> = {
     '',
     '/chat',
     `/chat/${ID}(?:/${ID}(?:/live)?)?`,
-    `/machines(?:/${NAME}(?:/revoke)?)?`,
-    `/projects/${NAME}/${NAME}`,
+    `/machines(?:/${NAME_PATTERN}(?:/revoke)?)?`,
+    `/projects/${NAME_PATTERN}/${NAME_PATTERN}`,
     `/messages(?:/${ID}(?:/frame/\\d+)?)?`,
     `/files(?:/${ID})?`,
     '/inbox',
@@ -30,7 +30,7 @@ const MEMBER_ROUTES: Readonly<Record<string, readonly RegExp[]>> = {
   ].map((p) => new RegExp(`^/admin${p}$`)),
   POST: [
     `/chat/${ID}(?:/(?:members|rules|${ID}(?:/(?:title|models|talk|stop))?))?`,
-    `/machines(?:/${NAME}/(?:rekey|rotation|reach|manage|revoke))?`,
+    `/machines(?:/${NAME_PATTERN}/(?:rekey|rotation|reach|manage|revoke))?`,
     '/files',
     `/inbox/${ID}/cancel`,
     `/artifacts(?:/from-message|/${ID}/(?:state|db|errors|presence|send))?`,

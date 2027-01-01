@@ -3,7 +3,7 @@ import type { Workspace } from '../chat.ts';
 import type { Invite, Member } from '../people.ts';
 import { Icon } from './icons.tsx';
 import { Document, Modal, Page, type Shell } from './layout.tsx';
-import { shortTime } from './views.tsx';
+import { shortTime } from './view-common.tsx';
 
 /** 招待の画面と案内に、必ず出す */
 const Warning = () => (

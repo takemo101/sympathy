@@ -4,29 +4,22 @@ import { accessRequired } from '../access.ts';
 import { hubOf } from '../env.ts';
 import { parseMarkdown } from '../fences.ts';
 import { receiveFile, serveFile } from '../file-http.ts';
-import type { Scope } from '../hub.ts';
+import type { Scope } from '../hub-types.ts';
 import { NAME_ERROR, nameOf } from '../manage-http.ts';
 import { sameSecret } from '../secret.ts';
-import { OWNER_ADDRESS } from '../store.ts';
+import { OWNER_ADDRESS } from '../store-types.ts';
 import { artifactPages } from './artifact-routes.tsx';
 import { signIn } from './auth.tsx';
+import { LoginPage, NoticePage } from './auth-views.tsx';
 import { chat } from './chat-routes.tsx';
 import { type AdminEnv, notFound, shellOf } from './common.tsx';
 import { FilesPage } from './file-views.tsx';
 import { FRAME_CSP, FRAME_HEAD } from './frame.ts';
+import { AdminKeyPage, KeyPage } from './key-views.tsx';
+import { InboxPage, MessagePage, MessagesPage } from './message-views.tsx';
+import { type OverviewDialog, OverviewPage } from './overview-views.tsx';
 import { people } from './people-routes.tsx';
 import { endSession, startSession } from './session.ts';
-import {
-  AdminKeyPage,
-  InboxPage,
-  KeyPage,
-  LoginPage,
-  MessagePage,
-  MessagesPage,
-  NoticePage,
-  type OverviewDialog,
-  OverviewPage,
-} from './views.tsx';
 
 export const admin = new Hono<AdminEnv>();
 

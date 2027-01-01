@@ -2,7 +2,7 @@ import type { Context } from 'hono';
 import { multiUser } from '../access.ts';
 import { type Env, hubOf } from '../env.ts';
 import { ADMIN, type Person } from '../people.ts';
-import { NoticePage } from './views.tsx';
+import { NoticePage } from './auth-views.tsx';
 
 /**
  * CSP は応答の種類で変える。`copy`：コピーのボタンだけ。`chat`：本文の描画と読み直し。

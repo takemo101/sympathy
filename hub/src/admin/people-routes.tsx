@@ -3,9 +3,9 @@ import { Hono } from 'hono';
 import { multiUser } from '../access.ts';
 import { hubOf } from '../env.ts';
 import { ADMIN } from '../people.ts';
+import { NoticePage } from './auth-views.tsx';
 import { type AdminEnv, notFound, shellOf } from './common.tsx';
 import { InvitePage, JoinPage, PeoplePage } from './people-views.tsx';
-import { NoticePage } from './views.tsx';
 
 const NAME_MAX = 40;
 

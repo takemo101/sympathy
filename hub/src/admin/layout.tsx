@@ -1,7 +1,7 @@
 // どの画面も使う外枠：左の常設のサイドバー（狭い画面では引き出し）と本文
 import { raw } from 'hono/html';
 import type { Child, PropsWithChildren } from 'hono/jsx';
-import type { LinkState, MachineState, Nav, Scope } from '../hub.ts';
+import type { LinkState, MachineState, Nav, Scope } from '../hub-types.ts';
 import { Icon } from './icons.tsx';
 import { STYLE } from './style.ts';
 
