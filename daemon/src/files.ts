@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 /** package.json の version と同じ（バイナリは package.json を読めないので定数で持つ。version.test.ts が確かめる） */
-export const VERSION = '0.1.2';
+export const VERSION = '0.2.0';
 
 /** macOS の UNIX ソケットの場所の上限（終端を除くバイト数） */
 const SOCKET_PATH_MAX = 103;
