@@ -4,6 +4,8 @@ import { type Address, type FileRef, LIMITS } from '../../shared/protocol.ts';
 const FILE_TTL_MS = LIMITS.fileDays * 24 * 60 * 60 * 1000;
 /** 保存の途中で止まった予約を捨てるまで */
 const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
+/** R2 が 1 回で消せる数 */
+export const DELETE_BATCH = 1000;
 /** 共有ファイル（F31）の版（shared-files.ts の表）。期限がなく、添付の一覧にも出さない */
 const SHARED = '(SELECT file FROM shared_versions)';
 
@@ -174,13 +176,14 @@ export class FileStore {
       .one().at;
   }
 
-  /** 期限が切れたもの（R2 が 1 回で消せる 1000 件まで） */
+  /** 期限が切れたもの（R2 が 1 回で消せる数まで） */
   expired(now: number): string[] {
     return this.sql
       .exec<{ id: string }>(
-        `SELECT id FROM files WHERE created_at <= CASE ready WHEN 1 THEN ? ELSE ? END AND id NOT IN ${SHARED} LIMIT 1000`,
+        `SELECT id FROM files WHERE created_at <= CASE ready WHEN 1 THEN ? ELSE ? END AND id NOT IN ${SHARED} LIMIT ?`,
         now - FILE_TTL_MS,
         now - UPLOAD_TTL_MS,
+        DELETE_BATCH,
       )
       .toArray()
       .map((r) => r.id);

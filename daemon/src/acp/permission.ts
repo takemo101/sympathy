@@ -8,7 +8,7 @@ import { isFields } from '../../../shared/json.ts';
 import type { Access } from '../../../shared/protocol.ts';
 import { field, listField, textField } from '../json.ts';
 import { isWithin } from '../paths.ts';
-import { isReadCommand } from './command.ts';
+import { hasParentSegment, isReadCommand } from './command.ts';
 import { isSecretPath } from './secrets.ts';
 
 export interface ToolCall {
@@ -57,7 +57,7 @@ const LOCAL_SEARCH: readonly string[] = ['grep', 'glob', 'list', 'ls', 'grep_sea
 const PATH_KEYS: readonly string[] = ['path', 'file_path', 'filePath', 'AbsolutePath'];
 
 /** 道具が別の場所に読み替えうる書き方：`~`・`@` で始まるもの、`..` を含むもの */
-const isRewritten = (file: string): boolean => /^[~@]|(?:^|\/)\.\.(?:\/|$)/.test(file);
+const isRewritten = (file: string): boolean => /^[~@]/.test(file) || hasParentSegment(file);
 
 export interface PermissionRules {
   readonly access: Access;
@@ -92,7 +92,7 @@ function isReadable(rules: PermissionRules, file: string): boolean {
 function targetsOf(call: ToolCall, inputPaths: readonly string[], search: boolean): readonly string[] {
   if (call.paths.length > 0) return [...call.paths, ...inputPaths];
   const pattern = textField(call.input, 'pattern');
-  if (search && /^[/~]|(?:^|\/)\.\.(?:\/|$)/.test(pattern)) return [];
+  if (search && (/^[/~]/.test(pattern) || hasParentSegment(pattern))) return [];
   if (inputPaths.length > 0) return inputPaths;
   return search ? ['.'] : [];
 }
@@ -120,6 +120,9 @@ export function allows(call: ToolCall, rules: PermissionRules): boolean {
   return targets.length > 0 && targets.every((p) => isReadable(rules, p));
 }
 
+/** 選ばずに取りやめる答え（ACP の形） */
+export const cancelledOutcome = (): unknown => ({ outcome: { outcome: 'cancelled' } });
+
 /**
  * 確認への答え（ACP の形）。「いつも許可」は選ばない。合う選択肢が無ければ取りやめ。
  * 断るときは、ターンを続けられる選択肢（codex の decline）があれば、打ち切る `cancel` より先に選ぶ
@@ -131,9 +134,7 @@ export function outcomeOf(allow: boolean, options: unknown): unknown {
     .map((option) => textField(option, 'optionId'))
     .filter((optionId) => optionId !== '');
   const optionId = matching.find((id) => id !== 'cancel') ?? matching[0];
-  return optionId === undefined
-    ? { outcome: { outcome: 'cancelled' } }
-    : { outcome: { outcome: 'selected', optionId } };
+  return optionId === undefined ? cancelledOutcome() : { outcome: { outcome: 'selected', optionId } };
 }
 
 const KIND_LABELS: Readonly<Record<string, string>> = {

@@ -106,10 +106,10 @@ export async function runDaemon(): Promise<void> {
       for (const name of deliveries.names()) sessions.retire(name, 'claude', deliveries.busy(name));
     }
     for (const name of deliveries.names()) {
-      const project = next.projects.find((p) => p.name === name);
-      if (project === undefined) deliveries.drop(name, 'このプロジェクトは登録から消えました');
+      const project = findProject(next, name);
+      if (project === null) deliveries.drop(name, 'このプロジェクトは登録から消えました');
       const before = findProject(config, name);
-      if (project !== undefined && before !== null && sameProject(before, project)) continue;
+      if (project !== null && before !== null && sameProject(before, project)) continue;
       // 許した範囲の違うエージェントを、動かし続けない
       turns.abort(name, '登録が変わったので中止しました');
       if (!deliveries.busy(name)) sessions.close(name);
@@ -142,7 +142,11 @@ export async function runDaemon(): Promise<void> {
   rmSync(join(home, 'outbox'), { recursive: true, force: true });
   const prune = (): void => {
     try {
-      pruneInbox(home, Date.now());
+      pruneInbox(
+        home,
+        Date.now(),
+        config.projects.map((p) => p.name),
+      );
     } catch (e) {
       console.error(`古い受け取りを消せません：${messageOf(e)}`);
     }

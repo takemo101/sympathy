@@ -1,4 +1,4 @@
-// ブラウザの部品を作る・ログインの期限切れに気付く
+// ブラウザの部品を作る・知らせを出す
 
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -11,13 +11,8 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-/**
- * ログインの期限が切れると、ログイン画面への移動が返る（`redirect: 'manual'` の要求）。
- * そのときはログイン画面へ移して true
- */
-export function loginExpired(response: Response): boolean {
-  if (response.type !== 'opaqueredirect') return false;
-  // モーダルの枠の中では、画面ごと移る（ログインの画面は、枠に入らない）
-  (window.top === null || window.top === window ? location : window.top.location).assign('/admin/login');
-  return true;
+/** 知らせの欄に出す。空なら、欄ごと隠す */
+export function say(note: HTMLElement, text: string): void {
+  note.textContent = text;
+  note.hidden = text === '';
 }

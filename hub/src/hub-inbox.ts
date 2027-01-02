@@ -10,7 +10,7 @@ import type { HubVisibility } from './hub-visibility.ts';
 import type { Person } from './people.ts';
 import type { MachineStore } from './store-machines.ts';
 import type { MessageStore } from './store-messages.ts';
-import { formatAddress, OWNER_ADDRESS, type StoredMessage } from './store-types.ts';
+import { formatAddress, isScreen, type StoredMessage } from './store-types.ts';
 
 interface Deps {
   readonly machineStore: MachineStore;
@@ -73,12 +73,12 @@ export class HubInbox {
   }
 
   private openHeld(machine: string, id: string): StoredMessage | null {
-    const message = this.messageStore.isHeld(id) ? this.messageStore.message(id) : null;
+    const message = this.messageStore.heldMessage(id);
     return message === null || message.to.machine !== machine || message.state === 'done' ? null : message;
   }
 
   private inboxItem(message: StoredMessage): InboxItem {
-    const fromScreen = message.from.machine === OWNER_ADDRESS.machine;
+    const fromScreen = isScreen(message.from.machine);
     const access = this.machineStore
       .projects()
       .find((p) => p.machine === message.to.machine && p.name === message.to.project)?.access;
@@ -95,8 +95,7 @@ export class HubInbox {
       body: message.body,
       files: message.files,
       session: message.session,
-      workspace:
-        workspace === null ? null : (this.chatStore.workspaces().find((w) => w.id === workspace)?.name ?? null),
+      workspace: workspace === null ? null : (this.chatStore.workspace(workspace)?.name ?? null),
       instructions: rules?.common ?? '',
       role: rules?.role ?? '',
       // `read` で登録したプロジェクトは、設定がなくても読み取りのみ。対話中のエージェントには OS の制限がない
@@ -130,7 +129,7 @@ export class HubInbox {
 
   /** 画面からの取り消し */
   inboxCancel(person: Person, id: string): boolean {
-    const message = this.messageStore.isHeld(id) ? this.messageStore.message(id) : null;
+    const message = this.messageStore.heldMessage(id);
     if (message === null || !this.visibility.canSee(person, message)) return false;
     this.delivery.abort(message);
     return true;

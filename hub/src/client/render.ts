@@ -179,7 +179,7 @@ function saveLink(messageId: string, index: number): HTMLElement {
 
 function htmlFrame(messageId: string, index: number, source: string): HTMLElement {
   const box = el('div', 'htmlbox');
-  const frame = document.createElement('iframe');
+  const frame = el('iframe', '');
   // `allow-same-origin` を付けない：画面の DOM・Cookie に触れられない
   frame.setAttribute('sandbox', 'allow-scripts');
   frame.title = 'HTML の表示（隔離した枠）';

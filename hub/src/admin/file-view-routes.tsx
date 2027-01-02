@@ -4,10 +4,10 @@ import { hubOf } from '../env.ts';
 import { serveFile } from '../file-http.ts';
 import type { StoredFile } from '../files.ts';
 import { readsContent, VIEW_LIMIT, viewKind } from '../view-kind.ts';
-import { type AdminEnv, framed, notFound, shellOf } from './common.tsx';
+import { type AdminEnv, framed, notFound, openedDirectly, shellOf } from './common.tsx';
 import { FileEmbed, type FileText, FileViewPage } from './file-viewer.tsx';
 import { FRAME_CSP } from './frame.ts';
-import { pdfPath } from './paths.ts';
+import { pdfPath, viewPath } from './paths.ts';
 
 export const fileViewRoutes = new Hono<AdminEnv>();
 
@@ -59,8 +59,7 @@ fileViewRoutes.get('/files/:id/frame', async (c) => {
   const file = await allowed(c);
   if (file === null || viewKind(file.name)?.kind !== 'html' || file.size > VIEW_LIMIT) return notFound(c);
   // 直に開くと、画面の `frame-src` が効かず、HTML が自分でよそへ移れる。枠の中でだけ動かす
-  const dest = c.req.header('Sec-Fetch-Dest');
-  if (dest !== undefined && dest !== 'iframe') return c.redirect(`/admin/files/${file.id}/view`, 303);
+  if (openedDirectly(c)) return c.redirect(viewPath(file.id), 303);
   const content = await readText(c, file.id);
   return content === null ? notFound(c) : framed(c, FRAME_CSP, content.text);
 });

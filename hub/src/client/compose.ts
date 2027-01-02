@@ -2,6 +2,7 @@
 // 宛先の正本は、フォームのチェックボックス。本文のメンションは、それに印を付ける
 
 import { mentionsIn, sharedRefsIn } from '../../../shared/mention.ts';
+import { say } from './dom.ts';
 import { sharedChips, sharedFiles } from './shared-chips.ts';
 import { type Member, suggestions } from './suggest.ts';
 
@@ -66,9 +67,8 @@ export function composer(form: HTMLFormElement): Composer {
       else if (state === 'busy' && document.querySelector(`.pending [data-address="${box.value}"]`) === null)
         notes.push(`${box.value} は別の作業中です。送ると順番待ちになります`);
     }
-    status.textContent = [...problems, ...notes].join(' ／ ');
+    say(status, [...problems, ...notes].join(' ／ '));
     status.classList.toggle('quiet', problems.length === 0);
-    status.hidden = status.textContent === '';
   };
 
   /** 本文のメンションを、宛先に反映する */
@@ -119,9 +119,8 @@ export function composer(form: HTMLFormElement): Composer {
   return {
     ready() {
       if (chosen().length > 0) return true;
-      status.textContent = '宛先を選ぶか、本文に @ で指定してください';
+      say(status, '宛先を選ぶか、本文に @ で指定してください');
       status.classList.remove('quiet');
-      status.hidden = false;
       body.focus();
       return false;
     },

@@ -2,7 +2,8 @@
 
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
-import { CLI_PROJECT, isFileName, LIMITS } from '../../shared/protocol.ts';
+import { FILE_TOO_LARGE } from '../../shared/limit-text.ts';
+import { CLI_PROJECT, LIMITS } from '../../shared/protocol.ts';
 import { only, parseArgs } from './cli-args.ts';
 import { hubRequest } from './cli-client.ts';
 import { printJson } from './cli-io.ts';
@@ -11,7 +12,7 @@ import { loadConfig } from './config.ts';
 import { ensureHome, errorCode } from './files.ts';
 import { downloadFile, hubLogin, uploadFile } from './hub-http.ts';
 import { field, listField } from './json.ts';
-import { baseOf, sharedRef } from './shared-files.ts';
+import { baseOf, type SharedRef, sharedName, sharedRef } from './shared-files.ts';
 
 const of = (workspace: string): string => `workspace=${encodeURIComponent(workspace)}`;
 
@@ -20,7 +21,7 @@ export async function sharedFiles(workspace: string): Promise<readonly unknown[]
 }
 
 /** 最新の版 */
-export async function sharedLatest(workspace: string, name: string): Promise<ReturnType<typeof sharedRef>> {
+export async function sharedLatest(workspace: string, name: string): Promise<SharedRef> {
   return sharedRef(await hubRequest('GET', `/v1/shared/file?name=${encodeURIComponent(name)}&${of(workspace)}`, null));
 }
 
@@ -31,7 +32,7 @@ export async function saveShared(
   base: number | null,
   bytes: Uint8Array<ArrayBuffer>,
 ): Promise<number> {
-  if (!isFileName(name)) throw new Error(`共有ファイルの名前にできません：${name}`);
+  sharedName(name);
   const file = await uploadFile(hubLogin(loadConfig(ensureHome())), CLI_PROJECT, name, bytes);
   const done = await hubRequest('POST', '/v1/shared', { workspace, name, file, base });
   return Number(field(done, 'version'));
@@ -67,7 +68,7 @@ export async function shared(args: readonly string[]): Promise<void> {
     const base = baseOf(given === undefined ? undefined : Number(given));
     const info = statSync(path);
     if (!info.isFile()) throw new Error(`通常のファイルではありません：${path}`);
-    if (info.size > LIMITS.file) throw new Error(`1 ファイルは ${String(LIMITS.file / 1024 / 1024)}MB までです`);
+    if (info.size > LIMITS.file) throw new Error(FILE_TOO_LARGE);
     const name = options.values.get('--name') ?? basename(path);
     console.log(`版 ${String(await saveShared(workspace, name, base, readFileSync(path)))}`);
   } else throw new Error(USAGE);

@@ -4,7 +4,7 @@ import type { AdminKey } from './admin-keys.ts';
 import type { Artifact, ArtifactVersion } from './artifacts.ts';
 import type { MemberRules, Membership, ModelChoice, Session, Workspace } from './chat.ts';
 import type { StoredFile } from './files.ts';
-import type { Person } from './people.ts';
+import type { Invite, Member, Person } from './people.ts';
 import type { ConnectionEvent, MachineRow, MessageState, RecentRequest, StoredMessage } from './store-types.ts';
 
 /** 端末の要求が指すワークスペース。エージェントは `session` と `project`、CLI は `workspace` */
@@ -20,6 +20,13 @@ export interface DeviceScope {
   readonly workspace: string;
   /** 端末の呼び名 */
   readonly by: string;
+}
+
+/** メンバーの画面と API が見せる、人と招待 */
+export interface PeopleList {
+  readonly people: Member[];
+  readonly invites: Invite[];
+  readonly workspaces: Workspace[];
 }
 
 /** `stale` は、接続はあるが応答がない */
@@ -217,8 +224,8 @@ export interface ChatView {
     readonly thread: ChatThread | null;
     /** 宛先ごとの、モデルと思考の深さの選択肢 */
     readonly options: Record<string, AgentOptions>;
-    /** 開いているセッション（なければワークスペース全体）を消したときの影響 */
     readonly artifacts: Artifact[];
+    /** 開いているセッション（なければワークスペース全体）を消したときの影響 */
     readonly impact: Impact;
   };
 }

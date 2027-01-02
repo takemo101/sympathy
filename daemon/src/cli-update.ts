@@ -51,7 +51,7 @@ async function restartDaemon(noRestart: boolean, program: string): Promise<void>
     else if (noRestart) console.log('常駐を起こし直してください：sympathy service restart');
     else {
       await autostart.restart();
-      if (!(await waitDaemon(found.home))) throw new Error(`常駐が応えません。${found.home}/daemon.log を見てください`);
+      await waitDaemon(found.home);
       console.log('常駐を起こし直しました');
     }
   } else if ((await daemonState(ensureHome())) !== null)

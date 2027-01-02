@@ -2,11 +2,20 @@
 // rikai の app/src/server/acp/sandbox.ts を、F9 の表（read／write）に合わせたもの。後ろの規則が勝つ。
 // ソケットへの接続はファイルの読み書きではないので、SYMPATHY_HOME を読めなくしても `sympathy mcp` は届く。
 
-import { type Dirent, readdirSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { errorCode } from '../files.ts';
-import { AGENT_FILES, AGENT_HOMES, CREDENTIAL_DIRS, DAEMON_DIRS, PROTECTED_NAME } from './places.ts';
-import { isSecretPath, SECRET_DIR_NAMES, SECRET_GLOBS } from './secrets.ts';
+import {
+  AGENT_FILES,
+  AGENT_HOMES,
+  AGENT_PATHS,
+  CREDENTIAL_DIRS,
+  DAEMON_DIRS,
+  entriesOf,
+  PROTECTED_GROUPS,
+  PROTECTED_NAME,
+} from './places.ts';
+import { globPattern, isSecretPath, SECRET_DIR_NAMES, SECRET_GLOBS } from './secrets.ts';
 import { type SandboxSpec, sandboxable } from './spec.ts';
 
 export const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
@@ -40,10 +49,10 @@ function anyCase(pattern: string): string {
   return out;
 }
 
-const globToRegex = (glob: string): string => glob.replace(/\./g, '\\.').replace(/\*/g, '[^/]*');
+const secretNames = (globs: readonly string[]): string => anyCase(globs.map((g) => globPattern(g, '[^/]*')).join('|'));
 
-const SECRET_FILES = `/(${anyCase(SECRET_GLOBS.map(globToRegex).join('|'))})$`;
-const SECRET_DIRS = `/(${anyCase(SECRET_DIR_NAMES.map(globToRegex).join('|'))})(/|$)`;
+const SECRET_FILES = `/(${secretNames(SECRET_GLOBS)})$`;
+const SECRET_DIRS = `/(${secretNames(SECRET_DIR_NAMES)})(/|$)`;
 
 /** git の中身。添えるファイルとして読ませない */
 const GIT_DIRS = anyCase('/\\.git(/|$)');
@@ -55,8 +64,7 @@ const AGENT_PLACES = `/((${anyCase(AGENT_HOMES.join('|').toLowerCase().replace(/
 
 /** 制限の外で後から実行・読み込みされる設定。深さを問わない */
 const PROTECTED: readonly string[] = [
-  '/(\\.claude|\\.codex|\\.agents|\\.mcp\\.json)(/|$)',
-  '/(\\.omp|\\.pi|\\.grok|\\.gemini|\\.opencode|opencode\\.jsonc?)(/|$)',
+  ...PROTECTED_GROUPS.map((names) => `/(${names})(/|$)`),
   // 入れ物ごと名前を替えて、中を書いてから戻す抜け道を塞ぐ
   '/\\.git$',
   '/\\.git/modules(/[^/]+)?$',
@@ -70,16 +78,6 @@ const MAX_HOLDERS = 2000;
 /** `path` の上のフォルダ（`stop` と `/` は含めない）を足す */
 function above(path: string, stop: string, into: Set<string>): void {
   for (let up = dirname(path); up !== stop && up !== '/'; up = dirname(up)) into.add(up);
-}
-
-function entriesOf(dir: string): Dirent[] {
-  try {
-    return readdirSync(dir, { withFileTypes: true });
-  } catch (e) {
-    // 無い・フォルダでない・読めない（同じ利用者のエージェントも読めない）
-    if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(errorCode(e))) return [];
-    throw e;
-  }
 }
 
 /**
@@ -127,7 +125,7 @@ export function sandboxRules(spec: SandboxSpec): string {
     '(regex #"^/dev/ttys[0-9]+$")',
   ].join(' ');
   // 名前で当てるほかに、リンクで別の所に置かれているものは、その実の場所も
-  const places = [...AGENT_HOMES, ...AGENT_FILES].map(inHome);
+  const places = AGENT_PATHS.map(inHome);
   const agents = [startsWith(home, AGENT_PLACES), ...places.map((p) => `(subpath ${quoted(p)})`)].join(' ');
   const stateDirs = spec.stateDirs.map(inHome);
   const state = [
@@ -193,7 +191,7 @@ export function sandboxRules(spec: SandboxSpec): string {
  * これをかけて読む：Seatbelt はリンクをたどった先で当てるため、確認のあとで差し替えられても、
  * プロジェクトの外・秘密・.git は読めない。書けるのは写し先の 1 つだけ。
  */
-export function readerRules(root: string, privateDir: string, destination: string): string {
+function readerRules(root: string, privateDir: string, destination: string): string {
   const inRoot = quoted(root);
   const denied = [SECRET_FILES, SECRET_DIRS, GIT_DIRS].map(
     (pattern) => `(deny file-read-data (require-all (subpath ${inRoot}) (regex #"${pattern}")))`,
@@ -211,4 +209,16 @@ export function readerRules(root: string, privateDir: string, destination: strin
     `(deny file-read-data (subpath ${quoted(privateDir)}))`,
     `(allow file-write* (literal ${quoted(destination)}))`,
   ].join('\n');
+}
+
+/** 添付を写し取るプロセス（上の制限をかけた dd）。`blocks` は写す上限の塊（1 MiB）の数 */
+export function seatbeltReader(
+  root: string,
+  privateDir: string,
+  source: string,
+  destination: string,
+  blocks: number,
+): { command: string; args: string[] } {
+  const read = ['/bin/dd', `if=${source}`, `of=${destination}`, 'bs=1048576', `count=${String(blocks)}`];
+  return { command: SANDBOX_EXEC, args: ['-p', readerRules(root, privateDir, destination), ...read] };
 }

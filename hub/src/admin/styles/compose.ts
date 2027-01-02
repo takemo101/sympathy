@@ -1,5 +1,5 @@
 // 入力欄・候補・表示の切り替え・添付
-export const COMPOSE = `.compose{position:relative;border-top:1px solid var(--rule);background:var(--paper-2);padding:var(--s3) var(--s5)}
+export const COMPOSE = `.compose{position:relative;border-top:1px solid var(--rule);background:var(--paper-2);padding:var(--s3) var(--chat-side)}
 .compose p{margin:0 0 var(--s2)}
 .compose .box{border:1px solid var(--rule);border-radius:calc(var(--r) * 1.5);background:var(--paper)}
 .compose .box:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
@@ -28,7 +28,7 @@ export const COMPOSE = `.compose{position:relative;border-top:1px solid var(--ru
 .picked:not(:empty){padding-bottom:var(--s1)}
 .compose .recipients-note,.compose .note{margin:var(--s2) 0 0;color:var(--warn);font-size:.8rem}
 .compose .recipients-note.quiet{color:var(--ink-2)}
-.mentions{position:absolute;left:var(--s5);right:var(--s5);bottom:calc(100% - var(--s2));z-index:5;max-width:34rem;max-height:16rem;overflow-y:auto;margin:0;padding:var(--s1);background:var(--paper);border:1px solid var(--rule);border-radius:var(--r);box-shadow:0 8px 24px oklch(15% .02 265 / .18)}
+.mentions{position:absolute;left:var(--chat-side);right:var(--chat-side);bottom:calc(100% - var(--s2));z-index:5;max-width:34rem;max-height:16rem;overflow-y:auto;margin:0;padding:var(--s1);background:var(--paper);border:1px solid var(--rule);border-radius:var(--r);box-shadow:0 8px 24px oklch(15% .02 265 / .18)}
 .mentions>div{display:grid;grid-template-columns:auto auto auto minmax(0,1fr);gap:var(--s2);align-items:center;padding:var(--s2);border-radius:6px;cursor:pointer;font-size:.84rem}
 .mentions>div[aria-selected="true"],.mentions>div:hover{background:var(--accent-soft)}
 .mentions small{color:var(--ink-2);white-space:nowrap}

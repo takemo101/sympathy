@@ -1,10 +1,10 @@
 // アーティファクトの枠の橋渡し（F21・F22）。枠はハブと直接は話せないので、この画面が代わりに読み書きする。
 // 扱うのは、この画面が持つアーティファクトだけ（どれを対象にするかを、枠は選べない）
+import { adminFetch, adminRequest, postJson, reasonOf } from './admin-fetch.ts';
 import { download, open, send } from './artifact-actions.ts';
-import { appFiles } from './artifact-files.ts';
+import { appFileRequest } from './artifact-files.ts';
 import { presenceBeacon } from './artifact-presence.ts';
 import { autosubmit } from './autosubmit.ts';
-import { loginExpired } from './dom.ts';
 
 /** 終わっていない要求の上限（暴走した枠を止める） */
 const PENDING_MAX = 100;
@@ -73,8 +73,8 @@ function bridge(box: HTMLElement): void {
     if (state !== null && pending === 0) post({ sympathy: 'state', state });
   };
   const refresh = async (): Promise<void> => {
-    const response = await fetch(`${url}?since=${revision}`, { redirect: 'manual' });
-    if (loginExpired(response) || !response.ok) return;
+    const response = await adminFetch(`${url}?since=${revision}`);
+    if (response === null || !response.ok) return;
     const data = (await response.json()) as { revision: number; state?: unknown };
     if (data.state === undefined) return;
     revision = data.revision;
@@ -83,18 +83,8 @@ function bridge(box: HTMLElement): void {
   };
 
   /** この画面のアーティファクトへの要求。断られた理由は、投げる */
-  const ask = async (route: 'state' | 'db' | 'errors' | 'presence' | 'send', body: string): Promise<unknown> => {
-    const response = await fetch(route === 'state' ? url : url.replace(/state$/, route), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body,
-      redirect: 'manual',
-    });
-    if (loginExpired(response)) throw new Error('ログインの期限が切れました');
-    const answer = (await response.json()) as { message?: string } | null;
-    if (!response.ok) throw new Error(answer?.message ?? '失敗しました');
-    return answer;
-  };
+  const ask = async (route: 'state' | 'db' | 'errors' | 'presence' | 'send', body: string): Promise<unknown> =>
+    (await adminRequest(url.replace(/state$/, route), postJson(body))).json();
 
   const answer = async (id: number, run: () => Promise<unknown>): Promise<void> => {
     let value: unknown = null;
@@ -102,7 +92,7 @@ function bridge(box: HTMLElement): void {
     try {
       value = await run();
     } catch (e) {
-      error = e instanceof Error ? e.message : '失敗しました';
+      error = reasonOf(e);
     }
     post({ sympathy: 'result', id, value, error });
   };
@@ -115,8 +105,11 @@ function bridge(box: HTMLElement): void {
   };
 
   const write = async (id: number, key: string, value: unknown): Promise<void> => {
-    const text = value === null || value === undefined ? null : JSON.stringify(value);
-    await answer(id, () => ask('state', JSON.stringify({ key, value: text })));
+    // 直列化できない値（BigInt・循環）は、依頼の中で投げさせて、枠に理由を返す（後の書き込みを止めない）
+    await answer(id, () => {
+      const text = value === null || value === undefined ? null : JSON.stringify(value);
+      return ask('state', JSON.stringify({ key, value: text }));
+    });
     pending -= 1;
     await reload();
   };
@@ -135,7 +128,7 @@ function bridge(box: HTMLElement): void {
     closed: () => closed,
   });
 
-  const files = appFiles(url.replace(/state$/, 'files'));
+  const filesUrl = url.replace(/state$/, 'files');
 
   /** 本人の確認が要る操作。返すのは、行ったかどうか */
   const act = (data: FrameMessage) => {
@@ -176,13 +169,12 @@ function bridge(box: HTMLElement): void {
     }
     running += 1;
     if (sympathy === 'files') {
-      void answer(id, () => files(data)).then(() => {
+      void answer(id, () => appFileRequest(filesUrl, data)).then(() => {
         running -= 1;
       });
       return;
     }
-    const body = JSON.stringify(request ?? null);
-    void answer(id, () => ask('db', body)).then(async () => {
+    void answer(id, () => ask('db', JSON.stringify(request ?? null))).then(async () => {
       running -= 1;
       // 表を変えたら、すぐ取り直して知らせる
       if (request?.op !== 'list' && request?.op !== 'get') await reload();

@@ -11,6 +11,7 @@ import {
   machineOf,
   NAME_ERROR,
   nameOf,
+  notJson,
   stringList,
   textOf,
   unauthorized,
@@ -41,7 +42,7 @@ manage.use('*', async (c, next) => {
   c.set('person', grants.person);
   if (!reading) {
     const body = await jsonBody(c);
-    if (body === null) return invalid(c, '本文が JSON ではありません');
+    if (body === null) return notJson(c);
     c.set('body', body);
   }
   await next();

@@ -10,6 +10,7 @@ import { hasSession } from './session.ts';
 
 // ワークスペースとセッションの ID は UUID。`delete` や `title` を、セッションの ID と読み違えない
 const ID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const INVITE_LINK = '/invite/[A-Za-z0-9_-]+';
 
 /**
  * 招待された人が使える経路。載っていない経路は、管理者だけ。
@@ -26,7 +27,7 @@ const MEMBER_ROUTES: Readonly<Record<string, readonly RegExp[]>> = {
     `/files(?:/${ID}(?:/(?:view|frame|pdf))?)?`,
     '/inbox',
     `/artifacts(?:/new|/${ID}(?:/(?:frame|state|files(?:/content)?))?)?`,
-    `/invite/[A-Za-z0-9_-]+`,
+    INVITE_LINK,
   ].map((p) => new RegExp(`^/admin${p}$`)),
   POST: [
     `/chat/${ID}(?:/(?:members|rules|${ID}(?:/(?:title|models|talk|stop))?))?`,
@@ -36,11 +37,11 @@ const MEMBER_ROUTES: Readonly<Record<string, readonly RegExp[]>> = {
     '/shared',
     `/inbox/${ID}/cancel`,
     `/artifacts(?:/from-message|/${ID}/(?:state|db|errors|presence|send|files))?`,
-    `/invite/[A-Za-z0-9_-]+`,
+    INVITE_LINK,
   ].map((p) => new RegExp(`^/admin${p}$`)),
 };
 
-const INVITE = /^\/admin\/invite\/[A-Za-z0-9_-]+$/;
+const INVITE = new RegExp(`^/admin${INVITE_LINK}$`);
 
 const MIN_TOKEN = 32;
 
@@ -58,6 +59,7 @@ export const signIn: MiddlewareHandler<AdminEnv> = async (c, next) => {
       status,
     );
   const path = c.req.path.replace(/\/+$/, '');
+  const loggingInOrOut = path === '/admin/login' || path === '/admin/logout';
 
   if (!multiUser(c.env)) {
     const token = c.env.ADMIN_TOKEN;
@@ -71,8 +73,7 @@ export const signIn: MiddlewareHandler<AdminEnv> = async (c, next) => {
     c.set('token', token);
     c.set('person', ADMIN);
     c.set('email', null);
-    const open = path === '/admin/login' || path === '/admin/logout';
-    if (!open && !(await hasSession(c, token))) return c.redirect('/admin/login', 303);
+    if (!loggingInOrOut && !(await hasSession(c, token))) return c.redirect('/admin/login', 303);
     return next();
   }
 
@@ -82,7 +83,7 @@ export const signIn: MiddlewareHandler<AdminEnv> = async (c, next) => {
     return notice(401, 'ログインを確かめられません', 'Cloudflare Access のログインから開いてください。');
   }
   c.set('email', email);
-  if (path === '/admin/login' || path === '/admin/logout') return c.redirect('/admin/chat', 303);
+  if (loggingInOrOut) return c.redirect('/admin/chat', 303);
   if (email === c.env.ADMIN_EMAIL?.toLowerCase()) {
     c.set('person', ADMIN);
     return next();

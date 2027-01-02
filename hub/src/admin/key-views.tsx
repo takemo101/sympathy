@@ -2,7 +2,7 @@ import type { AdminKey } from '../admin-keys.ts';
 import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
 import { Page, type Shell } from './layout.tsx';
-import { Modal } from './modal.tsx';
+import { Cancel, ConfirmForm, Modal } from './modal.tsx';
 import { Short } from './view-common.tsx';
 
 /** コピーした鍵を、画面にも履歴にも残さずに `command` の標準入力へ渡す。Linux はクリップボードの道具が決まっていない */
@@ -64,9 +64,7 @@ export const AddAdminKey = ({ error }: { error: string | null }) => (
         手元のエージェントからも実行できます。期限はありません。
       </p>
       <div class="modal-actions">
-        <a class="button quiet" href="/admin">
-          やめる
-        </a>
+        <Cancel href="/admin" />
         <button type="submit">発行する</button>
       </div>
     </form>
@@ -76,14 +74,7 @@ export const AddAdminKey = ({ error }: { error: string | null }) => (
 export const RemoveAdminKey = ({ adminKey }: { adminKey: AdminKey }) => (
   <Modal id="remove-admin-key" title={`管理者の鍵 ${adminKey.name} を取り消しますか`} open back="/admin">
     <p>この鍵では管理できなくなります。この鍵で追加した端末と招待、許可した外部通信は残ります。</p>
-    <form class="modal-actions" method="post" action={`/admin/admin-keys/${adminKey.id}/delete`}>
-      <a class="button quiet" href="/admin">
-        やめる
-      </a>
-      <button class="danger" type="submit">
-        取り消す
-      </button>
-    </form>
+    <ConfirmForm action={`/admin/admin-keys/${adminKey.id}/delete`} cancel={{ href: '/admin' }} label="取り消す" />
   </Modal>
 );
 

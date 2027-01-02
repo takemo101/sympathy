@@ -5,5 +5,8 @@ export const field = (body: FormData | Record<string, unknown>, name: string): s
   return typeof value === 'string' ? value : '';
 };
 
+/** 同じ名前の欄（チェックボックスなど）の値の並び */
+export const fieldList = (data: FormData, name: string): string[] => data.getAll(name).map(String);
+
 /** 複数行の欄。フォームの送信は改行を CRLF にする */
 export const textField = (data: FormData, name: string): string => field(data, name).replaceAll('\r\n', '\n');

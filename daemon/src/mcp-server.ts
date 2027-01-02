@@ -22,12 +22,6 @@ export interface McpTools {
   readonly instructions: string;
 }
 
-function call(server: McpTools, name: string, args: unknown): Promise<string> {
-  const tool = server.tools.find((t) => t.name === name);
-  if (tool === undefined) throw new Error(`知らない道具です：${name}`);
-  return tool.run(args);
-}
-
 async function handle(message: Fields, server: McpTools): Promise<void> {
   const id = message.id;
   const method = textField(message, 'method');
@@ -52,7 +46,10 @@ async function handle(message: Fields, server: McpTools): Promise<void> {
     reply(id, { tools });
   } else if (method === 'tools/call') {
     try {
-      const text = await call(server, textField(message.params, 'name'), field(message.params, 'arguments'));
+      const name = textField(message.params, 'name');
+      const tool = server.tools.find((t) => t.name === name);
+      if (tool === undefined) throw new Error(`知らない道具です：${name}`);
+      const text = await tool.run(field(message.params, 'arguments'));
       reply(id, { content: [{ type: 'text', text }] });
     } catch (e) {
       reply(id, { content: [{ type: 'text', text: messageOf(e) }], isError: true });

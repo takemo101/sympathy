@@ -19,7 +19,7 @@ import type { HubShared } from './hub-shared.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import type { MachineStore } from './store-machines.ts';
 import type { MessageStore } from './store-messages.ts';
-import { formatAddress, OWNER_ADDRESS, type StoredMessage, toWire } from './store-types.ts';
+import { formatAddress, isScreen, OWNER_ADDRESS, type StoredMessage, toWire } from './store-types.ts';
 
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -261,11 +261,11 @@ export class HubDelivery {
 
   private deliver(ws: WebSocket, message: StoredMessage): void {
     // 画面からの指示は、同じ指示の宛先が複数ありうる。履歴は、指示の全部より前から取る
-    const fromOwner = message.from.machine === OWNER_ADDRESS.machine;
-    const anchor = fromOwner ? message.root : message.id;
+    const fromScreen = isScreen(message.from.machine);
+    const anchor = fromScreen ? message.root : message.id;
     const history: HistoryEntry[] =
       message.session === null ? [] : fitHistory(this.messageStore.historyBefore(message.session, anchor, message.to));
-    const also = fromOwner ? this.messageStore.alsoSentTo(message.root, message.id) : [];
+    const also = fromScreen ? this.messageStore.alsoSentTo(message.root, message.id) : [];
     const talk =
       message.session === null ? null : (this.talkPeers(message.session, message.to)?.slice(0, LIMITS.talk) ?? []);
     const rules = message.session === null ? null : this.chatStore.rulesFor(message.session, message.to);

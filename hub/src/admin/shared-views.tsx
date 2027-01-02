@@ -1,13 +1,14 @@
 // 共有ファイル（F31）：ワークスペースの「ファイル」の節（一覧・追加・新しい版・版の一覧・削除）
 
+import { FILE_SIZE } from '../../../shared/limit-text.ts';
 import { LIMITS } from '../../../shared/protocol.ts';
 import { formatSize } from '../format.ts';
 import type { SharedFile, SharedVersion } from '../hub-types.ts';
-import { DataTable, NoRows } from './data-table.tsx';
+import { DataTable, NoRows, RemoveButton } from './data-table.tsx';
 import { FileLink } from './file-link.tsx';
 import { Icon } from './icons.tsx';
 import type { Shell } from './layout.tsx';
-import { Cancel, Modal } from './modal.tsx';
+import { Cancel, ConfirmForm, Modal } from './modal.tsx';
 import { scopeQuery } from './paths.ts';
 import { Alert, shortTime } from './view-common.tsx';
 
@@ -30,7 +31,7 @@ const Upload = ({ id, action, file }: { id: string; action: string; file: Shared
       <input id={`${id}-file`} type="file" required />
       <p class="muted">
         {file === null ? 'ファイルの名前が、そのまま共有ファイルの名前になります。' : '名前は変わりません。'}
-        {LIMITS.file / 1024 / 1024}MB まで。
+        {FILE_SIZE} まで。
       </p>
       <p class="bad" role="alert" hidden />
       <div class="modal-actions">
@@ -105,29 +106,19 @@ export const SharedSection = ({
                   >
                     履歴
                   </a>
-                  {shell.viewer.admin && (
-                    <button
-                      type="button"
-                      class="ghost sm square remove"
-                      popovertarget={`shared-delete-${i}`}
-                      aria-label={`${file.name} を削除`}
-                      title="削除…"
-                    >
-                      <Icon name="trash" />
-                    </button>
-                  )}
+                  {shell.viewer.admin && <RemoveButton target={`shared-delete-${i}`} name={file.name} />}
                 </div>
                 <Upload id={`shared-version-${i}`} action={`/admin/shared${query}`} file={file} />
                 {shell.viewer.admin && (
                   <Modal id={`shared-delete-${i}`} title="この共有ファイルを削除しますか">
                     <p>{file.name} のすべての版を削除します。元に戻せません。</p>
-                    <form class="modal-actions" method="post" action={`/admin/shared/delete${query}`}>
+                    <ConfirmForm
+                      action={`/admin/shared/delete${query}`}
+                      cancel={{ target: `shared-delete-${i}` }}
+                      label="削除する"
+                    >
                       <input type="hidden" name="name" value={file.name} />
-                      <Cancel target={`shared-delete-${i}`} />
-                      <button class="danger" type="submit">
-                        削除する
-                      </button>
-                    </form>
+                    </ConfirmForm>
                   </Modal>
                 )}
               </td>

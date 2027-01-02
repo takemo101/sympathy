@@ -1,6 +1,7 @@
 // 配達の状態の持ち主：プロジェクトごとの待ち（1 件ずつ処理する）・done-ok 待ち・始めた記録と、
 // その状況の知らせ。規則は docs/protocol.md。待ち・処理中・done-ok 待ちはメモリだけ（消えたら、ハブの状態から立て直す）。
 
+import { BODY_SIZE } from '../../shared/limit-text.ts';
 import {
   type Activity,
   CLI_PROJECT,
@@ -19,7 +20,7 @@ import { readStarted, record, writeStarted } from './store.ts';
 import { failure } from './turn-failure.ts';
 
 const ACTIVITY_MS = 2000;
-const CUT_NOTE = '\n…（16KB を超えた分は切りました）';
+const CUT_NOTE = `\n…（${BODY_SIZE} を超えた分は切りました）`;
 
 interface Slot {
   readonly name: string;

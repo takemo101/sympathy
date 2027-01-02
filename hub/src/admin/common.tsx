@@ -1,4 +1,7 @@
+// 経路で共通のもの：コンテキストの型と、応答の決まった形
 import type { Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { LIMITS } from '../../../shared/protocol.ts';
 import { multiUser } from '../access.ts';
 import { type Env, hubOf } from '../env.ts';
 import { ADMIN, type Person } from '../people.ts';
@@ -31,6 +34,24 @@ export const notFound = (c: Context<AdminEnv>) =>
     </NoticePage>,
     404,
   );
+
+/** 操作の結果：できたら移す。対象がない・してはいけないなら、区別せずに 404 */
+export const redirectOr404 = (c: Context<AdminEnv>, done: boolean, to: string) =>
+  done ? c.redirect(to, 303) : notFound(c);
+
+/** 枠の中で開くはずの応答を、直に開いた。`Sec-Fetch-Dest` を送らないブラウザは、そのまま通す */
+export const openedDirectly = (c: Context<AdminEnv>): boolean => {
+  const dest = c.req.header('Sec-Fetch-Dest');
+  return dest !== undefined && dest !== 'iframe';
+};
+
+/** アーティファクトのアプリの橋渡しが送る JSON。大きすぎる本文は、読み切る前に断る */
+export const appBody = bodyLimit({
+  maxSize: LIMITS.appRequest,
+  onError: (c) => c.json({ message: '要求が大きすぎます' }, 413),
+});
+/** 橋渡しの口で、アーティファクトがない（見えない）ときの本文 */
+export const ARTIFACT_MISSING = { message: 'アーティファクトがありません' };
 
 /**
  * 非信頼の HTML を動かす枠の文書。画面の CSP は付けず（`page: 'frame'`）、枠だけの CSP を付ける。

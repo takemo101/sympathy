@@ -1,10 +1,10 @@
 import type { InboxRow, Scope, ShownMessage } from '../hub-types.ts';
 import type { MessageSummary } from '../store-types.ts';
+import { Attachments } from './attachment-views.tsx';
 import { DataTable, NoRows } from './data-table.tsx';
-import { Attachments } from './file-views.tsx';
 import { Icon } from './icons.tsx';
 import { Page, type Shell } from './layout.tsx';
-import { Cancel, Modal } from './modal.tsx';
+import { ConfirmForm, Modal } from './modal.tsx';
 import { scopeQuery } from './paths.ts';
 import { ScopedPage } from './scope.tsx';
 import { Kind, party, Short, State, Time } from './view-common.tsx';
@@ -163,12 +163,7 @@ export const MessagePage = ({ shell, message }: { shell: Shell; message: ShownMe
           ? '本文と記録を削除します。元に戻せません。'
           : '宛先の処理を中止します。返信は届きません。すでに行われた変更は戻りません。'}
       </p>
-      <form class="modal-actions" method="post" action={`/admin/messages/${message.id}/delete`}>
-        <Cancel target="delete" />
-        <button class="danger" type="submit">
-          削除する
-        </button>
-      </form>
+      <ConfirmForm action={`/admin/messages/${message.id}/delete`} cancel={{ target: 'delete' }} label="削除する" />
     </Modal>
   </Page>
 );

@@ -1,89 +1,18 @@
+// ファイルの一覧の画面：使用量・共有ファイルの節・添付ファイル
 import { LIMITS, OWNER } from '../../../shared/protocol.ts';
-import { expiresAt, type FileList, previewKind } from '../files.ts';
+import { expiresAt, type FileList } from '../files.ts';
 import { formatSize } from '../format.ts';
-import type { Scope, ShownFile } from '../hub-types.ts';
+import type { Scope } from '../hub-types.ts';
 import { formatAddress } from '../store-types.ts';
-import { DataTable, NoRows } from './data-table.tsx';
-import { FileLink, ViewLink } from './file-link.tsx';
+import { DataTable, NoRows, RemoveButton } from './data-table.tsx';
+import { FileLink } from './file-link.tsx';
 import { Icon } from './icons.tsx';
 import type { Shell } from './layout.tsx';
-import { Cancel, Modal } from './modal.tsx';
+import { ConfirmForm, Modal } from './modal.tsx';
 import { filePath, scopeQuery } from './paths.ts';
 import { ScopedPage } from './scope.tsx';
 import { SharedSection, type SharedView } from './shared-views.tsx';
 import { jst } from './view-common.tsx';
-
-const Preview = ({ file }: { file: ShownFile }) => {
-  const kind = previewKind(file.type);
-  if (kind === 'image') {
-    return (
-      <ViewLink id={file.id} name={file.name}>
-        <img src={filePath(file.id)} alt={file.name} loading="lazy" />
-      </ViewLink>
-    );
-  }
-  if (kind === 'video') {
-    // biome-ignore lint/a11y/useMediaCaption: 端末や持ち主が送ったファイルに、字幕はない
-    return <video src={filePath(file.id)} controls preload="metadata" playsinline />;
-  }
-  // biome-ignore lint/a11y/useMediaCaption: 同上
-  if (kind === 'audio') return <audio src={filePath(file.id)} controls preload="metadata" />;
-  return null;
-};
-
-/** 名前・版・大きさを 1 つにまとめた札。入力欄の添付と同じ見た目で、押すと開く（見られないものは保存） */
-const Chip = ({ file }: { file: ShownFile }) => {
-  const shared = file.version !== undefined;
-  const label = (
-    <>
-      {shared ? <i aria-hidden="true">#</i> : <Icon name="clip" />}
-      <span>{file.name}</span>
-      <small>
-        {shared && `版 ${file.version}・`}
-        {file.deleted ? '削除済み' : formatSize(file.size)}
-      </small>
-    </>
-  );
-  const kind = shared ? 'chip ref' : 'chip';
-  return file.deleted ? (
-    <span class={`${kind} gone`}>{label}</span>
-  ) : (
-    <FileLink id={file.id} name={file.name} size={file.size} class={kind}>
-      {label}
-    </FileLink>
-  );
-};
-
-/** 発言の添付。`preview` は、画像・映像・音声を読み込める画面（会話）だけ */
-export const Attachments = ({ files, preview }: { files: readonly ShownFile[]; preview: boolean }) => {
-  const shows = (file: ShownFile) => preview && !file.deleted && previewKind(file.type) !== null;
-  const media = files.filter(shows);
-  const others = files.filter((file) => !shows(file));
-  return (
-    <>
-      {/* 見えるものは大きさが違うので、札だけの行と分ける */}
-      {media.length > 0 && (
-        <ul class="files media">
-          {media.map((file) => (
-            <li>
-              <Preview file={file} />
-              <Chip file={file} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {others.length > 0 && (
-        <ul class="files">
-          {others.map((file) => (
-            <li>
-              <Chip file={file} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-};
 
 const total = (files: readonly { size: number }[]): string => formatSize(files.reduce((sum, f) => sum + f.size, 0));
 
@@ -150,29 +79,16 @@ export const FilesPage = ({
                 <td data-label="操作">
                   {shell.viewer.admin && (
                     <div class="button-row">
-                      <button
-                        type="button"
-                        class="ghost sm square remove"
-                        popovertarget={`delete-${file.id}`}
-                        aria-label={`${file.name} を削除`}
-                        title="削除…"
-                      >
-                        <Icon name="trash" />
-                      </button>
+                      <RemoveButton target={`delete-${file.id}`} name={file.name} />
                     </div>
                   )}
                   <Modal id={`delete-${file.id}`} title="このファイルを削除しますか">
                     <p>{file.name} を削除します。元に戻せません。</p>
-                    <form
-                      class="modal-actions"
-                      method="post"
+                    <ConfirmForm
                       action={`${filePath(file.id)}/delete${scopeQuery(scope)}`}
-                    >
-                      <Cancel target={`delete-${file.id}`} />
-                      <button class="danger" type="submit">
-                        削除する
-                      </button>
-                    </form>
+                      cancel={{ target: `delete-${file.id}` }}
+                      label="削除する"
+                    />
                   </Modal>
                 </td>
               </tr>

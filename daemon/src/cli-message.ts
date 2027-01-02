@@ -1,5 +1,6 @@
 // 配達のコマンド：状況・宛先・依頼の送信・送受信の記録。
 
+import { BODY_TOO_LARGE } from '../../shared/limit-text.ts';
 import { LIMITS, utf8Length } from '../../shared/protocol.ts';
 import { only, parseArgs, takeAll } from './cli-args.ts';
 import { daemonCall, waitReply } from './cli-client.ts';
@@ -38,7 +39,7 @@ export async function send(args: readonly string[]): Promise<void> {
   const options = parseArgs(attached.rest, ['--timeout', '--session'], ['--wait', '--later']);
   const [to = '', text = ''] = only(options, 2);
   const body = textOrStdin(text);
-  if (utf8Length(body) > LIMITS.body) throw new Error('本文は 16KB までです');
+  if (utf8Length(body) > LIMITS.body) throw new Error(BODY_TOO_LARGE);
   const seconds = Number(options.values.get('--timeout') ?? '600');
   if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 86_400)
     throw new Error('--timeout は 1〜86400 の秒数にしてください');

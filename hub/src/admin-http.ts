@@ -5,7 +5,7 @@ import { isName, isRotateDays, LIMITS } from '../../shared/protocol.ts';
 import { multiUser } from './access.ts';
 import { ADMIN_KEY_PREFIX } from './admin-keys.ts';
 import { hubOf } from './env.ts';
-import { bearerKey, fail, invalid, jsonBody, scopeOf, stringList, textOf } from './http-common.ts';
+import { bearerKey, fail, invalid, isVersion, jsonBody, notJson, scopeOf, stringList, textOf } from './http-common.ts';
 import { type Manage, workspaceRoutes } from './manage-http.ts';
 import { ADMIN } from './people.ts';
 
@@ -20,7 +20,7 @@ adminApi.use('*', async (c, next) => {
   c.set('detail', true);
   if (c.req.method !== 'GET') {
     const body = await jsonBody(c);
-    if (body === null) return invalid(c, '本文が JSON ではありません');
+    if (body === null) return notJson(c);
     c.set('body', body);
   }
   await next();
@@ -185,9 +185,7 @@ adminApi.get('/artifacts', async (c) => {
 // `version` の版に外部との通信を許す。省くと取り消す
 adminApi.post('/artifacts/:id/network', async (c) => {
   const { version } = c.get('body');
-  if (version !== undefined && !(typeof version === 'number' && Number.isInteger(version) && version > 0)) {
-    return invalid(c, 'version は版の番号にしてください');
-  }
+  if (version !== undefined && !isVersion(version)) return invalid(c, 'version は版の番号にしてください');
   return done(c, await hubOf(c.env).setArtifactNetwork(ADMIN, c.req.param('id'), version ?? null));
 });
 

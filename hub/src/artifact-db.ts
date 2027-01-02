@@ -1,7 +1,8 @@
 // アーティファクトの表（F22）：アプリとエージェントが使う、項目のある記録。SQL は直接使わせない。
 // 要求は非信頼の JSON なので、ここで形を確かめる
 import { type Fields, isFields } from '../../shared/json.ts';
-import { LIMITS } from '../../shared/protocol.ts';
+import { RECORD_SIZE } from '../../shared/limit-text.ts';
+import { LIMITS, utf8Length } from '../../shared/protocol.ts';
 
 const COLLECTION = /^[a-z][a-z0-9_-]{0,31}$/;
 /** 検索と並べ替えに使える項目名。JSON の経路に入れるので、区切りの文字は許さない */
@@ -30,13 +31,9 @@ export class ArtifactDb {
   }
 
   /** 全部のアーティファクトの記録の大きさ（バイト） */
-  used(artifact: string | null = null): number {
+  used(): number {
     return this.sql
-      .exec<{ n: number }>(
-        'SELECT COALESCE(SUM(LENGTH(CAST(data AS BLOB))), 0) AS n FROM artifact_records WHERE ? IS NULL OR artifact = ?',
-        artifact,
-        artifact,
-      )
+      .exec<{ n: number }>('SELECT COALESCE(SUM(LENGTH(CAST(data AS BLOB))), 0) AS n FROM artifact_records')
       .one().n;
   }
 
@@ -94,8 +91,8 @@ export class ArtifactDb {
     const { id: _, ...given } = data;
     const record = { ...before, ...given };
     const text = JSON.stringify(record);
-    const size = new TextEncoder().encode(text).length;
-    if (size > LIMITS.record) return fail(`1 件は ${LIMITS.record / 1000}KB までです`);
+    const size = utf8Length(text);
+    if (size > LIMITS.record) return fail(`1 件は ${RECORD_SIZE} までです`);
     const count = this.sql
       .exec<{ n: number }>('SELECT COUNT(*) AS n FROM artifact_records WHERE artifact = ?', artifact)
       .one().n;

@@ -1,11 +1,12 @@
 // 人と招待（F20）、管理者の鍵（F24。画面の経路は管理者だけが呼ぶ）
 import type { AdminKeys } from './admin-keys.ts';
 import { ADMIN_KEY_PREFIX } from './admin-keys.ts';
-import type { ChatStore, Workspace } from './chat.ts';
+import type { ChatStore } from './chat.ts';
 import type { HubDelivery } from './hub-delivery.ts';
 import type { HubMachines } from './hub-machines.ts';
+import type { PeopleList } from './hub-types.ts';
 import type { HubVisibility } from './hub-visibility.ts';
-import type { Invite, Member as Joined, PeopleStore } from './people.ts';
+import type { Invite, PeopleStore } from './people.ts';
 import { generateKey, sha256Hex } from './secret.ts';
 import type { MachineStore } from './store-machines.ts';
 import type { MessageStore } from './store-messages.ts';
@@ -46,7 +47,7 @@ export class HubPeople {
     this.machines = deps.machines;
   }
 
-  peopleList(): { people: Joined[]; invites: Invite[]; workspaces: Workspace[] } {
+  peopleList(): PeopleList {
     return {
       people: this.peopleStore.list(),
       invites: this.peopleStore.invites(Date.now()),

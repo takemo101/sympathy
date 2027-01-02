@@ -1,23 +1,16 @@
 // 端末から受信箱を扱う口（F26。docs/protocol.md「受信箱（HTTP）」）。その端末あてのものだけ
 import { Hono } from 'hono';
 import { isName } from '../../shared/protocol.ts';
-import { type Env, hubOf } from './env.ts';
-import { fail, invalid, jsonBody, machineOf, unauthorized } from './http-common.ts';
+import { hubOf } from './env.ts';
+import { fail, invalid, jsonBody, type MachineAuth, machineAuth } from './http-common.ts';
 
-type Device = { Bindings: Env; Variables: { machine: string } };
-
-export const inbox = new Hono<Device>();
+export const inbox = new Hono<MachineAuth>();
 
 const GONE = '受信箱にありません（終わったか、取り消されたか、この端末あてではありません）';
 
 const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((id) => typeof id === 'string');
 
-inbox.use('*', async (c, next) => {
-  const machine = await machineOf(c.env, c.req.raw);
-  if (machine === null) return unauthorized();
-  c.set('machine', machine);
-  await next();
-});
+inbox.use('*', machineAuth);
 
 inbox.get('/', async (c) => {
   const project = c.req.query('project') ?? null;

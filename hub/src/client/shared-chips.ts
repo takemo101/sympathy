@@ -19,7 +19,7 @@ export function sharedChips(body: HTMLTextAreaElement, picked: HTMLElement): () 
   const show = () => {
     const files = sharedFiles();
     const names = files.map((f) => f.name);
-    const refs = sharedRefsIn(body.value, names).map((name) => files.find((f) => f.name === name));
+    const refs = sharedRefsIn(body.value, names).flatMap((name) => files.find((f) => f.name === name) ?? []);
     const total = refs.length + picked.querySelectorAll('li:not([data-ref])').length;
     const key = JSON.stringify([refs, total > LIMITS.files]);
     // 打つたびに作り直すと、読み上げとフォーカスが飛ぶ
@@ -28,19 +28,19 @@ export function sharedChips(body: HTMLTextAreaElement, picked: HTMLElement): () 
     for (const old of picked.querySelectorAll('li[data-ref]')) old.remove();
     const chips = refs.map((file) => {
       const item = el('li', 'ref');
-      item.dataset.ref = file?.name ?? '';
+      item.dataset.ref = file.name;
       const remove = el('button', 'ghost sm', '×');
       remove.type = 'button';
-      remove.setAttribute('aria-label', `${file?.name} を外す`);
+      remove.setAttribute('aria-label', `${file.name} を外す`);
       remove.addEventListener('click', () => {
-        body.value = withoutSharedRef(body.value, names, file?.name ?? '');
+        body.value = withoutSharedRef(body.value, names, file.name);
         body.dispatchEvent(new Event('input', { bubbles: true }));
         body.focus();
       });
       item.append(
         el('i', '', '#'),
-        el('span', '', file?.name ?? ''),
-        el('small', 'muted', `版 ${file?.version}・${file?.size}`),
+        el('span', '', file.name),
+        el('small', 'muted', `版 ${file.version}・${file.size}`),
         remove,
       );
       return item;

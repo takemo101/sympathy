@@ -5,6 +5,7 @@ import {
   type Access,
   CLI_PROJECT,
   type HistoryEntry,
+  LIMITS,
   type Message,
   OWNER,
   parseAddress,
@@ -127,8 +128,7 @@ function filesBlock(files: readonly Received[], attach: boolean): string[] {
 const ARTIFACT_HINT =
   '皆で使うページやアプリは、HTML ファイルを作って sympathy の publish_artifact で公開できます（list_artifacts で今あるものを確かめる）。';
 
-const ATTACH_HINT =
-  '回答にファイルを添えるには、sympathy の attach_file(path) を使います（このプロジェクトの中のファイルを 5 個まで）。';
+const ATTACH_HINT = `回答にファイルを添えるには、sympathy の attach_file(path) を使います（このプロジェクトの中のファイルを ${String(LIMITS.files)} 個まで）。`;
 
 export function promptFor(
   { message, history, also, talk, rules }: Delivery,

@@ -104,6 +104,14 @@ export class HubConnections {
     if (ws !== undefined) emit(ws, { type: 'cancel', id });
   }
 
+  /** いま配れる端末 */
+  readyMachines(): Set<string> {
+    const ready = this.sockets()
+      .map(attachmentOf)
+      .filter((a) => a.state === 'ready');
+    return new Set(ready.map((a) => a.machine));
+  }
+
   readySocket(machine: string): WebSocket | undefined {
     return this.sockets(machine).find((ws) => attachmentOf(ws).state === 'ready');
   }

@@ -5,15 +5,18 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
+import { FILE_TOO_LARGE } from '../../shared/limit-text.ts';
 import { isFileName, LIMITS } from '../../shared/protocol.ts';
 import { bwrapReader } from './acp/bwrap.ts';
-import { readerRules, SANDBOX_EXEC } from './acp/seatbelt.ts';
+import { seatbeltReader } from './acp/seatbelt.ts';
 import { isSecretPath } from './acp/secrets.ts';
 import { IpcError } from './ipc.ts';
 import { isWithin } from './paths.ts';
 
 const COPY_MS = 120_000;
-const TOO_LARGE = `1 ファイルは ${String(LIMITS.file / 1024 / 1024)}MB までです`;
+
+/** プロジェクトからの相対の場所が、`.git` の中か */
+const inGit = (inside: string): boolean => inside.split('/').some((part) => part.toLowerCase() === '.git');
 
 export interface Attachment {
   /** 確かめたときの実パス */
@@ -40,15 +43,14 @@ export function checkAttachment(root: string, path: string): Attachment {
   const inside = relative(root, file);
   if (inside === '' || !isWithin(root, file))
     throw new IpcError(403, `このプロジェクトの中のファイルだけ添えられます：${path}`);
-  if (inside.split('/').some((part) => part.toLowerCase() === '.git'))
-    throw new IpcError(403, `.git の中は添えられません：${path}`);
+  if (inGit(inside)) throw new IpcError(403, `.git の中は添えられません：${path}`);
   if (isSecretPath(path) || isSecretPath(inside))
     throw new IpcError(403, `秘密らしいファイルは添えられません：${path}`);
   if (!regular) throw new IpcError(400, `通常のファイルではありません：${path}`);
   const name = basename(file);
   if (!isFileName(name))
     throw new IpcError(400, `この名前のファイルは添えられません（先頭が . のものや、長すぎる名前）：${path}`);
-  if (size > LIMITS.file) throw new IpcError(413, `${TOO_LARGE}：${path}`);
+  if (size > LIMITS.file) throw new IpcError(413, `${FILE_TOO_LARGE}：${path}`);
   return { file, name };
 }
 
@@ -64,7 +66,7 @@ function stillAttachable(root: string, opened: string): boolean {
     !opened.endsWith(' (deleted)') &&
     // UTF-8 でない名前は置き換わって、別の場所と区別できない
     !opened.includes('\uFFFD') &&
-    !inside.split('/').some((part) => part.toLowerCase() === '.git') &&
+    !inGit(inside) &&
     !isSecretPath(inside)
   );
 }
@@ -80,20 +82,7 @@ export async function readAttachment(root: string, home: string, file: string): 
     const linux = process.platform !== 'darwin';
     // Linux の制限は、いまあるものにだけ書ける場所を開けられる
     if (linux) writeFileSync(copy, '', { mode: 0o600 });
-    const reader = linux
-      ? bwrapReader(file, copy, blocks)
-      : {
-          command: SANDBOX_EXEC,
-          args: [
-            '-p',
-            readerRules(root, home, copy),
-            '/bin/dd',
-            `if=${file}`,
-            `of=${copy}`,
-            'bs=1048576',
-            `count=${String(blocks)}`,
-          ],
-        };
+    const reader = linux ? bwrapReader(file, copy, blocks) : seatbeltReader(root, home, file, copy, blocks);
     const child = spawn(reader.command, reader.args, { env: {}, stdio: ['pipe', 'pipe', 'ignore'] });
     // 答える前に終わる子に書いても、全体を止めない
     child.stdin.on('error', () => {});
@@ -118,7 +107,7 @@ export async function readAttachment(root: string, home: string, file: string): 
     clearTimeout(timer);
     if (code !== 0) throw new IpcError(403, `読めませんでした（OS の制限の外か、読み取りの権限がありません）：${file}`);
     const bytes = readFileSync(copy);
-    if (bytes.length > LIMITS.file) throw new IpcError(413, `${TOO_LARGE}：${file}`);
+    if (bytes.length > LIMITS.file) throw new IpcError(413, `${FILE_TOO_LARGE}：${file}`);
     return bytes;
   } finally {
     rmSync(copy, { force: true });

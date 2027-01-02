@@ -1,8 +1,8 @@
 // 会話の画面。なくても、本文は文字のまま読め、フォームの送信と読み直しで使える
+import { adminFetch } from './admin-fetch.ts';
 import { autosubmit } from './autosubmit.ts';
 import { chatForm } from './chat-form.ts';
 import { chatLog } from './chat-log.ts';
-import { loginExpired } from './dom.ts';
 
 const log = chatLog(document.getElementById('live') as HTMLElement);
 autosubmit();
@@ -16,8 +16,8 @@ const poll = async () => {
   if (document.hidden || polling) return;
   polling = true;
   try {
-    const response = await fetch(`${location.pathname}/live`, { redirect: 'manual', cache: 'no-store' });
-    if (loginExpired(response)) return;
+    const response = await adminFetch(`${location.pathname}/live`, { cache: 'no-store' });
+    if (response === null) return;
     if (response.ok) {
       // 取り込むのは、同じサーバーがエスケープして組んだ HTML だけ。本文は文字のまま入り、描くときに無害化する
       const next = document.createElement('template');

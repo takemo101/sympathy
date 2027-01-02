@@ -1,11 +1,18 @@
 // 共有ファイル（F31）の境界の検査：エージェントの道具・CLI・手元の MCP が同じ形にする。
 
-import type { Fields } from '../../shared/json.ts';
 import { type FileRef, isFileName } from '../../shared/protocol.ts';
 import { field, textField } from './json.ts';
 
+export type SharedRef = FileRef & { readonly version: number };
+
+/** 指定された名前。そのまま保存先のファイル名になる */
+export function sharedName(name: string): string {
+  if (!isFileName(name)) throw new Error(`共有ファイルの名前にできません：${name}`);
+  return name;
+}
+
 /** ハブの「最新の版」の応えを、取り寄せる形にする。名前は保存先のファイル名になるので、ここで確かめる */
-export function sharedRef(answer: unknown): FileRef & { readonly version: number } {
+export function sharedRef(answer: unknown): SharedRef {
   const file = field(answer, 'file');
   const id = textField(file, 'id');
   const name = textField(file, 'name');
@@ -25,7 +32,7 @@ export function baseOf(value: unknown): number | null {
 }
 
 /** 保存する中身の指定：ファイルのパスか、本文の、どちらか一方 */
-export function sourceOf(args: Fields | unknown): { path: string; content: null } | { path: null; content: string } {
+export function sourceOf(args: unknown): { path: string; content: null } | { path: null; content: string } {
   const path = textField(args, 'path');
   const content = field(args, 'content');
   if (typeof content === 'string' && path === '') return { path: null, content };

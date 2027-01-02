@@ -1,4 +1,5 @@
 import { type Address, type HistoryEntry, LIMITS, utf8Length, type WorkspaceRules } from '../../shared/protocol.ts';
+import { formatAddress } from './store-types.ts';
 
 export interface Workspace {
   readonly id: string;
@@ -98,7 +99,11 @@ export interface Membership {
   readonly readOnly: boolean;
 }
 
-/** ワークスペースとセッションの保管（F12）。発言は `Store` の messages が持つ */
+const SELECT_WORKSPACE = 'SELECT id, name, instructions FROM workspaces';
+/** 名前のないセッションは、`UNTITLED` を名前にして返す */
+const SELECT_SESSION = "SELECT id, COALESCE(NULLIF(title, ''), ?) AS title, talk FROM sessions";
+
+/** ワークスペースとセッションの保管（F12）。発言は `MessageStore` が持つ */
 export class ChatStore {
   private readonly sql: SqlStorage;
 
@@ -109,10 +114,16 @@ export class ChatStore {
 
   workspaces(): Workspace[] {
     return this.sql
-      .exec<{ id: string; name: string; instructions: string }>(
-        'SELECT id, name, instructions FROM workspaces ORDER BY rowid',
-      )
+      .exec<{ id: string; name: string; instructions: string }>(`${SELECT_WORKSPACE} ORDER BY rowid`)
       .toArray();
+  }
+
+  workspace(id: string): Workspace | null {
+    const rows = this.sql.exec<{ id: string; name: string; instructions: string }>(
+      `${SELECT_WORKSPACE} WHERE id = ?`,
+      id,
+    );
+    return rows.toArray()[0] ?? null;
   }
 
   hasWorkspace(id: string): boolean {
@@ -177,15 +188,9 @@ export class ChatStore {
 
   /** 残る参加者の振る舞いは、そのまま */
   setMembers(workspace: string, members: readonly Address[]): void {
-    const kept = new Set(members.map((m) => `${m.machine}/${m.project}`));
+    const kept = new Set(members.map(formatAddress));
     for (const old of this.members(workspace)) {
-      if (kept.has(`${old.machine}/${old.project}`)) continue;
-      this.sql.exec(
-        'DELETE FROM members WHERE workspace = ? AND machine = ? AND project = ?',
-        workspace,
-        old.machine,
-        old.project,
-      );
+      if (!kept.has(formatAddress(old))) this.removeMember(workspace, old);
     }
     for (const m of members) {
       this.sql.exec(
@@ -220,9 +225,7 @@ export class ChatStore {
       'SELECT machine, project, model, effort FROM session_models WHERE session = ?',
       session,
     );
-    return Object.fromEntries(
-      rows.toArray().map((r) => [`${r.machine}/${r.project}`, { model: r.model, effort: r.effort }]),
-    );
+    return Object.fromEntries(rows.toArray().map((r) => [formatAddress(r), { model: r.model, effort: r.effort }]));
   }
 
   /** 空の指定は消す */
@@ -291,23 +294,13 @@ export class ChatStore {
   /** 新しい順 */
   sessions(workspace: string): Session[] {
     return this.sql
-      .exec<SessionRow>(
-        `SELECT id, COALESCE(NULLIF(title, ''), ?) AS title, talk FROM sessions WHERE workspace = ?
-         ORDER BY rowid DESC`,
-        UNTITLED,
-        workspace,
-      )
+      .exec<SessionRow>(`${SELECT_SESSION} WHERE workspace = ? ORDER BY rowid DESC`, UNTITLED, workspace)
       .toArray()
       .map(toSession);
   }
 
   session(workspace: string, id: string): Session | null {
-    const rows = this.sql.exec<SessionRow>(
-      "SELECT id, COALESCE(NULLIF(title, ''), ?) AS title, talk FROM sessions WHERE id = ? AND workspace = ?",
-      UNTITLED,
-      id,
-      workspace,
-    );
+    const rows = this.sql.exec<SessionRow>(`${SELECT_SESSION} WHERE id = ? AND workspace = ?`, UNTITLED, id, workspace);
     const row = rows.toArray()[0];
     return row === undefined ? null : toSession(row);
   }

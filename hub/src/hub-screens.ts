@@ -3,7 +3,7 @@
 import type { Address } from '../../shared/protocol.ts';
 import type { AdminKeys } from './admin-keys.ts';
 import type { ArtifactStore } from './artifacts.ts';
-import type { ChatStore } from './chat.ts';
+import type { ChatStore, Workspace } from './chat.ts';
 import type { FileStore } from './files.ts';
 import type { HubConnections } from './hub-connections.ts';
 import { purgeExpired } from './hub-delivery.ts';
@@ -32,9 +32,11 @@ import type { MachineStore } from './store-machines.ts';
 import type { MessageStore } from './store-messages.ts';
 import {
   formatAddress,
+  isScreen,
   type MessageSummary,
-  OWNER_ADDRESS,
   type ProjectRow,
+  peerOf,
+  projectAddress,
   type StoredMessage,
 } from './store-types.ts';
 
@@ -107,9 +109,9 @@ export class HubScreens {
     });
     const registered = this.machineStore.projects().filter((p) => shown.has(p.machine));
     const projects = registered.map((p): ProjectView => {
-      const { machine, name, agent, access, description, ...status } = p;
+      const { machine, name: _, agent, access, description, ...status } = p;
       return {
-        address: formatAddress({ machine, project: name }),
+        address: projectAddress(p),
         agent,
         access,
         description,
@@ -158,14 +160,7 @@ export class HubScreens {
         workspace,
         members: this.chatMembers(person, workspaceId, projects),
         // 参加者に足せるのは、自分の端末だけ
-        registered: projects
-          .filter((p) => this.visibility.owns(person, p.machine))
-          .map(({ machine, name, agent, access, description }) => ({
-            address: formatAddress({ machine, project: name }),
-            agent,
-            access,
-            description,
-          })),
+        registered: projects.filter((p) => this.visibility.owns(person, p.machine)).map(peerOf),
         sessions: this.chatStore.sessions(workspaceId),
         thread,
         options: this.machineStore.options(),
@@ -200,7 +195,7 @@ export class HubScreens {
       files: message.files.map((f) => ({ ...f, deleted: this.fileStore.find(f.id, now) === null })),
       fromLabel: this.visibility.labelOf(viewer, message, message.from),
       toLabel: this.visibility.labelOf(viewer, message, message.to),
-      mine: message.from.machine === OWNER_ADDRESS.machine && message.person === viewer,
+      mine: isScreen(message.from.machine) && message.person === viewer,
     };
   }
 
@@ -224,9 +219,7 @@ export class HubScreens {
     const open = this.messageStore.openIn([sessionId]);
     if (open.length === 0) return [];
     const now = Date.now();
-    const projects = new Map(
-      this.machineStore.projects().map((p) => [formatAddress({ machine: p.machine, project: p.name }), p]),
-    );
+    const projects = new Map(this.machineStore.projects().map((p) => [projectAddress(p), p]));
     const links = new Map(this.machineStore.machines().map((m) => [m.name, this.connections.linkOf(m, now).link]));
     return open.map(({ id, to, running, startedAt }) => {
       const address = formatAddress(to);
@@ -248,27 +241,27 @@ export class HubScreens {
     });
   }
 
-  /** 管理者にはすべて。ほかの人には、自分の端末と、一緒のワークスペースにいる端末だけ */
   private visibleMachines(
     person: Person,
     projects: readonly ProjectRow[],
-    workspaces = this.visibility.visibleWorkspaces(person),
+    workspaces?: readonly Workspace[],
   ): MachineState[] {
     const now = Date.now();
     const busy = new Set(projects.filter((p) => p.running).map((p) => p.machine));
-    const states = this.machineStore.machines().map((m) => {
-      const { link } = this.connections.linkOf(m, now);
-      // 切断した機械の状態は古い
-      return { name: m.name, link, busy: link !== 'offline' && busy.has(m.name) };
-    });
-    if (person === ADMIN) return states;
-    const shared = new Set(workspaces.flatMap((w) => this.chatStore.members(w.id).map((m) => m.machine)));
-    return states.filter((m) => shared.has(m.name) || this.visibility.owns(person, m.name));
+    const sight = this.visibility.peerSight(person, workspaces);
+    return this.machineStore
+      .machines()
+      .filter((m) => sight.machine(m.name))
+      .map((m) => {
+        const { link } = this.connections.linkOf(m, now);
+        // 切断した機械の状態は古い
+        return { name: m.name, link, busy: link !== 'offline' && busy.has(m.name) };
+      });
   }
 
   private chatMembers(person: Person, workspaceId: string, projects: readonly ProjectRow[]): ChatMember[] {
     const now = Date.now();
-    const registered = new Map(projects.map((p) => [formatAddress({ machine: p.machine, project: p.name }), p]));
+    const registered = new Map(projects.map((p) => [projectAddress(p), p]));
     const machines = new Map(this.machineStore.machines().map((m) => [m.name, m]));
     return this.chatStore.members(workspaceId).map((member) => {
       const address = formatAddress(member);

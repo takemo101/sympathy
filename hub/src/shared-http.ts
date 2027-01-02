@@ -2,34 +2,30 @@
 // 使えるワークスペースの決め方はアーティファクトと同じ。本体は、ファイルの HTTP で受け渡す
 import { type Context, Hono } from 'hono';
 import { isFileName } from '../../shared/protocol.ts';
-import { type Env, hubOf } from './env.ts';
-import { fail, invalid, jsonBody, machineOf, nonEmpty, unauthorized } from './http-common.ts';
+import { hubOf } from './env.ts';
+import {
+  BASE_ERROR,
+  FILE_NAME_ERROR,
+  fail,
+  invalid,
+  isVersion,
+  jsonBody,
+  type MachineAuth,
+  machineAuth,
+  notJson,
+  scopeRequestOf,
+} from './http-common.ts';
 
-type Device = { Bindings: Env; Variables: { machine: string } };
+export const shared = new Hono<MachineAuth>();
 
-export const shared = new Hono<Device>();
+const notFound = (c: Context) => fail(c, 404, 'not_found', 'ワークスペースがないか、この端末では使えません');
 
-const NOT_FOUND = 'ワークスペースがないか、この端末では使えません';
-const notFound = (c: Context) => fail(c, 404, 'not_found', NOT_FOUND);
-
-/** 要求が指すワークスペース（エージェントは `session` と `project`、CLI は `workspace`） */
-const askOf = (given: Record<string, unknown>) => ({
-  session: nonEmpty(given.session),
-  project: nonEmpty(given.project),
-  workspace: nonEmpty(given.workspace),
-});
-
-shared.use('*', async (c, next) => {
-  const machine = await machineOf(c.env, c.req.raw);
-  if (machine === null) return unauthorized();
-  c.set('machine', machine);
-  await next();
-});
+shared.use('*', machineAuth);
 
 /** 使えるワークスペースの一覧。なければ null */
-async function filesOf(c: Context<Device>) {
+async function filesOf(c: Context<MachineAuth>) {
   const hub = hubOf(c.env);
-  const scope = await hub.deviceScope(c.get('machine'), askOf(c.req.query()));
+  const scope = await hub.deviceScope(c.get('machine'), scopeRequestOf(c.req.query()));
   return scope === null ? null : hub.sharedList(scope.person, scope.workspace);
 }
 
@@ -50,14 +46,12 @@ shared.get('/file', async (c) => {
 
 shared.post('/', async (c) => {
   const body = await jsonBody(c);
-  if (body === null) return invalid(c, '本文が JSON ではありません');
+  if (body === null) return notJson(c);
   const { name, file, base } = body;
-  if (!isFileName(name)) return invalid(c, '使えないファイル名です（区切り・制御文字・先頭の . を含められません）');
+  if (!isFileName(name)) return invalid(c, FILE_NAME_ERROR);
   if (typeof file !== 'string') return invalid(c, 'file は、上げたファイルの ID にしてください');
-  if (base !== null && !(typeof base === 'number' && Number.isInteger(base) && base > 0)) {
-    return invalid(c, 'base は、元の版の番号か、新しく作るときは null にしてください');
-  }
-  const result = await hubOf(c.env).saveSharedByMachine(c.get('machine'), askOf(body), name, file, base);
+  if (base !== null && !isVersion(base)) return invalid(c, BASE_ERROR);
+  const result = await hubOf(c.env).saveSharedByMachine(c.get('machine'), scopeRequestOf(body), name, file, base);
   if (result === null) return notFound(c);
   if (!('error' in result)) return c.json(result, 201);
   return result.conflict ? c.json({ error: 'conflict', message: result.error }, 409) : invalid(c, result.error);

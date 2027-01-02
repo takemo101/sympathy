@@ -1,16 +1,27 @@
 // 共有アーティファクトの画面（F21）。見えるか・変えられるかは、ハブが「誰として」で確かめる
 import { type Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
+import { ARTIFACT_TOO_LARGE } from '../../../shared/limit-text.ts';
 import { LIMITS } from '../../../shared/protocol.ts';
 import { artifactName, stateJson } from '../artifacts.ts';
 import { hubOf } from '../env.ts';
 import { jsonBody } from '../http-common.ts';
 import { ADMIN } from '../people.ts';
+import { ArtifactEmbed } from './artifact-app-views.tsx';
 import { artifactFileRoutes } from './artifact-file-routes.ts';
-import { ArtifactEmbed, ArtifactPage, ArtifactsPage, SaveArtifactPage } from './artifact-views.tsx';
-import { type AdminEnv, framed, notFound, shellOf } from './common.tsx';
+import { ArtifactPage, ArtifactsPage, SaveArtifactPage } from './artifact-views.tsx';
+import {
+  type AdminEnv,
+  ARTIFACT_MISSING,
+  appBody,
+  framed,
+  notFound,
+  openedDirectly,
+  redirectOr404,
+  shellOf,
+} from './common.tsx';
 import { field } from './form.ts';
 import { ARTIFACT_CSP, ARTIFACT_HEAD, NETWORK_CSP } from './frame.ts';
+import { artifactPath, artifactsPath } from './paths.ts';
 
 export const artifactPages = new Hono<AdminEnv>({ strict: false });
 artifactPages.route('/', artifactFileRoutes);
@@ -18,6 +29,12 @@ artifactPages.route('/', artifactFileRoutes);
 /** 版の指定。なければ最新 */
 const versionOf = (value: string | undefined): number | null =>
   value !== undefined && /^[1-9]\d{0,8}$/.test(value) ? Number(value) : null;
+
+/** 本文の何番目の HTML か。番号でなければ、どれにも当たらない -1 */
+const blockOf = (value: string): number => {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 ? n : -1;
+};
 
 async function list(c: Context<AdminEnv>, workspace: string, error: string | null, status: 200 | 400 = 200) {
   const artifacts = await hubOf(c.env).artifactList(c.get('person'), workspace);
@@ -30,8 +47,7 @@ artifactPages.get('/', (c) => list(c, c.req.query('workspace') ?? '', null));
 
 // HTML ファイルから、作るか版を足す。本文を溜めるので、大きさは受け取る前に確かめる
 artifactPages.post('/', async (c) => {
-  const tooLarge = `HTML は ${LIMITS.artifact / 1_000_000}MB までです`;
-  if (Number(c.req.header('Content-Length') ?? 0) > LIMITS.artifact + 10_000) return c.text(tooLarge, 413);
+  if (Number(c.req.header('Content-Length') ?? 0) > LIMITS.artifact + 10_000) return c.text(ARTIFACT_TOO_LARGE, 413);
   const body = await c.req.formData();
   const workspace = field(body, 'workspace');
   const file = body.get('file');
@@ -46,7 +62,7 @@ artifactPages.post('/', async (c) => {
   });
   if (result === null) return notFound(c);
   if ('error' in result) return list(c, workspace, result.error, 400);
-  return c.redirect(`/admin/artifacts/${result.id}`, 303);
+  return c.redirect(artifactPath(result.id), 303);
 });
 
 /** 発言の HTML を保存する画面 */
@@ -63,16 +79,13 @@ async function savePage(c: Context<AdminEnv>, message: string, n: number, error:
   );
 }
 
-artifactPages.get('/new', (c) => {
-  const n = Number(c.req.query('n') ?? '0');
-  return savePage(c, c.req.query('message') ?? '', Number.isInteger(n) && n >= 0 ? n : -1, null);
-});
+artifactPages.get('/new', (c) => savePage(c, c.req.query('message') ?? '', blockOf(c.req.query('n') ?? '0'), null));
 
 artifactPages.post('/from-message', async (c) => {
   const body = await c.req.parseBody();
   const message = field(body, 'message');
-  const n = Number(field(body, 'n'));
-  const source = await hubOf(c.env).messageHtml(c.get('person'), message, Number.isInteger(n) ? n : -1);
+  const n = blockOf(field(body, 'n'));
+  const source = await hubOf(c.env).messageHtml(c.get('person'), message, n);
   if (source === null) return notFound(c);
   const result = await hubOf(c.env).publishArtifact({
     person: c.get('person'),
@@ -85,7 +98,7 @@ artifactPages.post('/from-message', async (c) => {
   });
   if (result === null) return notFound(c);
   if ('error' in result) return savePage(c, message, n, result.error);
-  return c.redirect(`/admin/artifacts/${result.id}`, 303);
+  return c.redirect(artifactPath(result.id), 303);
 });
 
 artifactPages.get('/:id', async (c) => {
@@ -97,8 +110,7 @@ artifactPages.get('/:id', async (c) => {
   // 会話の画面のモーダルの中に出す。この画面の中でだけ、枠に入れられる
   if (c.req.query('embed') === '1') {
     // 直に開いたら、いつものページへ。アプリの枠が全面になると、本物の確認を見分けられない
-    const dest = c.req.header('Sec-Fetch-Dest');
-    if (dest !== undefined && dest !== 'iframe') return c.redirect(`/admin/artifacts/${page.artifact.id}`, 303);
+    if (openedDirectly(c)) return c.redirect(artifactPath(page.artifact.id), 303);
     c.set('embedded', true);
     return c.html(<ArtifactEmbed nonce={c.get('nonce')} admin={c.get('person') === ADMIN} {...page} />);
   }
@@ -123,16 +135,9 @@ artifactPages.get('/:id/state', async (c) => {
   return c.body(stateJson(state.revision, state.entries), 200, { 'Content-Type': 'application/json' });
 });
 
-// アプリの橋渡しが送る JSON。大きすぎる本文は、読み切る前に断る
-const appBody = bodyLimit({
-  maxSize: LIMITS.appRequest,
-  onError: (c) => c.json({ message: '要求が大きすぎます' }, 413),
-});
-const MISSING = { message: 'アーティファクトがありません' };
-
 /** ハブの操作の結果を返す。null は対象がない、`error` は断られた理由 */
 const reply = (c: Context<AdminEnv>, result: object | null) => {
-  if (result === null) return c.json(MISSING, 404);
+  if (result === null) return c.json(ARTIFACT_MISSING, 404);
   return 'error' in result ? c.json({ message: result.error as string }, 400) : c.json(result);
 };
 
@@ -147,7 +152,7 @@ artifactPages.post('/:id/state', appBody, async (c) => {
 // 表の操作。形はハブが確かめる
 artifactPages.post('/:id/db', appBody, async (c) => {
   const result = await hubOf(c.env).artifactDb(c.get('person'), c.req.param('id'), await c.req.text());
-  if (result === null) return c.json(MISSING, 404);
+  if (result === null) return c.json(ARTIFACT_MISSING, 404);
   if ('error' in result) return c.json({ message: result.error }, 400);
   return c.body(result.value, 200, { 'Content-Type': 'application/json' });
 });
@@ -161,7 +166,7 @@ artifactPages.get('/:id/source', async (c) => {
 artifactPages.post('/:id/errors', appBody, async (c) => {
   const { version, text } = (await jsonBody(c)) ?? {};
   const found = await hubOf(c.env).reportArtifactError(c.get('person'), c.req.param('id'), version, text);
-  return found ? c.json({}) : c.json(MISSING, 404);
+  return found ? c.json({}) : c.json(ARTIFACT_MISSING, 404);
 });
 
 artifactPages.post('/:id/presence', appBody, async (c) => {
@@ -182,11 +187,11 @@ artifactPages.post('/:id/network', async (c) => {
   const version = versionOf(field(body, 'version'));
   if (version === null) return notFound(c);
   const next = field(body, 'allow') === 'on' ? version : null;
-  if (!(await hubOf(c.env).setArtifactNetwork(c.get('person'), id, next))) return notFound(c);
-  return c.redirect(`/admin/artifacts/${encodeURIComponent(id)}?v=${version}`, 303);
+  const done = await hubOf(c.env).setArtifactNetwork(c.get('person'), id, next);
+  return redirectOr404(c, done, `${artifactPath(id)}?v=${version}`);
 });
 
 artifactPages.post('/:id/delete', async (c) => {
   const workspace = await hubOf(c.env).deleteArtifact(c.get('person'), c.req.param('id'));
-  return workspace === null ? notFound(c) : c.redirect(`/admin/artifacts?workspace=${workspace}`, 303);
+  return workspace === null ? notFound(c) : c.redirect(artifactsPath(workspace), 303);
 });

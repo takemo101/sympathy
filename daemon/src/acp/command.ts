@@ -7,6 +7,9 @@ import { resolve } from 'node:path';
 import { isFields } from '../../../shared/json.ts';
 import { textField } from '../json.ts';
 
+/** `..` を含むか。リンクの先から戻ると文字の上の親と違うので、読む場所としては通さない */
+export const hasParentSegment = (path: string): boolean => /(?:^|\/)\.\.(?:\/|$)/.test(path);
+
 /** `|`・`&&`・`||`・`;`・改行で区切った、語の並び。シェルが展開・解釈しうる字があれば null */
 function splitCommand(command: string): string[][] | null {
   const segments: string[][] = [];
@@ -280,9 +283,8 @@ export function isReadCommand(input: unknown, isReadable: (path: string) => bool
   if (cwd === '' || segments === null || !isReadable(cwd)) return false;
   return segments.every((words) => {
     const targets = readTargets(words);
-    // `..` は、リンクの先から戻ると文字の上の親と違うので通さない
     const within = targets?.every(
-      (target) => target === '-' || (!/(?:^|\/)\.\.(?:\/|$)/.test(target) && isReadable(resolve(cwd, target))),
+      (target) => target === '-' || (!hasParentSegment(target) && isReadable(resolve(cwd, target))),
     );
     return within === true;
   });

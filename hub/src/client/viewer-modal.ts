@@ -2,7 +2,7 @@
 // 中身は、その画面の埋め込み用の表示（`?embed=1`）の枠。修飾キーや中クリックは、これまで通り新しいタブ
 import { el } from './dom.ts';
 
-function button(text: string, attributes: Record<string, string>): HTMLAnchorElement {
+function linkButton(text: string, attributes: Record<string, string>): HTMLAnchorElement {
   const link = el('a', 'button quiet sm', text);
   for (const [name, value] of Object.entries(attributes)) link.setAttribute(name, value);
   return link;
@@ -21,16 +21,16 @@ function open(link: HTMLAnchorElement): void {
   close.addEventListener('click', () => dialog.close());
   header.append(el('h2', '', name));
   // 本物の確認の画面（アプリの枠の中に重なる）が出ている間だけ、アプリが描けないこの見出しを変える。
-  // アプリが描いた偽の確認では、変わらない（付け外しは、確認を開く側の client/artifact-actions.ts）
+  // アプリが描いた偽の確認では、変わらない（付け外しは、確認を開く側の client/artifact-confirm.ts）
   if (app !== undefined) header.append(el('p', 'confirm-mark', 'sympathy の確認を表示中'));
   // 版の切り替え・外部通信の許可・削除は、アーティファクトのページにある
-  if (app !== undefined) header.append(button('ページで開く', { href: path }));
+  if (app !== undefined) header.append(linkButton('ページで開く', { href: path }));
   else {
-    header.append(button('ダウンロード', { href: path.replace(/\/view$/, ''), download: name }));
+    header.append(linkButton('ダウンロード', { href: path.replace(/\/view$/, ''), download: name }));
     // 枠の中の PDF は、1 ページ目しか出ないブラウザがある（iPhone の Safari）
     if (/\.pdf$/i.test(name))
       header.append(
-        button('新しいタブで開く', { href: path.replace(/\/view$/, '/pdf'), target: '_blank', rel: 'noopener' }),
+        linkButton('新しいタブで開く', { href: path.replace(/\/view$/, '/pdf'), target: '_blank', rel: 'noopener' }),
       );
   }
   header.append(close);

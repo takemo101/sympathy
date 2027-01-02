@@ -14,6 +14,7 @@ import swift from 'highlight.js/lib/languages/swift';
 import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
+import { el } from './dom.ts';
 
 const LANGUAGES = { bash, css, diff, go, javascript, json, markdown, python, rust, sql, swift, typescript, xml, yaml };
 for (const [name, language] of Object.entries(LANGUAGES)) hljs.registerLanguage(name, language);
@@ -21,17 +22,15 @@ for (const [name, language] of Object.entries(LANGUAGES)) hljs.registerLanguage(
 /** 行番号つきのコード。知らない言語は、色を付けずに出す */
 export function codeView(source: string, language: string | undefined): HTMLElement {
   const text = source.replace(/\n$/, '');
-  const view = document.createElement('div');
-  view.className = 'codeview';
-  const gutter = document.createElement('pre');
-  gutter.className = 'gutter';
-  gutter.setAttribute('aria-hidden', 'true');
-  gutter.textContent = text
+  const view = el('div', 'codeview');
+  const numbers = text
     .split('\n')
     .map((_, i) => i + 1)
     .join('\n');
-  const pre = document.createElement('pre');
-  const code = document.createElement('code');
+  const gutter = el('pre', 'gutter', numbers);
+  gutter.setAttribute('aria-hidden', 'true');
+  const pre = el('pre', '');
+  const code = el('code', '');
   if (language !== undefined && hljs.getLanguage(language) !== undefined) {
     code.innerHTML = hljs.highlight(text, { language, ignoreIllegals: true }).value;
   } else code.textContent = text;

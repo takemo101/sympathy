@@ -18,10 +18,11 @@ dialog.viewer{width:min(72rem,calc(100vw - 2rem));height:calc(100dvh - 2rem);ove
 dialog.viewer[open]{display:flex;flex-direction:column}
 dialog.viewer header h2{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 dialog.viewer iframe{flex:1;width:100%;min-height:0;border:0}
-dialog.viewer .confirm-mark{display:none;margin:0;font-size:.85rem;font-weight:700;white-space:nowrap}
-dialog.viewer.confirming header{background:oklch(15% .02 265 / .5)}
-dialog.viewer.confirming header h2{color:#fff}
-dialog.viewer.confirming .confirm-mark{display:block;color:#fff}
+/* 本物の確認の間は、見出しもアプリの部分と同じ暗さで覆い、目印だけをその上に出す */
+dialog.viewer header{position:relative}
+dialog.viewer.confirming header::after{content:'';position:absolute;inset:0;background:oklch(15% .02 265 / .5);pointer-events:none}
+dialog.viewer .confirm-mark{display:none;position:relative;z-index:1;margin:0;padding:.15rem .7rem;border-radius:999px;background:oklch(27% .04 265);color:#fff;font-size:.8rem;font-weight:700;white-space:nowrap}
+dialog.viewer.confirming .confirm-mark{display:block}
 dialog.viewer::backdrop{background:oklch(15% .02 265 / .5)}
 @media (max-width:40rem){dialog.viewer{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0}}
 `;

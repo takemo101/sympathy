@@ -6,8 +6,8 @@ import { hubOf } from '../env.ts';
 import { nameOf } from '../http-common.ts';
 import type { ChatForm } from './chat-common.tsx';
 import { ChatLive, ChatPage } from './chat-views.tsx';
-import { type AdminEnv, notFound, shellOf } from './common.tsx';
-import { field, textField } from './form.ts';
+import { type AdminEnv, notFound, redirectOr404, shellOf } from './common.tsx';
+import { field, fieldList, textField } from './form.ts';
 import { chatPath } from './paths.ts';
 
 /** 画面の文。CLI の口の `NAME_ERROR` とは言い回しが違う */
@@ -53,7 +53,7 @@ chat.post('/:workspace', async (c) => {
 chat.post('/:workspace/members', async (c) => {
   const workspace = c.req.param('workspace');
   const data = await c.req.formData();
-  const result = await hubOf(c.env).setMembers(c.get('person'), workspace, data.getAll('member').map(String));
+  const result = await hubOf(c.env).setMembers(c.get('person'), workspace, fieldList(data, 'member'));
   if (result === null) return notFound(c);
   if (result.error !== null) return show(c, workspace, null, { memberError: result.error }, 400);
   // 会話の画面から変えたときは、そこへ戻る
@@ -64,32 +64,30 @@ chat.post('/:workspace/title', async (c) => {
   const workspace = c.req.param('workspace');
   const name = nameOf((await c.req.parseBody()).name);
   if (name === null) return show(c, workspace, null, { renameError: FORM_NAME_ERROR }, 400);
-  if (!(await hubOf(c.env).renameWorkspace(workspace, name))) return notFound(c);
-  return c.redirect(chatPath(workspace), 303);
+  return redirectOr404(c, await hubOf(c.env).renameWorkspace(workspace, name), chatPath(workspace));
 });
 
 chat.post('/:workspace/:session/title', async (c) => {
   const { workspace, session } = c.req.param();
   const name = nameOf((await c.req.parseBody()).name);
   if (name === null) return show(c, workspace, session, { renameError: FORM_NAME_ERROR }, 400);
-  if (!(await hubOf(c.env).renameSession(c.get('person'), workspace, session, name))) return notFound(c);
-  return c.redirect(chatPath(workspace, session), 303);
+  const done = await hubOf(c.env).renameSession(c.get('person'), workspace, session, name);
+  return redirectOr404(c, done, chatPath(workspace, session));
 });
 
 // 2 段の path は、下の「指示を送る」より先に置く
-chat.post('/:workspace/delete', async (c) => {
-  if (!(await hubOf(c.env).deleteWorkspace(c.req.param('workspace')))) return notFound(c);
-  return c.redirect('/admin/chat', 303);
-});
+chat.post('/:workspace/delete', async (c) =>
+  redirectOr404(c, await hubOf(c.env).deleteWorkspace(c.req.param('workspace')), '/admin/chat'),
+);
 
 chat.post('/:workspace/rules', async (c) => {
   const workspace = c.req.param('workspace');
   const data = await c.req.formData();
   const text = (name: string): string => textField(data, name).trim();
-  const readOnly = new Set(data.getAll('readOnly').map(String));
-  const attach = new Set(data.getAll('attach').map(String));
+  const readOnly = new Set(fieldList(data, 'readOnly'));
+  const attach = new Set(fieldList(data, 'attach'));
   const rules: Record<string, MemberRules> = {};
-  for (const address of data.getAll('member').map(String)) {
+  for (const address of fieldList(data, 'member')) {
     rules[address] = {
       role: text(`role:${address}`),
       readOnly: readOnly.has(address),
@@ -104,45 +102,41 @@ chat.post('/:workspace/rules', async (c) => {
     const error = `指示と役割は、それぞれ ${LIMITS.instructions} 文字までです。`;
     return show(c, workspace, session === '' ? null : session, { rulesError: error }, 400);
   }
-  if (!(await hubOf(c.env).setRules(c.get('person'), workspace, common, rules))) return notFound(c);
-  return c.redirect(chatPath(workspace, session), 303);
+  const done = await hubOf(c.env).setRules(c.get('person'), workspace, common, rules);
+  return redirectOr404(c, done, chatPath(workspace, session));
 });
 
 chat.post('/:workspace/:session/delete', async (c) => {
   const { workspace, session } = c.req.param();
-  if (!(await hubOf(c.env).deleteSession(workspace, session))) return notFound(c);
-  return c.redirect(chatPath(workspace), 303);
+  return redirectOr404(c, await hubOf(c.env).deleteSession(workspace, session), chatPath(workspace));
 });
 
 chat.post('/:workspace/:session/models', async (c) => {
   const { workspace, session } = c.req.param();
   const data = await c.req.formData();
   const choices = Object.fromEntries(
-    data
-      .getAll('member')
-      .map(String)
-      .map((address) => {
-        const model = field(data, `model:${address}`).slice(0, LIMITS.choice);
-        const effort = field(data, `effort:${address}`).slice(0, LIMITS.choice);
-        return [address, { model, effort }];
-      }),
+    fieldList(data, 'member').map((address) => {
+      const model = field(data, `model:${address}`).slice(0, LIMITS.choice);
+      const effort = field(data, `effort:${address}`).slice(0, LIMITS.choice);
+      return [address, { model, effort }];
+    }),
   );
-  if (!(await hubOf(c.env).setSessionModels(c.get('person'), workspace, session, choices))) return notFound(c);
-  return c.redirect(chatPath(workspace, session), 303);
+  const done = await hubOf(c.env).setSessionModels(c.get('person'), workspace, session, choices);
+  return redirectOr404(c, done, chatPath(workspace, session));
 });
 
 chat.post('/:workspace/:session/talk', async (c) => {
   const { workspace, session } = c.req.param();
   const talk = (await c.req.parseBody()).talk === 'on';
-  if (!(await hubOf(c.env).setTalk(c.get('person'), workspace, session, talk))) return notFound(c);
-  return c.redirect(chatPath(workspace, session), 303);
+  const done = await hubOf(c.env).setTalk(c.get('person'), workspace, session, talk);
+  return redirectOr404(c, done, chatPath(workspace, session));
 });
 
 chat.post('/:workspace/:session/stop', async (c) => {
   const { workspace, session } = c.req.param();
   const { id } = await c.req.parseBody();
-  if (typeof id !== 'string' || !(await hubOf(c.env).stop(c.get('person'), workspace, session, id))) return notFound(c);
-  return c.redirect(chatPath(workspace, session), 303);
+  const done = typeof id === 'string' && (await hubOf(c.env).stop(c.get('person'), workspace, session, id));
+  return redirectOr404(c, done, chatPath(workspace, session));
 });
 
 chat.get('/:workspace/:session', (c) =>
@@ -159,7 +153,7 @@ chat.get('/:workspace/:session/live', async (c) => {
 chat.post('/:workspace/:session', async (c) => {
   const { workspace, session } = c.req.param();
   const data = await c.req.formData();
-  const to = data.getAll('to').map(String);
+  const to = fieldList(data, 'to');
   const body = textField(data, 'body');
   const later = data.get('later') === 'on';
   const result = await hubOf(c.env).sendAsOwner(
@@ -168,7 +162,7 @@ chat.post('/:workspace/:session', async (c) => {
     session,
     to,
     body,
-    data.getAll('file').map(String),
+    fieldList(data, 'file'),
     later,
   );
   if (result === null) return notFound(c);

@@ -1,4 +1,5 @@
 // 共有アーティファクト（F21・F22）。ワークスペースを使える人と端末が、版を足し、状態と表を読み書きする
+import { ARTIFACT_TOO_LARGE } from '../../shared/limit-text.ts';
 import { LIMITS, utf8Length } from '../../shared/protocol.ts';
 import { readable } from '../../shared/text.ts';
 import type { ArtifactDb } from './artifact-db.ts';
@@ -11,7 +12,6 @@ import type { HubVisibility } from './hub-visibility.ts';
 import type { HubWorkspaces } from './hub-workspaces.ts';
 import { ADMIN, type Person } from './people.ts';
 import type { Presence, Present } from './presence.ts';
-import type { MachineStore } from './store-machines.ts';
 import { formatAddress } from './store-types.ts';
 
 /** アプリからの要求（JSON の文字列）。形は、受け取る側が確かめる */
@@ -25,7 +25,6 @@ function appRequest(text: string): { value: unknown } | { error: string } {
 }
 
 interface Deps {
-  readonly machineStore: MachineStore;
   readonly chatStore: ChatStore;
   readonly artifactStore: ArtifactStore;
   readonly records: ArtifactDb;
@@ -36,7 +35,6 @@ interface Deps {
 }
 
 export class HubArtifacts {
-  private readonly machineStore: MachineStore;
   private readonly chatStore: ChatStore;
   private readonly artifactStore: ArtifactStore;
   private readonly records: ArtifactDb;
@@ -46,7 +44,6 @@ export class HubArtifacts {
   private readonly sending: HubSending;
 
   constructor(deps: Deps) {
-    this.machineStore = deps.machineStore;
     this.chatStore = deps.chatStore;
     this.artifactStore = deps.artifactStore;
     this.records = deps.records;
@@ -195,10 +192,11 @@ export class HubArtifacts {
   }): { id: string; version: number } | { error: string } | null {
     const { person, workspace, name, html } = input;
     if (!this.visibility.canUse(person, workspace)) return null;
-    if (html === '' || utf8Length(html) > LIMITS.artifact) {
-      return { error: `HTML は ${LIMITS.artifact / 1_000_000}MB までです（空にはできません）` };
+    const size = utf8Length(html);
+    if (size === 0 || size > LIMITS.artifact) {
+      return { error: `${ARTIFACT_TOO_LARGE}（空にはできません）` };
     }
-    if (this.artifactRoom() < utf8Length(html)) {
+    if (this.artifactRoom() < size) {
       return { error: 'アーティファクトの保管がいっぱいです。管理者が不要なものを削除してください' };
     }
     const now = Date.now();

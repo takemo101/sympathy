@@ -1,8 +1,9 @@
 // 入力欄の添付。選んだファイルは送る直前に 1 つずつ上げ、フォームには ID だけを載せる
+import { FILE_SIZE } from '../../../shared/limit-text.ts';
 import { LIMITS } from '../../../shared/protocol.ts';
 import { formatSize } from '../format.ts';
-import { el } from './dom.ts';
-import { uploadFile } from './upload.ts';
+import { el, say } from './dom.ts';
+import { UPLOAD_FAILED, uploadFile } from './upload.ts';
 
 export interface Attachments {
   /** まだ上げていないファイルがある */
@@ -20,10 +21,6 @@ export function attachments(form: HTMLFormElement): Attachments {
   const note = form.querySelector('.note') as HTMLElement;
   const submit = form.querySelector('button[type="submit"]') as HTMLButtonElement;
   const picked = new Map<HTMLLIElement, File>();
-  const say = (text: string) => {
-    note.textContent = text;
-    note.hidden = text === '';
-  };
   const label = (file: File): HTMLElement[] => [el('span', '', file.name), el('small', 'muted', formatSize(file.size))];
 
   const add = (file: File) => {
@@ -34,7 +31,7 @@ export function attachments(form: HTMLFormElement): Attachments {
     remove.addEventListener('click', () => {
       picked.delete(item);
       item.remove();
-      say('');
+      say(note, '');
     });
     item.append(...label(file), remove);
     list.append(item);
@@ -44,11 +41,11 @@ export function attachments(form: HTMLFormElement): Attachments {
   const addAll = (files: Iterable<File>) => {
     // 送っている間は増やさない
     if (input.disabled) return;
-    say('');
+    say(note, '');
     for (const file of files) {
-      if (file.size > LIMITS.file) say(`${file.name} は大きすぎます（1 つ ${LIMITS.file / 1024 / 1024}MB まで）`);
+      if (file.size > LIMITS.file) say(note, `${file.name} は大きすぎます（1 つ ${FILE_SIZE} まで）`);
       else if (picked.size + list.querySelectorAll('input:checked').length >= LIMITS.files) {
-        say(`添付は ${LIMITS.files} 個までです`);
+        say(note, `添付は ${LIMITS.files} 個までです`);
       } else add(file);
     }
   };
@@ -87,19 +84,19 @@ export function attachments(form: HTMLFormElement): Attachments {
       const total = picked.size;
       try {
         for (const [item, file] of picked) {
-          say(`アップロード中（${total - picked.size + 1} / ${total}）`);
+          say(note, `アップロード中（${total - picked.size + 1} / ${total}）`);
           const result = await uploadFile(file, file.name);
           if (result === null) return false;
           if ('error' in result) {
-            say(`${file.name}：${result.error}`);
+            say(note, `${file.name}：${result.error}`);
             return false;
           }
           keep(item, file, result.id);
         }
-        say('');
+        say(note, '');
         return true;
       } catch {
-        say('アップロードできませんでした。通信を確かめて、もう一度送ってください');
+        say(note, UPLOAD_FAILED);
         return false;
       } finally {
         lock(false);

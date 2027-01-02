@@ -1,6 +1,7 @@
 // pi の RPC（`pi --mode rpc`：1 行 1 つの JSON の命令・応答・出来事）と ACP の訳し役。接続（connection.ts）と会話（session.ts）は、
 // 相手が pi でも ACP のまま。pi には ACP も道具の前の確認も無いので、起動のたびに小さな拡張を読ませる：
-//   sympathy の道具（`sympathy mcp` の tools/list のまま）を足し、ほかのすべての道具の前に confirm を出す → ここで ACP の確認に訳す。
+//   拡張（pi-extension.ts）が sympathy の道具（`sympathy mcp` の tools/list のまま）を足し、ほかのすべての道具の前に
+//   confirm を出す → ここで ACP の確認に訳す。
 // rikai の app/src/server/acp/pi.ts を移したもの。
 
 import { randomUUID } from 'node:crypto';
@@ -9,91 +10,9 @@ import { join } from 'node:path';
 import { type Fields, isFields } from '../../../shared/json.ts';
 import { writePrivate } from '../files.ts';
 import { field, listField, parseJson, textField } from '../json.ts';
+import { AUTH_REQUIRED } from './connection.ts';
 import type { Bridge, Dialect, McpServer, Translated } from './dialect.ts';
-
-const GATE = 'sympathy-gate';
-const MCP_ENV = 'SYMPATHY_PI_MCP';
-
-/**
- * pi に読ませる拡張。確認を先に置き、命令 GATE は最後に足す：道具の一覧が取れずに終わると命令が現れず、
- * initialize が失敗する（確認の無い pi も、道具の無い pi も動かさない）
- */
-export const PI_EXTENSION = `import { spawn } from 'node:child_process';
-
-export default async function (pi) {
-  const spec = JSON.parse(process.env.${MCP_ENV});
-  // pi が動かすコマンドには渡さない
-  delete process.env.${MCP_ENV};
-  const own = new Set();
-  pi.on('tool_call', async (event, ctx) => {
-    if (own.has(event.toolName)) return;
-    let allowed = false;
-    try {
-      const detail = JSON.stringify({ id: event.toolCallId, input: event.input ?? {} });
-      allowed = await ctx.ui.confirm('${GATE}:' + event.toolName, detail);
-    } catch {
-      allowed = false;
-    }
-    if (allowed !== true) return { block: true, reason: 'sympathy: この操作は許可されていません' };
-  });
-
-  const env = Object.fromEntries(spec.env.map((e) => [e.name, e.value]));
-  const server = spawn(spec.command, spec.args, { env, stdio: ['pipe', 'pipe', 'ignore'] });
-  const waiting = new Map();
-  let sent = 0;
-  let rest = '';
-  let dead = null;
-  const fail = (why) => {
-    dead = new Error(why);
-    for (const w of waiting.values()) w.reject(dead);
-    waiting.clear();
-  };
-  server.on('error', (e) => fail('sympathy mcp: ' + e.message));
-  server.on('exit', () => fail('sympathy mcp が終了しました'));
-  server.stdin.on('error', (e) => fail('sympathy mcp: ' + e.message));
-  server.stdout.setEncoding('utf8');
-  server.stdout.on('data', (chunk) => {
-    const lines = (rest + chunk).split('\\n');
-    rest = lines.pop() ?? '';
-    for (const line of lines) {
-      if (line === '') continue;
-      const message = JSON.parse(line);
-      const w = waiting.get(message.id);
-      if (!w) continue;
-      waiting.delete(message.id);
-      if (message.result) w.resolve(message.result);
-      else w.reject(new Error(message.error?.message ?? 'sympathy mcp: エラー'));
-    }
-  });
-  const rpc = (method, params) => {
-    if (dead) return Promise.reject(dead);
-    const { promise, resolve, reject } = Promise.withResolvers();
-    const id = ++sent;
-    waiting.set(id, { resolve, reject });
-    server.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\\n');
-    return promise;
-  };
-
-  await rpc('initialize', { protocolVersion: '2025-06-18' });
-  for (const tool of (await rpc('tools/list', {})).tools) {
-    const name = 'sympathy_' + tool.name;
-    own.add(name);
-    pi.registerTool({
-      name,
-      label: name,
-      description: tool.description,
-      promptSnippet: tool.description,
-      parameters: tool.inputSchema,
-      async execute(_id, args) {
-        const r = await rpc('tools/call', { name: tool.name, arguments: args });
-        if (r.isError) throw new Error(r.content.map((c) => c.text).join('\\n'));
-        return { content: r.content, details: {} };
-      },
-    });
-  }
-  pi.registerCommand('${GATE}', { description: 'sympathy', handler: async () => {} });
-}
-`;
+import { GATE, MCP_ENV, PI_EXTENSION } from './pi-extension.ts';
 
 /** pi の組み込みの道具 → ACP の種類（ほかは other ＝ read では断る） */
 function kindOf(name: string): string {
@@ -147,7 +66,7 @@ export function piDialect(): Dialect {
   const reply = (id: unknown, result: Fields): Translated => toClient({ id, result });
   const fail = (id: unknown, message: string): Translated => {
     // 鍵・ログインの無いときの pi の文
-    const code = /no api key|not logged in|\/login|unauthorized|\b401\b/i.test(message) ? -32000 : -32603;
+    const code = /no api key|not logged in|\/login|unauthorized|\b401\b/i.test(message) ? AUTH_REQUIRED : -32603;
     return toClient({ id, error: { code, message: message === '' ? 'pi がエラーを返しました' : message } });
   };
   const update = (value: Fields): Translated =>

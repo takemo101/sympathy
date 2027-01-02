@@ -1,4 +1,4 @@
-import { OWNER } from '../../../shared/protocol.ts';
+import { type Access, OWNER } from '../../../shared/protocol.ts';
 import type { MessageState } from '../store-types.ts';
 
 /** 日本時間の `YYYY-MM-DD HH:MM:SS`。夏時間がないので、9 時間ずらすだけでよい */
@@ -53,6 +53,9 @@ export function duration(ms: number): string {
   if (seconds < 3600) return `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
   return `${Math.floor(seconds / 3600)} 時間 ${Math.floor((seconds % 3600) / 60)} 分`;
 }
+
+/** プロジェクトの権限の呼び方 */
+export const ACCESS: Record<Access, string> = { write: '読み書き', read: '読み取り' };
 
 export const STATE: Record<MessageState, { label: string; tone: string }> = {
   queued: { label: '待機中', tone: 'warn' },

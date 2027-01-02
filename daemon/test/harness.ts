@@ -173,3 +173,16 @@ export async function makeWorld(extraEnv: Record<string, string> = {}): Promise<
     },
   };
 }
+
+/** テストがよく使う読み方。`World` はテストごとに作り直すので、呼ぶたびに取る */
+export function worldHelpers(world: () => World) {
+  return {
+    /** その依頼の `done` が、ハブに届くのを待つ */
+    done: (id: string) => world().hub.waitFor('done', (f) => f.id === id),
+    /** 偽のエージェントが記録した、その method の呼び出し */
+    methods: (method: string) =>
+      world()
+        .agentLog()
+        .filter((e) => e.method === method),
+  };
+}
