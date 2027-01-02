@@ -3,10 +3,16 @@
 ## 構成と依存
 
 - 言語は TypeScript（strict）。`any`・`@ts-ignore` を使わない。整形と Lint は biome。
-- 実行時の依存は、ハブの Worker が Hono だけ、常駐と `shared/` はなし。画面のスクリプトは `marked`・`dompurify`・`mermaid` を `hub/public/` にまとめて配る（生成物はコミットしない）。足すときは、理由・ライセンス・大きさ（常駐なら scriptc で通るか）を確かめる。
+- 実行時の依存は、ハブの Worker が Hono だけ、常駐と `shared/` はなし。画面は React・react-router・shadcn/ui（radix）・lucide と、本文の表示の `marked`・`dompurify`・`highlight.js`・`mermaid` を `hub/public/` にまとめて配る（生成物はコミットしない）。足すときは、理由・ライセンス・大きさ（常駐なら scriptc で通るか）を確かめる。
 - `daemon/` と `shared/` は、Node.js でそのまま実行できる書き方にする：型だけの構文（`enum`・parameter properties などを使わない）、相対 import は `.ts` 拡張子つき、Node の組み込みは名前つき import。
 - scriptc の制約（ADR-0003）：default import を使わない。`child.stdin` などは型を絞ってから使う。組み込みの `WebSocket` は使わない（[ADR-0009](decisions/0009-own-websocket-client.md)）。オブジェクトでない値の分割代入を避ける。詰まったら、同じ意味の単純な書き方にする。
 - **偽の相手だけで通信を合格にしない。** 実物の workerd のハブとコンパイル済みのバイナリをつなぐテスト（`daemon/test/real-hub.test.ts`）を通す。
+
+## 画面
+
+- 部品は `components/ui/`（shadcn）と共通の部品（`components/`）を使う。似た部品を足す前に、あるものを広げる。
+- 大きさ・角・余白は Tailwind の段階だけを使い、`text-[13px]` などの任意の値は足さない（shadcn の部品の中はそのまま）。色は `styles.css` の変数を使う。
+- 操作の後は画面を読み直さず、`useAction` で値を読み直す。
 
 ## 型と境界
 

@@ -165,7 +165,7 @@ describe('compiled daemons against the real hub', () => {
 
   it('creates a workspace and posts into its session from the command line, once the owner allows it', async () => {
     expect((await a.cli(['workspace', 'create', '端末から'])).stderr).toContain('許可する必要があります');
-    await hub.admin('/admin/machines/mac1/manage', { manage: 'on' });
+    await hub.admin('/admin/api/machines/mac1/manage', { manage: 'on' });
     const workspace = (await output(a, ['workspace', 'create', '端末から'])).trim();
     expect((await a.cli(['workspace', 'add', workspace, 'mac2/api'])).code).toBe(0);
     expect((await a.cli(['workspace', 'update', workspace, '--instructions', '-'], '丁寧に\n')).code).toBe(0);
@@ -183,12 +183,12 @@ describe('compiled daemons against the real hub', () => {
     ]);
     const sent = await a.cli(['send', 'mac2/api', '@say 受けた', '--session', session, '--wait']);
     expect(sent).toMatchObject({ code: 0, stdout: '受けた\n' });
-    const page = await (await hub.admin(`/admin/chat/${workspace}/${session}`)).text();
+    const page = await (await hub.admin(`/admin/api/chat/${workspace}/${session}`)).text();
     expect(page).toContain('受けた');
   });
 
   it('shares a versioned file: put from the command line, referenced by #name, and saved back by the agent', async () => {
-    await hub.admin('/admin/machines/mac1/manage', { manage: 'on' });
+    await hub.admin('/admin/api/machines/mac1/manage', { manage: 'on' });
     const workspace = (await output(a, ['workspace', 'create', '共有'])).trim();
     expect((await a.cli(['workspace', 'add', workspace, 'mac2/api'])).code).toBe(0);
     const session = (await output(a, ['session', 'create', workspace])).trim();
@@ -222,8 +222,8 @@ describe('compiled daemons against the real hub', () => {
   });
 
   it('operates the hub like the screen with an admin key, until the key is revoked or the hub changes', async () => {
-    const page = await (await hub.admin('/admin/admin-keys', { name: 'mac1' })).text();
-    const key = /<pre class="secret"[^>]*>(syad_[^<]+)<\/pre>/.exec(page)?.[1] ?? '';
+    const issued = (await (await hub.admin('/admin/api/admin-keys', { name: 'mac1' })).json()) as { key: string };
+    const key = issued.key;
     expect((await a.cli(['admin', 'status'])).stderr).toContain('管理者の鍵がありません');
     expect((await a.cli(['admin', 'key'], `${key}\n`)).code).toBe(0);
 
@@ -262,8 +262,8 @@ describe('compiled daemons against the real hub', () => {
     expect((await hub.request('/v1/workspaces', { headers: { Authorization: `Bearer ${key}` } })).status).toBe(401);
 
     // 取り消すと、使えない
-    const id = /\/admin\/admin-keys\/([0-9a-f]{64})/.exec(await (await hub.admin('/admin')).text())?.[1] ?? '';
-    await hub.admin(`/admin/admin-keys/${id}/delete`, {});
+    const data = (await (await hub.admin('/admin/api')).json()) as { overview: { adminKeys: { id: string }[] } };
+    await hub.admin(`/admin/api/admin-keys/${data.overview.adminKeys[0]?.id}/delete`, {});
     expect((await a.cli(['admin', 'status'])).stderr).toContain('管理者の鍵が無効です');
 
     // 別のハブに login すると、鍵は消える（新しい相手に送らない）
@@ -274,7 +274,7 @@ describe('compiled daemons against the real hub', () => {
   });
 
   it('gives a hand-run agent the same reach as the command line over MCP', async () => {
-    await hub.admin('/admin/machines/mac1/manage', { manage: 'on' });
+    await hub.admin('/admin/api/machines/mac1/manage', { manage: 'on' });
     const workspace = (await output(a, ['workspace', 'create', '手元'])).trim();
     /** `sympathy mcp --user` に道具を 1 つ呼ばせる */
     const tool = async (name: string, args: object): Promise<{ text: string; failed: boolean }> => {
@@ -363,7 +363,7 @@ describe('compiled daemons against the real hub', () => {
   });
 
   it('publishes a shared artifact from an agent and shares its state with the command line', async () => {
-    await hub.admin('/admin/machines/mac1/manage', { manage: 'on' });
+    await hub.admin('/admin/api/machines/mac1/manage', { manage: 'on' });
     const workspace = (await output(a, ['workspace', 'create', '共有'])).trim();
     await a.cli(['workspace', 'add', workspace, 'mac2/api']);
     const session = (await output(a, ['session', 'create', workspace])).trim();
@@ -434,7 +434,7 @@ describe('compiled daemons against the real hub', () => {
     const id = (await output(a, ['send', 'mac2/api', '@sleep 60000'])).trim();
     await appears(b, ['status'], `処理中 ${id}`);
     await expect.poll(() => prompts(b).length, { timeout: 20_000 }).toBe(1);
-    expect((await hub.admin(`/admin/messages/${id}/delete`, {})).status).toBe(303);
+    expect((await hub.admin(`/admin/api/messages/${id}/delete`, {})).status).toBe(200);
     await appears(b, ['status'], '待機');
     expect(b.agentLog().filter((e) => e.method === 'session/cancel')).toHaveLength(1);
     expect((await a.cli(['send', 'mac2/api', 'after', '--wait'])).stdout).toBe('ok: after\n');
@@ -444,7 +444,7 @@ describe('compiled daemons against the real hub', () => {
     const id = (await output(a, ['send', 'mac2/api', '@sleep 60000'])).trim();
     await appears(b, ['status'], `処理中 ${id}`);
     await expect.poll(() => prompts(b).length, { timeout: 20_000 }).toBe(1);
-    expect((await hub.admin('/admin/machines/mac1/revoke', {})).status).toBe(303);
+    expect((await hub.admin('/admin/api/machines/mac1/revoke', {})).status).toBe(200);
     await appears(b, ['status'], '待機');
     expect(b.agentLog().filter((e) => e.method === 'session/cancel')).toHaveLength(1);
     // 自分から終えるときは 0：launchd に起こし直させない
@@ -465,7 +465,7 @@ describe('compiled daemons against the real hub', () => {
     try {
       await c.project('lab');
       // 1 日を 0.5 秒にして、画面で 7 日ごと（3.5 秒）を選ぶ
-      await hub.admin(`/admin/machines/${added.name}/rotation`, { days: '7' });
+      await hub.admin(`/admin/api/machines/${added.name}/rotation`, { days: '7' });
       void c.startDaemon({ SYMPATHY_DAY_MS: '500' });
       await expect.poll(key, { timeout: 30_000, interval: 200 }).not.toBe(added.key);
       const rotated = key();
@@ -473,8 +473,8 @@ describe('compiled daemons against the real hub', () => {
       await appears(c, ['status'], '接続中');
       expect((await c.cli(['send', 'mac2/api', 'after rotation', '--wait'])).stdout).toBe('ok: after rotation\n');
 
-      const page = await (await hub.admin(`/admin/machines/${added.name}/rekey`, {})).text();
-      const reissued = /<pre class="secret"[^>]*>([^<]+)<\/pre>/.exec(page)?.[1] ?? '';
+      const rekeyed = await hub.admin(`/admin/api/machines/${added.name}/rekey`, {});
+      const reissued = ((await rekeyed.json()) as { key: string }).key;
       expect(reissued).not.toBe('');
       expect(await accepted(rotated)).toBe(false);
       await appears(c, ['status'], '接続していません');

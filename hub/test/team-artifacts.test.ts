@@ -1,7 +1,7 @@
 // 招待した人も使うハブ（F20）：共有アーティファクトを、誰が読み書きできて、何を許すか
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestHub } from './support.ts';
-import { type Access, AUDIENCE, idOf, linkOf, OWNER, startTeamHub, status, teamHelpers, text } from './team-support.ts';
+import { type Access, AUDIENCE, idOf, OWNER, startTeamHub, status, teamHelpers, text } from './team-support.ts';
 
 let access: Access;
 let hub: TestHub;
@@ -20,6 +20,26 @@ const { as, admin, machine, workspace } = teamHelpers(
 );
 
 describe('共有アーティファクト', () => {
+  /** 画面の値と操作の口。`path` は画面の URL */
+  const api = (path: string) => path.replace(/^\/admin/, '/admin/api');
+  const json = async (response: Promise<Response>): Promise<unknown> => (await response).json();
+  /** 追加・作成した先の URL。断られたら空 */
+  const toOf = async (response: Promise<Response>) => ((await json(response)) as { to?: string }).to ?? '';
+  const view = async (response: Promise<Response>) =>
+    (await json(response)) as {
+      versions: { version: number; by: string }[];
+      artifact: { network: number | null };
+      session: string | null;
+    };
+
+  /** 管理者が招待して、本人が申し込み、承認する */
+  async function join(email: string, workspacePath: string, name: string) {
+    const invited = await json(admin('/admin/api/people/invite', { workspace: idOf(workspacePath) }));
+    await as(email)(new URL((invited as { link: string }).link).pathname, { name });
+    const { invites } = (await json(admin('/admin/api/people'))) as { invites: { id: string; claim: unknown }[] };
+    await admin('/admin/api/people/approve', { invite: invites.find((i) => i.claim !== null)?.id ?? '' });
+  }
+
   /** 画面と同じ、HTML ファイルの追加 */
   const upload = (email: string, workspaceId: string, name: string, html: string, id = '') => {
     const form = new FormData();
@@ -27,7 +47,7 @@ describe('共有アーティファクト', () => {
     form.set('name', name);
     form.set('id', id);
     form.set('file', new File([html], 'app.html', { type: 'text/html' }));
-    return fetch(`${hub.origin}/admin/artifacts`, {
+    return fetch(`${hub.origin}/admin/api/artifacts`, {
       method: 'POST',
       redirect: 'manual',
       headers: { 'Cf-Access-Jwt-Assertion': access.token({ aud: [AUDIENCE], email }), Origin: hub.origin },
@@ -50,13 +70,9 @@ describe('共有アーティファクト', () => {
     const member = as(email);
     const joined = await workspace('作る');
     const closed = await workspace('よそ');
-    const link = linkOf(await text(admin('/admin/people/invite', { workspace: idOf(joined) })));
-    await member(link, { name: '作り手' });
-    const invite = /name="invite" value="([0-9a-f]+)"/.exec(await text(admin('/admin/people')))?.[1] ?? '';
-    await admin('/admin/people/approve', { invite });
+    await join(email, joined, '作り手');
 
-    const created = await upload(email, idOf(joined), '進捗', '<h1>v1</h1>');
-    const path = created.headers.get('Location') ?? '';
+    const path = await toOf(upload(email, idOf(joined), '進捗', '<h1>v1</h1>'));
     expect(path).toMatch(/^\/admin\/artifacts\//);
     expect((await upload(email, idOf(closed), 'x', '<p>x</p>')).status).toBe(404);
     await upload(OWNER, idOf(joined), '', '<h1>v2</h1>', idOf(path));
@@ -71,7 +87,9 @@ describe('共有アーティファクト', () => {
     expect(document).toContain('window.sympathy=');
     expect(document).toContain('<h1>v2</h1>');
     expect(await text(member(`${path}/frame?v=1`))).toContain('<h1>v1</h1>');
-    expect(await text(member(path))).toContain('版 2（管理者');
+    expect((await view(member(api(path)))).versions).toContainEqual(
+      expect.objectContaining({ version: 2, by: '管理者' }),
+    );
 
     expect((await write(email, path, 'task1', '{"done":true}')).status).toBe(200);
     expect((await write(OWNER, path, 'note', '"hi"')).status).toBe(200);
@@ -86,17 +104,22 @@ describe('共有アーティファクト', () => {
     expect(after.state).toEqual({ task1: { done: true } });
 
     // 招待されていないワークスペースのものは、見えも触れもしない
-    const other = (await upload(OWNER, idOf(closed), '内緒', '<p>secret</p>')).headers.get('Location') ?? '';
-    for (const p of [other, `${other}/frame`, `${other}/state`, `/admin/artifacts?workspace=${idOf(closed)}`]) {
+    const other = await toOf(upload(OWNER, idOf(closed), '内緒', '<p>secret</p>'));
+    for (const p of [
+      api(other),
+      `${other}/frame`,
+      `${other}/state`,
+      `/admin/api/artifacts?workspace=${idOf(closed)}`,
+    ]) {
       expect([p, await status(member(p))]).toEqual([p, 404]);
     }
     expect((await write(email, other, 'k', '1')).status).toBe(404);
-    expect(await status(member(`${path}/delete`, {}))).toBe(404);
+    expect(await status(member(`${api(path)}/delete`, {}))).toBe(404);
 
     // 端末：エージェントは参加しているセッションで、CLI は許可があるときに使える
     const device = await machine(email, 'maker-mac', 'app', 'outside');
-    await member(`${joined}/members`, { member: 'maker-mac/app' });
-    const session = idOf((await member(joined, {})).headers.get('Location') ?? '');
+    await member(`${api(joined)}/members`, { member: 'maker-mac/app' });
+    const session = idOf(await toOf(member(api(joined), {})));
     const call = (route: string, body?: object) =>
       fetch(`${hub.origin}/v1/artifacts${route}`, {
         method: body === undefined ? 'GET' : 'POST',
@@ -112,16 +135,16 @@ describe('共有アーティファクト', () => {
     expect((await call(`/${published.id}?session=${session}&project=outside`)).status).toBe(404);
     expect((await call(`/${idOf(other)}?${query}`)).status).toBe(404);
     expect((await call(`?workspace=${idOf(joined)}`)).status).toBe(404);
-    await member('/admin/machines/maker-mac/reach', { reach: 'on' });
+    await member('/admin/api/machines/maker-mac/reach', { reach: 'on' });
     expect((await call(`?workspace=${idOf(joined)}`)).status).toBe(200);
     expect((await call(`?workspace=${idOf(closed)}`)).status).toBe(404);
     expect((await call(`/${idOf(other)}`)).status).toBe(404);
 
     // 管理者は削除できる。ワークスペースを消すと、一緒に消える
-    expect(await status(admin(`${path}/delete`, {}))).toBe(303);
-    expect(await status(member(path))).toBe(404);
-    await admin(`${closed}/delete`, {});
-    expect(await status(admin(other))).toBe(404);
+    expect(await status(admin(`${api(path)}/delete`, {}))).toBe(200);
+    expect(await status(member(api(path)))).toBe(404);
+    await admin(`${api(closed)}/delete`, {});
+    expect(await status(admin(api(other)))).toBe(404);
   });
 
   /** 画面の橋渡しと同じ、JSON の要求 */
@@ -135,19 +158,15 @@ describe('共有アーティファクト', () => {
       },
       body: JSON.stringify(body),
     });
-  const json = async (response: Promise<Response>): Promise<unknown> => (await response).json();
 
   it('表は、ワークスペースを使える人が読み書きする', async () => {
     const email = 'table@example.com';
     const member = as(email);
     const joined = await workspace('表');
     const closed = await workspace('表のよそ');
-    const link = linkOf(await text(admin('/admin/people/invite', { workspace: idOf(joined) })));
-    await member(link, { name: '表の人' });
-    const page = await text(admin('/admin/people'));
-    await admin('/admin/people/approve', { invite: /name="invite" value="([0-9a-f]+)"/.exec(page)?.[1] ?? '' });
-    const path = (await upload(email, idOf(joined), '在庫', '<p>t</p>')).headers.get('Location') ?? '';
-    const other = (await upload(OWNER, idOf(closed), '内緒', '<p>s</p>')).headers.get('Location') ?? '';
+    await join(email, joined, '表の人');
+    const path = await toOf(upload(email, idOf(joined), '在庫', '<p>t</p>'));
+    const other = await toOf(upload(OWNER, idOf(closed), '内緒', '<p>s</p>'));
     const db = (request: object) => post(email, `${path}/db`, { collection: 'items', ...request });
 
     const revision = async () => ((await json(member(`${path}/state`))) as { revision: number }).revision;
@@ -193,31 +212,24 @@ describe('共有アーティファクト', () => {
     const email = 'net@example.com';
     const member = as(email);
     const joined = await workspace('通信');
-    const link = linkOf(await text(admin('/admin/people/invite', { workspace: idOf(joined) })));
-    await member(link, { name: '通信の人' });
-    const page = await text(admin('/admin/people'));
-    await admin('/admin/people/approve', { invite: /name="invite" value="([0-9a-f]+)"/.exec(page)?.[1] ?? '' });
-    const path = (await upload(email, idOf(joined), '天気', '<p>v1</p>')).headers.get('Location') ?? '';
+    await join(email, joined, '通信の人');
+    const path = await toOf(upload(email, idOf(joined), '天気', '<p>v1</p>'));
     const policy = async (v: number | null) =>
       (await member(`${path}/frame${v === null ? '' : `?v=${v}`}`)).headers.get('Content-Security-Policy') ?? '';
 
     expect(await policy(null)).toContain("default-src 'none'");
     expect(await policy(null)).not.toContain('https:');
     // 招待した人は、許可できない
-    expect(await status(member(`${path}/network`, { version: '1', allow: 'on' }))).toBe(404);
+    expect(await status(member(`${api(path)}/network`, { version: '1', allow: 'on' }))).toBe(404);
     expect(await status(member(`${path}/source?v=1`))).toBe(404);
     const source = await admin(`${path}/source?v=1`);
     expect(source.headers.get('Content-Type')).toContain('text/plain');
     expect(await source.text()).toBe('<p>v1</p>');
-    expect(await text(member(path))).not.toContain('外部通信を許可');
-    // 止められた時に出す帯は、許可していない版にだけある。招待した人には、許可のボタンを出さない
-    const banner = /<div class="blocked-notice".*?<\/div>/s;
-    expect(banner.exec(await text(member(path)))?.[0]).toContain('管理者に許可を依頼');
-    expect(banner.exec(await text(member(path)))?.[0]).not.toContain('popovertarget');
-    expect(banner.exec(await text(admin(path)))?.[0]).toContain('popovertarget="network"');
-    expect(await status(admin(`${path}/network`, { version: '9', allow: 'on' }))).toBe(404);
+    const network = async () => (await view(member(api(path)))).artifact.network;
+    expect(await network()).toBeNull();
+    expect(await status(admin(`${api(path)}/network`, { version: '9', allow: 'on' }))).toBe(404);
 
-    expect(await status(admin(`${path}/network`, { version: '1', allow: 'on' }))).toBe(303);
+    expect(await status(admin(`${api(path)}/network`, { version: '1', allow: 'on' }))).toBe(200);
     const allowed = await policy(1);
     expect(allowed).toContain('connect-src https:');
     expect(allowed).toContain("script-src 'unsafe-inline' https:");
@@ -225,15 +237,14 @@ describe('共有アーティファクト', () => {
     expect(allowed).toContain('sandbox allow-scripts allow-forms;');
     expect(allowed).toContain("form-action 'none'");
     expect(allowed).not.toContain('unsafe-eval');
-    expect(await text(member(path))).toContain('外部通信を許可中');
-    expect(await text(member(path))).not.toContain('data-blocked');
+    expect(await network()).toBe(1);
 
     // 新しい版には引き継がない
     await upload(email, idOf(joined), '', '<p>v2</p>', idOf(path));
     expect(await policy(null)).not.toContain('https:');
     expect(await policy(1)).toContain('connect-src https:');
 
-    await admin(`${path}/network`, { version: '1' });
+    await admin(`${api(path)}/network`, { version: '1' });
     expect(await policy(1)).not.toContain('https:');
   });
 
@@ -241,15 +252,12 @@ describe('共有アーティファクト', () => {
     const owner = await machine(OWNER, 'app-mac', 'app');
     const joined = await workspace('操作');
     const closed = await workspace('操作のよそ');
-    await admin(`${joined}/members`, { member: 'app-mac/app' });
+    await admin(`${api(joined)}/members`, { member: 'app-mac/app' });
     const email = 'actor@example.com';
     const member = as(email);
-    const link = linkOf(await text(admin('/admin/people/invite', { workspace: idOf(joined) })));
-    await member(link, { name: '操作する人' });
-    const page = await text(admin('/admin/people'));
-    await admin('/admin/people/approve', { invite: /name="invite" value="([0-9a-f]+)"/.exec(page)?.[1] ?? '' });
-    const path = (await upload(email, idOf(joined), '操作盤', '<p>v1</p>')).headers.get('Location') ?? '';
-    const other = (await upload(OWNER, idOf(closed), 'x', '<p>x</p>')).headers.get('Location') ?? '';
+    await join(email, joined, '操作する人');
+    const path = await toOf(upload(email, idOf(joined), '操作盤', '<p>v1</p>'));
+    const other = await toOf(upload(OWNER, idOf(closed), 'x', '<p>x</p>'));
     for (const route of ['errors', 'presence', 'send']) {
       expect([route, (await post(email, `${other}/${route}`, { client: 'c1', version: 1 })).status]).toEqual([
         route,
@@ -267,7 +275,7 @@ describe('共有アーティファクト', () => {
     expect(received).toMatchObject({ person: '操作する人', session: sent.session });
     expect(received.body).toBe('（アーティファクト「操作盤」版 1 から、本人が確かめて送った内容）\n調べて');
     // 次からの送信先の初期値は、いま送ったセッション
-    expect(await text(member(path))).toContain(`<option value="${sent.session}" selected="">`);
+    expect((await view(member(api(path)))).session).toBe(sent.session);
 
     // 画面で見えない文字と長い空白は、送る前に落とす
     await send({ to: ['app-mac/app'], session: sent.session, body: `a${'\n'.repeat(50)}b\u{E0041}\u200b\u2028c` });
@@ -277,7 +285,7 @@ describe('共有アーティファクト', () => {
     await post(email, `${path}/errors`, { version: 1, text: 'x is not defined (3 行目)' });
     await post(email, `${path}/errors`, { version: 1, text: 'x is not defined (3 行目)' });
     const device = await machine(email, 'actor-mac', 'app');
-    await member('/admin/machines/actor-mac/reach', { reach: 'on' });
+    await member('/admin/api/machines/actor-mac/reach', { reach: 'on' });
     const errors = async () =>
       (await fetch(`${hub.origin}/v1/artifacts/${idOf(path)}/errors`, {
         headers: { Authorization: `Bearer ${device.key}` },
@@ -304,20 +312,19 @@ describe('共有アーティファクト', () => {
   it('会話の HTML を、そのまま保存できる', async () => {
     const owner = await machine(OWNER, 'html-mac', 'app');
     const joined = await workspace('保存');
-    await admin(`${joined}/members`, { member: 'html-mac/app' });
-    const session = (await admin(joined, {})).headers.get('Location') ?? '';
-    await admin(session, { to: 'html-mac/app', body: '作って' });
+    await admin(`${api(joined)}/members`, { member: 'html-mac/app' });
+    const session = await toOf(admin(api(joined), {}));
+    await admin(api(session), { to: 'html-mac/app', body: '作って' });
     const asked = await owner.client.delivered();
     await owner.client.done(asked.id, true, 'できました\n\n```html\n<title>投票</title><button>はい</button>\n```\n');
-    const live = await text(admin(`${session}/live`));
-    const answer = [...live.matchAll(/data-id="([0-9a-f-]+)"/g)].at(-1)?.[1] ?? '';
-    const form = await text(admin(`/admin/artifacts/new?message=${answer}&n=0`));
-    expect(form).toContain('value="投票"');
-    const saved = await admin('/admin/artifacts/from-message', { message: answer, n: '0', name: '投票', id: '' });
-    expect(await text(admin(`${saved.headers.get('Location')}/frame`))).toContain('<button>はい</button>');
+    const live = (await json(admin(`${api(session)}/live`))) as { thread: { messages: { id: string }[] } };
+    const answer = live.thread.messages.findLast((m) => JSON.stringify(m).includes('```html'))?.id ?? '';
+    expect(await json(admin(`/admin/api/artifacts/new?message=${answer}&n=0`))).toMatchObject({ title: '投票' });
+    const form = { message: answer, n: '0', name: '投票', id: '' };
+    const saved = await toOf(admin('/admin/api/artifacts/from-message', form));
+    expect(await text(admin(`${saved}/frame`))).toContain('<button>はい</button>');
     // 会話から保存したアプリは、その会話へ送るのが初期値
-    const from = session.split('/').at(-1) ?? '';
-    expect(await text(admin(saved.headers.get('Location') ?? ''))).toContain(`<option value="${from}" selected="">`);
-    expect(await status(admin(`/admin/artifacts/new?message=${answer}&n=5`))).toBe(404);
+    expect((await view(admin(api(saved)))).session).toBe(session.split('/').at(-1));
+    expect(await status(admin(`/admin/api/artifacts/new?message=${answer}&n=5`))).toBe(404);
   });
 });

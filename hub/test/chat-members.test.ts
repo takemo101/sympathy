@@ -1,7 +1,7 @@
 // 参加する端末どうしの会話と、端末ごとの指示・権限・モデル、依頼の許可
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LIMITS } from '../../shared/protocol.ts';
-import { bodies, chatHelpers, next } from './chat-support.ts';
+import { api, bodies, chatHelpers, next } from './chat-support.ts';
 import { TestHub } from './support.ts';
 
 let hub: TestHub;
@@ -12,7 +12,7 @@ afterAll(async () => {
   await hub.close();
 });
 
-const { room, say, live, allow } = chatHelpers(() => hub);
+const { room, say, open, live, allow } = chatHelpers(() => hub);
 
 describe('端末どうしの会話（F15）', () => {
   it('許可がないセッションでは、send を断り、回答のメンションも届けない', async () => {
@@ -42,10 +42,10 @@ describe('端末どうしの会話（F15）', () => {
     expect(asked.history.map((h) => h.body)).toEqual(['ask lib']);
     expect(asked.talk).toEqual([app]);
     await outsider.client.peers();
-    const html = await live(path);
+    const said = bodies(await live(path));
     // 持ち主への回答と、届けた依頼は、1 つの発言。参加者でない相手は理由を出す
-    expect(bodies(html).filter((body) => body.startsWith(`@${lib}`))).toHaveLength(1);
-    expect(html).toContain(`${outsider.name}/ops：ワークスペースの参加者ではありません`);
+    expect(said.filter((body) => body.startsWith(`@${lib}`))).toHaveLength(1);
+    expect(said.join('\n')).toContain(`${outsider.name}/ops：ワークスペースの参加者ではありません`);
 
     await b.client.done(asked.message.id, true, `@${app} 確認しました`);
     const reply = await a.client.delivered();
@@ -81,14 +81,14 @@ describe('端末どうしの会話（F15）', () => {
     }
     await a.client.done(current.id, true, `@${lib} もう一度`);
     await b.client.peers();
-    expect(await live(path)).toContain(`受け渡しが上限（${LIMITS.hop} 段）を超えます`);
+    expect(bodies(await live(path)).join('\n')).toContain(`受け渡しが上限（${LIMITS.hop} 段）を超えます`);
   });
 });
 
 describe('ワークスペースの端末の振る舞い（F16）', () => {
   it('指示・役割・権限を宛先ごとに配り、参加者を編集しても残る。CLI の依頼には付かない', async () => {
     const { a, b, app, lib, ws, path } = await room();
-    const save = await hub.admin(`${ws}/rules`, [
+    const save = await hub.admin(`${api(ws)}/rules`, [
       ['common', '短く\r\n答える'],
       ['member', app],
       ['member', lib],
@@ -96,8 +96,8 @@ describe('ワークスペースの端末の振る舞い（F16）', () => {
       ['readOnly', lib],
       ['attach', app],
     ]);
-    expect(save.status).toBe(303);
-    await hub.admin(`${ws}/members`, [
+    expect(save.status).toBe(200);
+    await hub.admin(`${api(ws)}/members`, [
       ['member', app],
       ['member', lib],
     ]);
@@ -139,9 +139,9 @@ describe('モデルと思考の深さ（F17）', () => {
       },
     });
     await a.client.peers();
-    expect(await (await hub.admin(path)).text()).toContain('>Large</option>');
+    expect((await open(path)).current?.options[app]?.models.map((m) => m.name)).toEqual(['Small', 'Large']);
 
-    await hub.admin(`${ws}/rules`, [
+    await hub.admin(`${api(ws)}/rules`, [
       ['member', app],
       ['attach', app],
       [`model:${app}`, 'small'],
@@ -154,13 +154,13 @@ describe('モデルと思考の深さ（F17）', () => {
       return [rules?.model, rules?.effort];
     };
     expect(await asked()).toEqual(['small', 'low']);
-    await hub.admin(`${path}/models`, [
+    await hub.admin(`${api(path)}/models`, [
       ['member', app],
       [`model:${app}`, 'large'],
       [`effort:${app}`, ''],
     ]);
     expect(await asked()).toEqual(['large', 'low']);
-    await hub.admin(`${path}/models`, [
+    await hub.admin(`${api(path)}/models`, [
       ['member', app],
       [`model:${app}`, ''],
       [`effort:${app}`, ''],
@@ -183,7 +183,7 @@ describe('他の端末への依頼の許可', () => {
     await client.delivered();
     expect(await client.rejected('own', target, 'relay', local)).toBe('not_allowed');
 
-    await hub.admin(`/admin/machines/${thief.name}/reach`, { reach: 'on' });
+    await hub.admin(`/admin/api/machines/${thief.name}/reach`, { reach: 'on' });
     await client.request('@cli', target);
     await client.request('own', target, 'relay', local);
   });

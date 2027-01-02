@@ -24,10 +24,11 @@ graph TD
 | `hub/src/hub-*.ts` | 配達の規則：`delivery`（配る・終える・転送）・`sending`（受け付け）・`connections`。画面と端末の操作：`artifacts`・`files`・`shared`・`inbox`・`machines`・`people`・`workspaces`・`screens`。誰に何が見えるか・端末がどのワークスペースを使えるかは `visibility` だけが決め、依頼の連鎖と受信の上限は `limits` だけが持つ |
 | `hub/src/store-*.ts`・`chat.ts` ほか | 保管（表のまとまりごと。表の定義は、そのクラスが持つ）、ワークスペースと履歴 |
 | `hub/src/index.ts`・`*-http.ts`・`access.ts` | Worker の入口、端末の HTTP の口（機械のキーの認証と、値の読み取りは `http-common.ts`） |
-| `hub/src/view-kind.ts`・`csv.ts` | ファイルをどう見せるかの判定と、CSV の読み取り（F35）。画面は `admin/file-view-routes`・`file-viewer`・`attachment-views`、アプリからの共有ファイルは `admin/artifact-file-routes` と `client/artifact-files` |
+| `hub/src/view-kind.ts`・`csv.ts` | ファイルをどう見せるかの判定と、CSV の読み取り（F35）。値は `admin/api/files`、表示は `app/components/file-body`・`viewer`、アプリからの共有ファイルは `admin/artifact-file-routes` と `app/lib/artifact/files` |
 | `hub/src/format.ts` | サーバーの画面とブラウザで同じ表記（大きさ・経過・接続の状態） |
-| `hub/src/admin/` | 管理画面。`routes.tsx` は CSP・Origin の確認・ログインと経路の組み付けだけ。経路は `*-routes.tsx`（経路に共通の部品は `common`）、画面は `*-views.tsx`（チャットは `chat-*`：画面・右の欄・ダイアログ。アプリの枠と確認の画面は `artifact-app-views`）。外枠は `layout`・`modal`・`scope`、部品は `view-common`・`data-table`、URL は `paths`、フォームの値は `form`。CSS は `styles/`（`style.ts` が順に連結する。順番に意味がある） |
-| `hub/src/client/` | ブラウザで動くスクリプト（`hub/build.mjs` で `hub/public/` にまとめる）。チャットは `chat`（組み立てと読み直し）・`chat-log`（表示と末尾の追従）・`chat-form`（書きかけと送信）・`compose`（宛先）・`suggest`（候補）・`shared-chips`。管理画面への要求とログイン切れは `admin-fetch`、アプリの操作の確認は `artifact-confirm`（操作そのものは `artifact-actions`・`artifact-files`）、モーダルでの表示は `viewer-modal`、読み直しの前後のスクロールの位置は `keep-scroll` |
+| `hub/src/admin/` | 管理画面のサーバー側。`routes.tsx` は CSP・Origin の確認・ログインと経路の組み付け、残りのページの URL に同じアプリの HTML（`shell.tsx`）を返す。画面の値と操作は `api/`（`/admin/api`、1 画面群 1 ファイル）。ほかは、画面でない口（ファイル・本文の HTML の枠・アーティファクトの枠と橋渡し）と、ログイン・招待・知らせのサーバー側のページ |
+| `hub/src/api/` | `/admin/api` の応答の型（サーバーと画面の両方が読む） |
+| `hub/src/app/` | 管理画面の 1 ページのアプリ（React・react-router・Tailwind・shadcn/ui、ADR-0037）。`screens/` は画面ごとの経路、`components/` は部品（`components/ui/` は shadcn の部品）、`lib/` は API の呼び出し・共通のフック・アプリの橋渡し。見た目の決まりは `styles.css`。`hub/build.mjs` が esbuild と Tailwind で `hub/public/static/` を作る |
 | `daemon/src/daemon.ts` | 常駐の組み立て：設定、ハブとの接続、停止 |
 | `daemon/src/daemon-*.ts` | 状態の持ち主ごと：`delivery`（待ちの列・二度実行しない記録）・`turn`（1 回の処理。失敗の理由は `turn-failure.ts`）・`session-api`（エージェントのセッションの依頼をハブへ）・`sessions`（エージェントの会話）・`requests`（ハブへの問い合わせと返信待ち）・`ipc`（合言葉と経路）・`attachments`・`artifacts`・`shared`（共有ファイル）・`rotation`（キー） |
 | `daemon/src/cli.ts`・`cli-*.ts` | `cli.ts` は振り分けだけ。コマンドは `cli-<分野>.ts`、共通の部品は `cli-args`・`cli-io`・`cli-client`・`cli-usage`。受信箱・アーティファクト・共有ファイルの操作は `cli-*` が持ち、手元の MCP も使う |

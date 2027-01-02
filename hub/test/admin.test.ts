@@ -1,5 +1,8 @@
 import { generateSignedCookie } from 'hono/cookie';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { KeyIssued, OverviewData } from '../src/api/machines.ts';
+import type { MessageData, MessagesData } from '../src/api/messages.ts';
+import { jst } from '../src/format.ts';
 import { ADMIN_TOKEN, TestHub } from './support.ts';
 
 let hub: TestHub;
@@ -16,7 +19,9 @@ async function pair() {
   return { a, b, lib: `${b.name}/lib` };
 }
 
-const html = async (path: string): Promise<string> => (await hub.admin(path)).text();
+const json = async <T>(path: string): Promise<T> => (await hub.admin(path)).json() as Promise<T>;
+const overview = async () => (await json<OverviewData>('/admin/api')).overview;
+const listed = async () => (await json<MessagesData>('/admin/api/messages')).messages.map((m) => m.id);
 
 /** 別の接続元として送る（手元では CF-Connecting-IP をそのまま受ける） */
 const loginFrom = (ip: string, token: string) =>
@@ -40,14 +45,17 @@ describe('ログイン', () => {
       const res = await hub.request(path);
       expect([path, res.status, res.headers.get('Location')]).toEqual([path, 303, '/admin/login']);
       expect(await res.text()).not.toContain('confidential-body');
+      const value = await hub.request(path.replace('/admin', '/admin/api'));
+      expect([path, value.status]).toEqual([path, 401]);
+      expect(await value.text()).not.toContain('confidential-body');
     }
-    await hub.request('/admin/machines', { form: { name: 'intruder' } });
-    await hub.request(`/admin/machines/${b.name}/revoke`, { form: {} });
-    await hub.request(`/admin/messages/${id}/delete`, { form: {} });
-    const overview = await html('/admin');
-    expect(overview).not.toContain('intruder');
-    expect(overview).toContain(`href="/admin/machines/${b.name}"`);
-    expect((await hub.admin(`/admin/messages/${id}`)).status).toBe(200);
+    await hub.request('/admin/api/machines', { form: { name: 'intruder' } });
+    await hub.request(`/admin/api/machines/${b.name}/revoke`, { form: {} });
+    await hub.request(`/admin/api/messages/${id}/delete`, { form: {} });
+    const names = (await overview()).machines.map((m) => m.name);
+    expect(names).not.toContain('intruder');
+    expect(names).toContain(b.name);
+    expect((await hub.admin(`/admin/api/messages/${id}`)).status).toBe(200);
   });
 
   it('署名が違う Cookie と、期限が切れた Cookie は通さない', async () => {
@@ -121,9 +129,9 @@ describe('ログイン', () => {
     const cookie = await hub.login();
     const posts: [string, Record<string, string>][] = [
       ['/admin/login', { token: ADMIN_TOKEN }],
-      ['/admin/machines', { name: 'forged' }],
-      [`/admin/machines/${b.name}/revoke`, {}],
-      [`/admin/messages/${id}/delete`, {}],
+      ['/admin/api/machines', { name: 'forged' }],
+      [`/admin/api/machines/${b.name}/revoke`, {}],
+      [`/admin/api/messages/${id}/delete`, {}],
       ['/admin/logout', {}],
     ];
     for (const [path, form] of posts) {
@@ -133,8 +141,8 @@ describe('ログイン', () => {
         expect(res.headers.getSetCookie()).toEqual([]);
       }
     }
-    expect(await html('/admin')).not.toContain('forged');
-    expect((await hub.admin(`/admin/messages/${id}`)).status).toBe(200);
+    expect((await overview()).machines.map((m) => m.name)).not.toContain('forged');
+    expect((await hub.admin(`/admin/api/messages/${id}`)).status).toBe(200);
     await b.client.peers();
   });
 
@@ -145,13 +153,14 @@ describe('ログイン', () => {
       await hub.admin('/admin'),
       await hub.admin('/admin/messages'),
       await hub.admin('/admin/nothing'),
+      await hub.admin('/admin/api'),
     ];
     for (const res of responses) {
       const csp = res.headers.get('Content-Security-Policy') ?? '';
       expect(csp).toContain("default-src 'none'");
       expect(csp).toContain("frame-ancestors 'none'");
+      // `'unsafe-inline'` は図（Mermaid）の `style-src` だけ（ADR-0037）
       expect(csp).toContain("script-src 'self';");
-      expect(csp).not.toContain('unsafe-inline');
       expect(csp).not.toContain('unsafe-eval');
       expect(res.headers.get('Cache-Control')).toBe('no-store');
       expect(res.headers.get('X-Frame-Options')).toBe('DENY');
@@ -177,30 +186,38 @@ describe('ログイン', () => {
 describe('管理の操作', () => {
   it('機械のキーは追加の応答にだけ出し、保存はハッシュにする', async () => {
     const { name, key } = await hub.addMachine();
-    expect(await html('/admin')).not.toContain(key);
+    expect(JSON.stringify(await overview())).not.toContain(key);
     const storage = await hub.server.getWorker().getDurableObjectStorage('HUB', { name: 'hub' });
     expect(JSON.stringify(await storage.exec('SELECT * FROM machines'))).not.toContain(key);
     // 同じ名前で追加し直しても、キーは差し替わらない
-    expect((await hub.admin('/admin/machines', { name })).status).toBe(409);
+    const again = await hub.admin('/admin/api/machines', { name });
+    expect([again.status, await again.json()]).toEqual([
+      409,
+      { error: `名前 ${name} は使えません。別の名前にしてください。` },
+    ]);
     await hub.open(key);
-    expect((await hub.admin('/admin/machines', { name: 'Bad Name' })).status).toBe(400);
+    const bad = await hub.admin('/admin/api/machines', { name: 'Bad Name' });
+    expect([bad.status, await bad.json()]).toEqual([
+      400,
+      { error: '名前は半角の英小文字・数字・_・-（32 文字まで）にしてください。' },
+    ]);
   });
 
-  it('本文の HTML は文字として表示する', async () => {
+  it('本文は、書かれたまま値として返す（画面が文字として描く）', async () => {
     const { a, lib } = await pair();
     const id = await a.client.request('@cli', lib, '<script>alert("x")</script>');
-    const page = await html(`/admin/messages/${id}`);
-    expect(page).not.toContain('<script>');
-    expect(page).toContain('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
+    const res = await hub.admin(`/admin/api/messages/${id}`);
+    expect(res.headers.get('Content-Type')).toContain('application/json');
+    expect(((await res.json()) as MessageData).message.body).toBe('<script>alert("x")</script>');
   });
 
   it('保管中の依頼を削除すると、配られない', async () => {
     const { a, b, lib } = await pair();
     await b.client.disconnect();
     const id = await a.client.request('@cli', lib);
-    expect(await html('/admin/messages')).toContain(`/admin/messages/${id}`);
-    expect((await hub.admin(`/admin/messages/${id}/delete`, {})).status).toBe(303);
-    expect((await hub.admin(`/admin/messages/${id}`)).status).toBe(404);
+    expect(await listed()).toContain(id);
+    expect((await hub.admin(`/admin/api/messages/${id}/delete`, {})).status).toBe(200);
+    expect((await hub.admin(`/admin/api/messages/${id}`)).status).toBe(404);
     const client = await hub.open(b.key);
     await client.register(['lib']);
     await client.peers();
@@ -218,13 +235,13 @@ describe('管理の操作', () => {
     const fromRevoked = (await a.client.delivered()).id;
 
     // 確認の画面を開くだけでは失効しない
-    const settings = await (await hub.admin(`/admin/machines/${b.name}`)).text();
-    expect(settings).toContain(`/admin/machines/${b.name}/revoke`);
-    expect((await hub.admin(`/admin/machines/no-such-machine`)).status).toBe(404);
-    expect((await hub.admin(`/admin/machines/${b.name}/revoke`)).status).toBe(200);
+    expect((await hub.admin(`/admin/api/machines/${b.name}`)).status).toBe(200);
+    expect((await hub.admin(`/admin/api/machines/no-such-machine`)).status).toBe(404);
+    expect((await hub.admin(`/admin/api/machines/no-such-machine/revoke`)).status).toBe(404);
+    expect((await hub.admin(`/admin/api/machines/${b.name}/revoke`)).status).toBe(200);
     await b.client.peers();
 
-    expect((await hub.admin(`/admin/machines/${b.name}/revoke`, {})).status).toBe(303);
+    expect((await hub.admin(`/admin/api/machines/${b.name}/revoke`, {})).status).toBe(200);
     expect(await b.client.closed).toBe(4001);
     expect(await a.client.expect('cancel')).toEqual({ type: 'cancel', id: fromRevoked });
     for (const id of [running, queued]) {
@@ -233,8 +250,8 @@ describe('管理の操作', () => {
     expect((await a.client.peers()).map((p) => p.address)).not.toContain(lib);
     await a.client.done(fromRevoked, true, 'for the old machine');
 
-    const again = await hub.admin('/admin/machines', { name: b.name });
-    const key = /<pre class="secret"[^>]*>([^<]+)<\/pre>/.exec(await again.text())?.[1] ?? '';
+    const again = await hub.admin('/admin/api/machines', { name: b.name });
+    const { key } = (await again.json()) as KeyIssued;
     const client = await hub.open(key);
     await client.register(['lib']);
     await client.peers();
@@ -249,14 +266,14 @@ describe('管理の操作', () => {
     b.client.send({ type: 'start', id: running });
     await b.client.peers();
 
-    await hub.admin(`/admin/machines/${a.name}/revoke`, {});
+    await hub.admin(`/admin/api/machines/${a.name}/revoke`, {});
     const cancelled = [(await b.client.expect('cancel')).id, (await b.client.expect('cancel')).id];
     expect(cancelled.sort()).toEqual([running, waiting].sort());
-    for (const id of cancelled) expect((await hub.admin(`/admin/messages/${id}`)).status).toBe(404);
+    for (const id of cancelled) expect((await hub.admin(`/admin/api/messages/${id}`)).status).toBe(404);
 
     // 同じ名前で追加し直した機械に、前の機械の依頼の結果は渡らない
-    const again = await hub.admin('/admin/machines', { name: a.name });
-    const key = /<pre class="secret"[^>]*>([^<]+)<\/pre>/.exec(await again.text())?.[1] ?? '';
+    const again = await hub.admin('/admin/api/machines', { name: a.name });
+    const { key } = (await again.json()) as KeyIssued;
     const successor = await hub.open(key);
     await successor.register(['app']);
     await b.client.done(running, true, 'for the revoked machine');
@@ -273,9 +290,9 @@ describe('管理の操作', () => {
     b.client.send({ type: 'start', id: running });
     await b.client.peers();
 
-    await hub.admin(`/admin/messages/${finished}/delete`, {});
+    await hub.admin(`/admin/api/messages/${finished}/delete`, {});
     await b.client.peers();
-    await hub.admin(`/admin/messages/${running}/delete`, {});
+    await hub.admin(`/admin/api/messages/${running}/delete`, {});
     expect((await b.client.expect('cancel')).id).toBe(running);
   });
 
@@ -288,7 +305,7 @@ describe('管理の操作', () => {
     b.client.send({ type: 'start', id: kept });
     await b.client.done(finished);
     await b.client.disconnect();
-    await hub.admin(`/admin/messages/${deleted}/delete`, {});
+    await hub.admin(`/admin/api/messages/${deleted}/delete`, {});
 
     const client = await hub.open(b.key);
     // `finished` は done-ok を受け損ねた扱いで、まだ持っている
@@ -299,12 +316,8 @@ describe('管理の操作', () => {
     await client.peers();
   });
 
-  it('時刻は日本時間で表示する', async () => {
-    const { a, lib } = await pair();
-    const id = await a.client.request('@cli', lib);
-    const storage = await hub.server.getWorker().getDurableObjectStorage('HUB', { name: 'hub' });
-    await storage.exec('UPDATE messages SET created_at = ? WHERE id = ?', Date.UTC(2026, 0, 1, 20, 30, 5), id);
-    expect(await html(`/admin/messages/${id}`)).toContain('2026-01-02 05:30:05 JST');
+  it('時刻は日本時間で表示する', () => {
+    expect(jst(Date.UTC(2026, 0, 1, 20, 30, 5))).toBe('2026-01-02 05:30:05');
   });
 
   it('done になって 30 日を過ぎたメッセージは消し、未完了は残す', async () => {
@@ -322,7 +335,7 @@ describe('管理の操作', () => {
     await storage.exec('UPDATE messages SET done_at = ? WHERE id = ?', Date.now() - 29 * day, recent);
     await storage.exec('UPDATE messages SET created_at = ? WHERE id = ?', Date.now() - 31 * day, pending);
 
-    const list = await html('/admin/messages');
+    const list = await listed();
     expect(list).not.toContain(old);
     expect(list).toContain(recent);
     expect(list).toContain(pending);
@@ -334,6 +347,6 @@ describe('管理の操作', () => {
       'session-1',
       recent,
     );
-    expect(await html('/admin/messages')).toContain(recent);
+    expect(await listed()).toContain(recent);
   });
 });

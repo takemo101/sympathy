@@ -1,6 +1,8 @@
 // ファイルのビューア（F35）：種類の選び方、CSV の読み取り、権限、非信頼の中身の出し方
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FileViewData } from '../src/api/files.ts';
 import { CELLS_MAX, parseTable } from '../src/csv.ts';
+import type { PeopleList } from '../src/hub-types.ts';
 import { opensViewer, VIEW_LIMIT, viewKind } from '../src/view-kind.ts';
 import { startFakeAccess } from './fake-access.ts';
 import { ADMIN_TOKEN, TestHub } from './support.ts';
@@ -47,7 +49,8 @@ async function upload(name: string, body: string | Uint8Array<ArrayBuffer>): Pro
   return ((await res.json()) as { id: string }).id;
 }
 
-const page = async (id: string) => (await admin(`/admin/files/${id}/view`)).text();
+const view = async (id: string) =>
+  ((await (await admin(`/admin/api/files/${id}/view`)).json()) as FileViewData).content;
 const HOSTILE = '<script>alert(1)</script><img src=x onerror=alert(2)>';
 
 describe('種類の選び方', () => {
@@ -90,21 +93,29 @@ describe('表の大きさ', () => {
 });
 
 describe('画面', () => {
-  it('文字・Markdown・CSV の中身は、エスケープして出す', async () => {
-    for (const name of ['x.txt', 'x.md', 'x.csv']) {
-      const html = await page(await upload(name, HOSTILE));
-      expect([name, html.includes('<script>alert'), html.includes('<img src=x')]).toEqual([name, false, false]);
-      expect(html).toContain('&lt;script&gt;alert(1)');
-    }
+  it('文字・Markdown・CSV は中身を値で返し、画面の CSP は緩めない', async () => {
+    expect(await view(await upload('x.txt', HOSTILE))).toEqual({
+      kind: 'text',
+      language: 'txt',
+      text: HOSTILE,
+      lossy: false,
+    });
+    expect(await view(await upload('x.md', HOSTILE))).toEqual({ kind: 'markdown', text: HOSTILE, lossy: false });
+    expect(await view(await upload('x.csv', 'a,b'))).toEqual({
+      kind: 'table',
+      rows: [['a', 'b']],
+      truncated: false,
+      lossy: false,
+    });
   });
 
   it('HTML は、隔離した枠の経路でだけ中身を配る', async () => {
     const id = await upload('x.html', HOSTILE);
+    expect(await view(id)).toEqual({ kind: 'html', lossy: false });
     const res = await admin(`/admin/files/${id}/view`);
-    const shown = await res.text();
-    expect(shown).not.toContain('alert(1)');
-    expect(shown).toContain(`<iframe sandbox="allow-scripts" src="/admin/files/${id}/frame"`);
-    expect(res.headers.get('Content-Security-Policy')).not.toContain('unsafe');
+    expect(await res.text()).not.toContain('alert(1)');
+    expect(res.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
+    expect(res.headers.get('Content-Security-Policy')).not.toContain("'unsafe-eval'");
     const frame = await admin(`/admin/files/${id}/frame`);
     expect(frame.headers.get('Content-Security-Policy')).toMatch(/^sandbox allow-scripts; default-src 'none';/);
     expect(await frame.text()).toBe(HOSTILE);
@@ -122,31 +133,18 @@ describe('画面', () => {
     expect((await admin(`/admin/files/${await upload('y.txt', HOSTILE)}/frame`)).status).toBe(404);
   });
 
-  it('モーダル用の表示だけを、同じ画面の中の枠に入れられる', async () => {
-    const id = await upload('e.md', HOSTILE);
-    const page = await admin(`/admin/files/${id}/view`);
-    const embed = await admin(`/admin/files/${id}/view?embed=1`);
-    expect(page.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
-    expect(embed.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'self'");
-    expect(embed.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
-    const html = await embed.text();
-    expect(html).not.toContain('<script>alert');
-    expect(html).not.toContain('class="side"');
-  });
-
   it('UTF-8 でない文字は置き換えて知らせ、上限を超える文字のファイルは出さない', async () => {
-    const broken = await page(await upload('sjis.txt', new Uint8Array([0x61, 0x82, 0xa0, 0x62])));
-    expect(broken).toContain('UTF-8 として読めない箇所');
-    const big = await page(await upload('big.txt', 'z'.repeat(VIEW_LIMIT + 1)));
-    expect(big).not.toContain('zzzz');
-    expect(big).toContain('ダウンロードしてください');
+    expect(await view(await upload('sjis.txt', new Uint8Array([0x61, 0x82, 0xa0, 0x62])))).toMatchObject({
+      lossy: true,
+    });
+    expect(await view(await upload('big.txt', 'z'.repeat(VIEW_LIMIT + 1)))).toEqual({ kind: 'too-large' });
   });
 
   it('PDF を画面で開くと、間にページを挟まず、PDF の表示へ移す', async () => {
     const id = await upload('p.pdf', '%PDF-1.4');
     const res = await admin(`/admin/files/${id}/view`);
     expect([res.status, res.headers.get('Location')]).toEqual([303, `/admin/files/${id}/pdf`]);
-    expect((await admin(`/admin/files/${id}/view?embed=1`)).status).toBe(200);
+    expect(await view(id)).toEqual({ kind: 'pdf' });
   });
 
   it('PDF は、PDF の表示の経路でだけ inline にする', async () => {
@@ -159,33 +157,40 @@ describe('画面', () => {
   });
 
   it('参加していないワークスペースのファイルは、招待した人には画面も枠も PDF も 404', async () => {
-    const workspace = async (name: string) => (await admin('/admin/chat', { name })).headers.get('Location') ?? '';
+    const workspace = async (name: string) =>
+      ((await (await admin('/admin/api/chat', { name })).json()) as { to?: string }).to ?? '';
     const joined = await workspace('joined');
     const closed = await workspace('closed');
     const idOf = (path: string) => path.split('/').at(-1) ?? '';
     const guest = as(GUEST);
-    const invited = await (await admin('/admin/people/invite', { workspace: idOf(joined) })).text();
-    await guest(/\/admin\/invite\/[A-Za-z0-9_-]+/.exec(invited)?.[0] ?? '', { name: 'guest' });
-    const waiting = await (await admin('/admin/people')).text();
-    await admin('/admin/people/approve', { invite: /name="invite" value="([0-9a-f]+)"/.exec(waiting)?.[1] ?? '' });
+    const { link } = (await (await admin('/admin/api/people/invite', { workspace: idOf(joined) })).json()) as {
+      link: string;
+    };
+    await guest(new URL(link, hub.origin).pathname, { name: 'guest' });
+    const { invites } = (await (await admin('/admin/api/people')).json()) as PeopleList;
+    await admin('/admin/api/people/approve', { invite: invites[0]?.id ?? '' });
 
     const share = async (at: string, name: string) => {
       const file = await upload(name, HOSTILE);
-      expect((await admin(`/admin/shared?workspace=${idOf(at)}`, { name, file, base: '' })).status).toBe(303);
+      expect((await admin(`/admin/api/shared?workspace=${idOf(at)}`, { name, file, base: '' })).status).toBe(200);
       return file;
     };
     const mine = await share(joined, 'mine.html');
-    for (const route of ['view', 'frame']) expect((await guest(`/admin/files/${mine}/${route}`)).status).toBe(200);
-    for (const [name, routes] of [
-      ['theirs.html', ['view', 'frame']],
-      ['theirs.pdf', ['view', 'pdf']],
+    for (const route of [`/admin/api/files/${mine}/view`, `/admin/files/${mine}/frame`]) {
+      expect((await guest(route)).status).toBe(200);
+    }
+    for (const [name, route] of [
+      ['theirs.html', 'frame'],
+      ['theirs.pdf', 'pdf'],
     ] as const) {
       const theirs = await share(closed, name);
-      for (const route of routes) {
-        const res = await guest(`/admin/files/${theirs}/${route}`);
-        expect([name, route, res.status]).toEqual([name, route, 404]);
+      for (const path of [`/admin/api/files/${theirs}/view`, `/admin/files/${theirs}/${route}`]) {
+        const res = await guest(path);
+        expect([name, path, res.status]).toEqual([name, path, 404]);
         expect(await res.text()).not.toContain('alert(1)');
       }
+      // 見られない PDF は、PDF の表示へも移さない（画面のアプリを返すだけ）
+      expect((await guest(`/admin/files/${theirs}/view`)).headers.get('Location')).toBeNull();
     }
   });
 });

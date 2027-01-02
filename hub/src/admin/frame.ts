@@ -39,7 +39,7 @@ export const FRAME_HEAD = `<!doctype html><meta charset="utf-8"><script>addEvent
 
 /**
  * アーティファクトの枠に足す `window.sympathy`（F21・F22・F25）。枠はハブと直接は話せないので、親の画面に頼む
- * （`client/artifact.ts`）。
+ * （`app/lib/artifact/bridge.ts`）。
  * - `state`：皆で共有する値。書いた値は、すぐ自分の画面に反映する
  * - `db.collection(名前)`：記録の表。`watch` は、誰かが変えるたびに取り直す
  * - `send`・`download`・`open`：親の画面が内容を見せて、本人が確かめてから行う

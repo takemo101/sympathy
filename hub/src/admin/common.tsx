@@ -2,42 +2,36 @@
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { LIMITS } from '../../../shared/protocol.ts';
-import { multiUser } from '../access.ts';
-import { type Env, hubOf } from '../env.ts';
-import { ADMIN, type Person } from '../people.ts';
+import type { Env } from '../env.ts';
+import type { Person } from '../people.ts';
+import { MISSING, missing } from './api/respond.ts';
 import { NoticePage } from './auth-views.tsx';
 
-/**
- * CSP は応答の種類で変える。`copy`：コピーのボタンだけ。`chat`：本文の描画と読み直し。
- * `files`：共有ファイルを上げる、
- * `view`・`markdown`：ファイルを見る画面（F35）、
- * `frame`：本文の HTML を動かす枠の文書、`file`：添えたファイル（どちらも画面の CSP は付けない）
- */
 export type AdminEnv = {
   Bindings: Env;
   Variables: {
-    nonce: string;
     token: string;
     /** 誰として操作するか（`ADMIN` は管理者）と、招待した人も使うハブでのログインのメールアドレス */
     person: Person;
     email: string | null;
-    page?: 'chat' | 'files' | 'view' | 'markdown' | 'frame' | 'file' | 'artifact';
-    /** モーダルの枠の中に出す画面（同じ画面の中でだけ枠に入れられる） */
-    embedded?: boolean;
+    /** 画面の CSP を付けない応答。`frame`：本文の HTML を動かす枠の文書、`file`：添えたファイル */
+    page?: 'frame' | 'file';
   };
 };
 
-export const notFound = (c: Context<AdminEnv>) =>
-  c.html(
-    <NoticePage nonce={c.get('nonce')} title="見つかりません" back="/admin">
-      対象は削除されたか、存在しません。
-    </NoticePage>,
-    404,
-  );
+/** 画面の値と操作の口（`/admin/api`）。断るときも JSON で返す */
+export const isApi = (c: Context<AdminEnv>): boolean =>
+  c.req.path === '/admin/api' || c.req.path.startsWith('/admin/api/');
 
-/** 操作の結果：できたら移す。対象がない・してはいけないなら、区別せずに 404 */
-export const redirectOr404 = (c: Context<AdminEnv>, done: boolean, to: string) =>
-  done ? c.redirect(to, 303) : notFound(c);
+export const notFound = (c: Context<AdminEnv>) =>
+  isApi(c)
+    ? missing(c)
+    : c.html(
+        <NoticePage title="見つかりません" back="/admin">
+          {MISSING}
+        </NoticePage>,
+        404,
+      );
 
 /** 枠の中で開くはずの応答を、直に開いた。`Sec-Fetch-Dest` を送らないブラウザは、そのまま通す */
 export const openedDirectly = (c: Context<AdminEnv>): boolean => {
@@ -64,11 +58,4 @@ export const framed = (c: Context<AdminEnv>, csp: string, html: string) => {
   c.header('Referrer-Policy', 'no-referrer');
   c.header('X-DNS-Prefetch-Control', 'off');
   return c.html(html);
-};
-
-/** どの画面にも要るもの：移動先と、見ている人 */
-export const shellOf = async (c: Context<AdminEnv>) => {
-  const person = c.get('person');
-  const viewer = { admin: person === ADMIN, team: multiUser(c.env), email: c.get('email') };
-  return { nonce: c.get('nonce'), nav: await hubOf(c.env).nav(person), viewer };
 };

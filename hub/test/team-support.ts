@@ -45,8 +45,8 @@ export function teamHelpers(hub: () => TestHub, access: () => Access) {
 
   /** その人の端末を足して、つなぐ */
   async function machine(email: string, name: string, ...projects: string[]) {
-    const page = await text(as(email)('/admin/machines', { name }));
-    const key = /<pre class="secret"[^>]*>([^<]+)<\/pre>/.exec(page)?.[1] ?? '';
+    const issued = (await (await as(email)('/admin/api/machines', { name })).json()) as { key?: string };
+    const key = issued.key ?? '';
     const client = hub().connect([SUBPROTOCOL, `${KEY_PREFIX}${key}`]);
     await client.opened;
     await client.register(projects);
@@ -54,7 +54,7 @@ export function teamHelpers(hub: () => TestHub, access: () => Access) {
   }
 
   async function workspace(name: string): Promise<string> {
-    return (await admin('/admin/chat', { name })).headers.get('Location') ?? '';
+    return ((await (await admin('/admin/api/chat', { name })).json()) as { to?: string }).to ?? '';
   }
 
   return { as, admin, machine, workspace };

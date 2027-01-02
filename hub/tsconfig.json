@@ -15,8 +15,9 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "paths": { "@/*": ["./src/app/*"] },
     "types": ["@cloudflare/workers-types", "node"]
   },
   "include": ["src", "test", "../shared"],
-  "exclude": ["src/client", "test/client"]
+  "exclude": ["src/app", "test/app"]
 }

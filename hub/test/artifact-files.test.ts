@@ -34,14 +34,14 @@ const post = (email: string, path: string, body: BodyInit) =>
 
 /** ワークスペースに、アーティファクトを 1 件 */
 async function room(name: string) {
-  const made = await post(OWNER, '/admin/chat', new URLSearchParams({ name }));
-  const workspace = made.headers.get('Location')?.split('/').at(-1) ?? '';
+  const made = await post(OWNER, '/admin/api/chat', new URLSearchParams({ name }));
+  const workspace = ((await made.json()) as { to: string }).to.split('/').at(-1) ?? '';
   const form = new FormData();
   form.set('workspace', workspace);
   form.set('name', 'app');
   form.set('file', new File(['<p>app</p>'], 'app.html', { type: 'text/html' }));
-  const path = (await post(OWNER, '/admin/artifacts', form)).headers.get('Location') ?? '';
-  return { workspace, files: `${path}/files` };
+  const added = (await (await post(OWNER, '/admin/api/artifacts', form)).json()) as { to: string };
+  return { workspace, files: `${added.to}/files` };
 }
 
 async function upload(email: string, name: string, content: BodyInit): Promise<string> {
@@ -64,12 +64,11 @@ describe('アーティファクトの共有ファイル', () => {
   it('使えるワークスペースのものだけを、招待した人も読み書きできる', async () => {
     const joined = await room('一緒');
     const closed = await room('よそ');
-    const invited = await post(OWNER, '/admin/people/invite', new URLSearchParams({ workspace: joined.workspace }));
-    const link = /\/admin\/invite\/[A-Za-z0-9_-]+/.exec(await invited.text())?.[0] ?? '';
-    await post(GUEST, link, new URLSearchParams({ name: '客' }));
-    const people = await (await get(OWNER, '/admin/people')).text();
-    const invite = /name="invite" value="([0-9a-f]+)"/.exec(people)?.[1] ?? '';
-    await post(OWNER, '/admin/people/approve', new URLSearchParams({ invite }));
+    const asked = new URLSearchParams({ workspace: joined.workspace });
+    const { link } = (await (await post(OWNER, '/admin/api/people/invite', asked)).json()) as { link: string };
+    await post(GUEST, new URL(link).pathname, new URLSearchParams({ name: '客' }));
+    const people = (await (await get(OWNER, '/admin/api/people')).json()) as { invites: { id: string }[] };
+    await post(OWNER, '/admin/api/people/approve', new URLSearchParams({ invite: people.invites[0]?.id ?? '' }));
     expect((await save(OWNER, closed.files, 'secret.csv', null)).status).toBe(200);
 
     expect(await save(GUEST, joined.files, 'data.csv', null, 'x,1')).toEqual({ status: 200, body: { version: 1 } });

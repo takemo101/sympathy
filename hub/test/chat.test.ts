@@ -1,8 +1,10 @@
 // 会話の画面からの指示：配達と回答、添える履歴、複数の宛先、セッションの名前
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LIMITS, OWNER, utf8Length } from '../../shared/protocol.ts';
+import { grouped } from '../src/app/components/chat/grouping.ts';
 import { titleFrom } from '../src/chat.ts';
-import { bodies, chatHelpers, next } from './chat-support.ts';
+import type { MessageSummary } from '../src/store-types.ts';
+import { api, bodies, chatHelpers, next } from './chat-support.ts';
 import { TestHub } from './support.ts';
 
 let hub: TestHub;
@@ -13,7 +15,7 @@ afterAll(async () => {
   await hub.close();
 });
 
-const { session, room, say, live, allow } = chatHelpers(() => hub);
+const { session, room, say, open, live, allow } = chatHelpers(() => hub);
 
 describe('画面からの指示', () => {
   it('@owner の依頼として宛先だけに配り、回答は配らずに画面に残す', async () => {
@@ -145,15 +147,18 @@ describe('履歴', () => {
     const reply = await a.client.delivered();
     await a.client.done(reply.id, true, 'ignored');
     // この端末から `@owner` 宛ての発言が増えていない
-    const list = await (await hub.admin('/admin/messages')).text();
-    expect(list).not.toContain(`${a.name}/@cli</td><td data-label="宛先">${OWNER}<`);
+    const res = await hub.admin('/admin/api/messages');
+    const { messages } = (await res.json()) as { messages: MessageSummary[] };
+    const parties = messages.map((m) => [m.from, m.to]);
+    expect(parties).toContainEqual([`${a.name}/@cli`, lib]);
+    expect(parties).not.toContainEqual([`${a.name}/@cli`, OWNER]);
     expect(bodies(await live(path))).toEqual(['unrelated']);
   });
 });
 
 describe('複数の宛先', () => {
   const toBoth = (path: string, a: string, b: string, body: string) =>
-    hub.admin(path, [
+    hub.admin(api(path), [
       ['to', a],
       ['to', b],
       ['body', body],
@@ -164,7 +169,7 @@ describe('複数の宛先', () => {
     await say(path, lib, 'earlier');
     await b.client.done((await b.client.delivered()).id, true, 'earlier answer');
 
-    expect((await toBoth(path, app, lib, 'both of you')).status).toBe(303);
+    expect((await toBoth(path, app, lib, 'both of you')).status).toBe(200);
     const first = await next(a.client);
     const second = await next(b.client);
     expect([first.message.to, first.also]).toEqual([app, [lib]]);
@@ -173,10 +178,8 @@ describe('複数の宛先', () => {
     expect(first.history.map((h) => h.body)).toEqual(['earlier', 'earlier answer']);
     expect(second.history).toEqual([]);
 
-    const html = await live(path);
-    expect(bodies(html).filter((body) => body === 'both of you')).toHaveLength(1);
-    expect(html).toContain(`→ ${app}`);
-    expect(html).toContain(`→ ${lib}`);
+    const joined = grouped((await live(path)).thread.messages).filter(([m]) => m.body === 'both of you');
+    expect(joined.map((group) => group.map((m) => m.toLabel))).toEqual([[app, lib]]);
     await a.client.done(first.message.id, true, '');
     await b.client.done(second.message.id, true, '');
   });
@@ -185,11 +188,11 @@ describe('複数の宛先', () => {
     const { b, lib, path } = await room();
     const outsider = await hub.machine('out');
     expect((await toBoth(path, lib, `${outsider.name}/out`, 'not-sent')).status).toBe(400);
-    expect((await hub.admin(path, [['body', 'nobody']])).status).toBe(400);
+    expect((await hub.admin(api(path), [['body', 'nobody']])).status).toBe(400);
     await b.client.peers();
-    expect(await live(path)).not.toContain('not-sent');
+    expect(bodies(await live(path))).toEqual([]);
 
-    expect((await toBoth(path, lib, lib, 'once')).status).toBe(303);
+    expect((await toBoth(path, lib, lib, 'once')).status).toBe(200);
     const delivered = await next(b.client);
     expect(delivered.also).toEqual([]);
     await b.client.peers();
@@ -198,11 +201,14 @@ describe('複数の宛先', () => {
 });
 
 describe('セッションの名前', () => {
-  const heading = async (path: string) => /<h1>([^<]*)<\/h1>/.exec(await (await hub.admin(path)).text())?.[1];
+  const heading = async (path: string) => {
+    const { current } = await open(path);
+    return current?.thread?.session.title ?? current?.workspace.name;
+  };
 
   it('名前なしで作ると、最初の指示から付き、後から変えられる', async () => {
     const { b, lib, ws } = await room();
-    const create = async () => (await hub.admin(ws, {})).headers.get('Location') ?? '';
+    const create = async () => ((await (await hub.admin(api(ws), {})).json()) as { to: string }).to;
     const path = await create();
     expect(await heading(path)).toBe('新しいセッション');
     // 何も送らないうちは、作り直しても増えない
@@ -216,12 +222,12 @@ describe('セッションの名前', () => {
     expect(await heading(path)).toBe('返金の不具合を直して');
     expect(await create()).not.toBe(path);
 
-    expect((await hub.admin(`${path}/title`, { name: '返金 v2' })).status).toBe(303);
+    expect((await hub.admin(`${api(path)}/title`, { name: '返金 v2' })).status).toBe(200);
     expect(await heading(path)).toBe('返金 v2');
-    expect((await hub.admin(`${path}/title`, { name: '  ' })).status).toBe(400);
-    expect((await hub.admin(`${ws}/title`, { name: '決済' })).status).toBe(303);
+    expect((await hub.admin(`${api(path)}/title`, { name: '  ' })).status).toBe(400);
+    expect((await hub.admin(`${api(ws)}/title`, { name: '決済' })).status).toBe(200);
     expect(await heading(ws)).toBe('決済');
-    expect((await hub.admin(`${ws}/nothing/title`, { name: 'x' })).status).toBe(404);
+    expect((await hub.admin(`${api(ws)}/nothing/title`, { name: 'x' })).status).toBe(404);
   });
 
   it('本文から名前を作る', () => {

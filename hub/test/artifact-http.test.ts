@@ -1,5 +1,7 @@
-// 端末の口のアーティファクト：元の版（`base`）の確かめと、削除で表の記録まで消えること
+// アーティファクトの口：画面の追加と橋渡しの断り、端末の元の版（`base`）の確かめ、削除で表の記録まで消えること
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ARTIFACT_TOO_LARGE } from '../../shared/limit-text.ts';
+import { LIMITS } from '../../shared/protocol.ts';
 import { TestHub } from './support.ts';
 
 let hub: TestHub;
@@ -13,7 +15,7 @@ afterAll(async () => {
 /** 許可のある端末と、1 件公開したワークスペース */
 async function published() {
   const device = await hub.machine('app');
-  const workspace = (await hub.admin('/admin/chat', { name: 'ws' })).headers.get('Location') ?? '';
+  const workspace = ((await (await hub.admin('/admin/api/chat', { name: 'ws' })).json()) as { to: string }).to;
   const call = async (route: string, body?: object) => {
     const res = await fetch(`${hub.origin}/v1/artifacts${route}`, {
       method: body === undefined ? 'GET' : 'POST',
@@ -53,11 +55,38 @@ describe('削除', () => {
     for (const { call, id } of [single, whole]) expect((await call(`/${id}/db`, { request: add })).status).toBe(200);
     expect(await rows(single.id)).toHaveLength(1);
 
-    expect((await hub.admin(`/admin/artifacts/${single.id}/delete`, {})).status).toBe(303);
+    expect((await hub.admin(`/admin/api/artifacts/${single.id}/delete`, {})).status).toBe(200);
     expect(await rows(single.id)).toHaveLength(0);
     expect(await rows(whole.id)).toHaveLength(1);
 
-    expect((await hub.admin(`${whole.workspace}/delete`, {})).status).toBe(303);
+    expect((await hub.admin(`/admin/api${whole.workspace.slice('/admin'.length)}/delete`, {})).status).toBe(200);
     expect(await rows(whole.id)).toHaveLength(0);
+  });
+});
+
+describe('画面からの追加と、アプリの橋渡し', () => {
+  const send = async (path: string, body: BodyInit) => {
+    const res = await fetch(`${hub.origin}${path}`, {
+      method: 'POST',
+      headers: { Origin: hub.origin, Cookie: await hub.login() },
+      body,
+    });
+    return [res.status, await res.json()];
+  };
+
+  it('ファイルを選ばない追加と、大きすぎる HTML は、理由を返して断る', async () => {
+    expect(await send('/admin/api/artifacts', new FormData())).toEqual([
+      400,
+      { error: 'HTML ファイルを選んでください' },
+    ]);
+    const big = new FormData();
+    big.set('file', new File(['x'.repeat(LIMITS.artifact + 20_000)], 'app.html'));
+    expect(await send('/admin/api/artifacts', big)).toEqual([413, { error: ARTIFACT_TOO_LARGE }]);
+  });
+
+  it('状態の書き込みは、大きすぎる本文を受け取らない', async () => {
+    const { id } = await published();
+    const body = JSON.stringify({ key: 'k', value: 'v'.repeat(LIMITS.appRequest) });
+    expect(await send(`/admin/artifacts/${id}/state`, body)).toEqual([413, { message: '要求が大きすぎます' }]);
   });
 });
