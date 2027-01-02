@@ -3,10 +3,22 @@
 
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readlinkSync,
+  readSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { isFileName, LIMITS } from '../../shared/protocol.ts';
-import { sandboxedReader } from './acp/sandbox.ts';
+import { readerRules, SANDBOX_EXEC } from './acp/seatbelt.ts';
 import { isSecretPath } from './acp/secrets.ts';
 import { IpcError } from './ipc.ts';
 import { isWithin } from './paths.ts';
@@ -51,44 +63,70 @@ export function checkAttachment(root: string, path: string): Attachment {
   return { file, name };
 }
 
-/** 開いたファイルの実の場所が、checkAttachment の通すものか。消された後のものは、名前が確かめられないので断る */
-function stillAttachable(root: string, opened: string): boolean {
-  const inside = relative(root, opened);
-  return (
-    inside !== '' &&
-    isWithin(root, opened) &&
-    !opened.endsWith(' (deleted)') &&
-    !inside.split('/').some((part) => part.toLowerCase() === '.git') &&
-    !isSecretPath(inside)
+/**
+ * Linux：1 回だけ開き、開いたものの実の場所と種類を確かめて、同じ記述子から読む。確認のあとで途中のリンクや
+ * 登録のフォルダが差し替えられても、確かめたものしか読まない
+ */
+function readOpened(root: string, file: string): Uint8Array<ArrayBuffer> {
+  const refused = new IpcError(
+    403,
+    `読めませんでした（添えてよいファイルでないか、読み取りの権限がありません）：${file}`,
   );
+  let fd: number;
+  try {
+    // 名前付きパイプに差し替えられても、開くところで止まらない
+    fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
+  } catch {
+    throw refused;
+  }
+  try {
+    const opened = readlinkSync(`/proc/self/fd/${String(fd)}`);
+    const inside = relative(root, opened);
+    // 消された後のもの（` (deleted)`）は、名前が確かめられない
+    const attachable =
+      inside !== '' &&
+      isWithin(root, opened) &&
+      !opened.endsWith(' (deleted)') &&
+      !inside.split('/').some((part) => part.toLowerCase() === '.git') &&
+      !isSecretPath(inside);
+    const info = fstatSync(fd);
+    if (!attachable || !info.isFile()) throw refused;
+    if (info.size > LIMITS.file) throw new IpcError(413, `${TOO_LARGE}：${file}`);
+    const bytes = new Uint8Array(info.size);
+    let read = 0;
+    while (read < bytes.length) {
+      const count = readSync(fd, bytes, read, bytes.length - read, read);
+      if (count === 0) break;
+      read += count;
+    }
+    return bytes.subarray(0, read);
+  } finally {
+    closeSync(fd);
+  }
 }
 
-/** 確かめたファイルの中身。指定の場所は、OS の制限の中の dd だけが読む */
+/** 確かめたファイルの中身。指定の場所は、macOS では OS の制限の中の dd だけが読む */
 export async function readAttachment(root: string, home: string, file: string): Promise<Uint8Array<ArrayBuffer>> {
+  if (process.platform !== 'darwin') return readOpened(root, file);
   const dir = join(home, 'outbox');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const copy = join(dir, randomBytes(12).toString('hex'));
   try {
     // 上限より 1 塊多く写して、大きすぎるものを見分ける
     const blocks = LIMITS.file / (1024 * 1024) + 1;
-    // Linux の制限は、いまあるものにだけ書ける場所を開けられる
-    writeFileSync(copy, '', { mode: 0o600 });
-    const reader = sandboxedReader(root, home, file, copy, blocks);
-    const child = spawn(reader.command, reader.args, { env: {}, stdio: ['pipe', 'pipe', 'ignore'] });
-    // 答える前に終わる子に書いても、全体を止めない
-    child.stdin.on('error', () => {});
-    if (reader.asks) {
-      let opened = '';
-      let answered = false;
-      child.stdout.setEncoding('utf8');
-      child.stdout.on('data', (chunk: string) => {
-        opened += chunk;
-        const end = opened.indexOf('\n');
-        if (answered || end < 0) return;
-        answered = true;
-        child.stdin.end(stillAttachable(root, opened.slice(0, end)) ? 'y\n' : 'n\n');
-      });
-    } else child.stdin.end();
+    const child = spawn(
+      SANDBOX_EXEC,
+      [
+        '-p',
+        readerRules(root, home, copy),
+        '/bin/dd',
+        `if=${file}`,
+        `of=${copy}`,
+        'bs=1048576',
+        `count=${String(blocks)}`,
+      ],
+      { env: {}, stdio: ['ignore', 'ignore', 'ignore'] },
+    );
     // 名前付きパイプに差し替えられると、開くところで止まる
     const timer = setTimeout(() => child.kill('SIGKILL'), COPY_MS);
     const { promise, resolve: exited } = Promise.withResolvers<number | null>();

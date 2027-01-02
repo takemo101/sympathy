@@ -14,7 +14,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Access } from '../../shared/protocol.ts';
-import { sandboxed, sandboxedReader } from '../src/acp/sandbox.ts';
+import { sandboxed } from '../src/acp/sandbox.ts';
 import type { SandboxSpec } from '../src/acp/spec.ts';
 import { readAttachment } from '../src/attachments.ts';
 
@@ -190,7 +190,11 @@ describe.skipIf(process.platform !== 'linux')('bubblewrap sandbox', () => {
     symlinkSync(join(root, 'node_modules/pkg/.env'), join(root, 'to-secret'));
     symlinkSync(join(root, '.git/config'), join(root, 'to-git'));
     expect(Buffer.from(await readAttachment(root, state, join(root, 'file.txt'))).toString()).toBe('original\n');
-    for (const name of ['to-system', 'to-state', 'to-secret', 'to-git', '.env', '.git/config'])
+    // 名前に改行のあるフォルダの中の `.git` も、全体の場所で確かめる
+    mkdirSync(join(root, 'odd\n/.git'), { recursive: true });
+    writeFileSync(join(root, 'odd\n/.git/config'), 'odd-secret\n');
+    symlinkSync(join(root, 'odd\n/.git/config'), join(root, 'to-odd'));
+    for (const name of ['to-system', 'to-state', 'to-secret', 'to-git', 'to-odd', '.env', '.git/config'])
       await expect(readAttachment(root, state, join(root, name)), name).rejects.toThrow('読めませんでした');
   });
 
@@ -209,10 +213,12 @@ describe.skipIf(process.platform !== 'linux')('bubblewrap sandbox', () => {
   });
 
   it('refuses projects whose mounts would cover the private ones, or hold an agent home', () => {
-    mkdirSync(join(home, '.local/share/opencode'), { recursive: true });
-    for (const covering of ['/tmp', '/run', '/proc', '/dev/shm', join(home, '.local/share')])
+    // 置き場がまだ無くても、後から作られる
+    for (const covering of ['/tmp', '/tmp/x', '/run', '/run/user', '/proc', '/dev/shm', join(home, '.local/share')])
       expect(() => sandboxed({ ...spec('write'), root: covering }, []), covering).toThrow();
     expect(() => sandboxed({ ...spec('read'), stateDirs: ['.claude/projects'] }, [])).toThrow();
+    symlinkSync('/run', join(home, '.to-run'));
+    expect(() => sandboxed({ ...spec('read'), stateDirs: ['.to-run'] }, [])).toThrow();
   });
 
   it('hides secrets inside git folders and guards a git folder named by a gitdir file', () => {
@@ -247,14 +253,5 @@ describe.skipIf(process.platform !== 'linux')('bubblewrap sandbox', () => {
     run('read', 'true');
     expect(existsSync(join(home, '.codex/ipc'))).toBe(true);
     expect(existsSync(join(home, '.omp/run'))).toBe(true);
-  });
-
-  it('reads nothing of an attachment until its real path is approved', () => {
-    const copy = join(state, 'copy');
-    writeFileSync(copy, '');
-    const reader = sandboxedReader(root, state, join(root, 'file.txt'), copy, 1);
-    const answered = spawnSync(reader.command, reader.args, { env: {}, input: 'n\n', encoding: 'utf8' });
-    expect(answered.stdout).toBe(`${join(root, 'file.txt')}\n`);
-    expect(readFileSync(copy, 'utf8')).toBe('');
   });
 });

@@ -43,6 +43,9 @@ describe('attaching project files', () => {
   });
   afterEach(() => rmSync(base, { recursive: true, force: true }));
 
+  /** 残った写し（Linux は写しを作らない） */
+  const copies = (): string[] => (existsSync(join(home, 'outbox')) ? readdirSync(join(home, 'outbox')) : []);
+
   const read = async (path: string): Promise<Buffer> =>
     Buffer.from(await readAttachment(root, home, checkAttachment(root, path).file));
 
@@ -50,7 +53,7 @@ describe('attaching project files', () => {
     expect(checkAttachment(root, 'out/video 1.mp4').name).toBe('video 1.mp4');
     expect(await read('out/video 1.mp4')).toEqual(BYTES);
     expect(await read(join(root, 'out/video 1.mp4'))).toEqual(BYTES);
-    expect(readdirSync(join(home, 'outbox'))).toEqual([]);
+    expect(copies()).toEqual([]);
   });
 
   it('refuses files outside the project, secrets, .git, links to them and non-files', () => {
@@ -92,7 +95,7 @@ describe('attaching project files', () => {
     rmSync(file);
     symlinkSync(join(base, target), file);
     await expect(readAttachment(root, home, file)).rejects.toThrow();
-    expect(readdirSync(join(home, 'outbox'))).toEqual([]);
+    expect(copies()).toEqual([]);
   });
 
   it('cannot read through a parent folder swapped for a link after the check', async () => {

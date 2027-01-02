@@ -3,12 +3,15 @@
 // まだ存在しない名前の作成は禁じられない（ADR-0035）。
 
 import {
+  closeSync,
+  constants,
   type Dirent,
+  fstatSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
-  readFileSync,
-  readlinkSync,
+  readSync,
   realpathSync,
   statSync,
 } from 'node:fs';
@@ -25,6 +28,8 @@ export const BWRAP = '/usr/bin/bwrap';
 const ISOLATE = ['--die-with-parent', '--new-session'];
 /** 専用の空のものにする。共有の場所のソケット（tmux・D-Bus・systemd・Docker）は、制限の外で動かす口になる */
 const PRIVATE_DIRS = ['/tmp', '/var/tmp', '/run'];
+/** 専用のマウント（proc・dev・sys） */
+const OWN_MOUNTS = ['/proc', '/dev', '/sys'];
 /** 画面・D-Bus・SSH エージェントにつなぐ手がかりは渡さない */
 const UNSET = [
   'DISPLAY',
@@ -78,6 +83,18 @@ interface Found {
   readonly gits: string[];
 }
 
+/** ふつうのファイルの、先頭の `max` バイトまで（調べた後に大きくされても、それ以上は読まない） */
+function head(path: string, max: number): string {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    if (!fstatSync(fd).isFile()) return '';
+    const buffer = Buffer.alloc(max);
+    return buffer.toString('utf8', 0, readSync(fd, buffer, 0, max, 0));
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /**
  * git のフォルダの、後から実行されるもの（config と hooks）。hooks は、無ければ作ってから守る（作らせないため）。
  * リンクや `gitdir:` の先がプロジェクトの外なら、読みも作りもしない（外は、もともと書けないか見えない）
@@ -90,8 +107,7 @@ function guardGit(root: string, path: string, found: Found, create: boolean): vo
     // `gitdir:` を書いたファイル（worktree・サブモジュール）は、指す先を替えさせず、指す先の git のフォルダも守る。
     // エージェントが書けるので、大きいものは読まない
     found.guarded.push(git);
-    if (info?.isFile() !== true || info.size > GITFILE_MAX) return;
-    const target = /^gitdir:[ \t]*(.+)$/m.exec(readFileSync(git, 'utf8'))?.[1];
+    const target = /^gitdir:[ \t]*(.+)$/m.exec(head(git, GITFILE_MAX))?.[1];
     if (target === undefined) return;
     const pointed = resolve(dirname(git), target.trim());
     // git のフォルダでないもの（別の `gitdir:` ファイルなど）はたどらない
@@ -192,13 +208,21 @@ function projectMounts(root: string, write: boolean): string[] {
   return [...mounts.keys()].sort((a, b) => a.length - b.length).flatMap((path) => mounts.get(path) ?? []);
 }
 
+/** 後から開けるマウントが、専用の場所（一時フォルダ・/run・/proc など）を覆わないことを確かめて返す */
+function exposed(path: string): string {
+  const target = real(path) ?? path;
+  if ([...PRIVATE_DIRS, ...OWN_MOUNTS].some((dir) => isWithin(dir, target) || isWithin(target, dir)))
+    throw new Error('エージェントの記録の場所が、一時フォルダや /run・/proc を指しています。リンクを確かめてください');
+  return path;
+}
+
 /** 自分の記録と認証。フォルダは作って開ける。ファイルは、いまある同じ頭のものだけ（差し替えの保存はできない） */
 function stateMounts(spec: SandboxSpec, home: string): string[] {
   const args: string[] = [];
   for (const dir of spec.stateDirs) {
     const path = join(home, dir);
     mkdirSync(path, { recursive: true });
-    const target = real(path) ?? path;
+    const target = exposed(real(path) ?? path);
     args.push('--bind', target, target);
     // 全部の会話を開くと、後から作られる会話のメモリを守れない
     if (dir === '.claude/projects')
@@ -217,24 +241,21 @@ function stateMounts(spec: SandboxSpec, home: string): string[] {
     const dir = join(home, dirname(file));
     for (const entry of entriesOf(dir)) {
       if (!entry.name.startsWith(basename(file)) || !(entry.isFile() || entry.isDirectory())) continue;
-      const path = join(dir, entry.name);
+      const path = exposed(join(dir, entry.name));
       args.push('--bind', path, path);
     }
   }
   return args;
 }
 
-/** 専用のマウントを後から覆う場所、覆われる場所 */
-const OWN_MOUNTS = ['/proc', '/dev', '/sys'];
-
 /** この制限で守れない登録先なら、その理由（`sympathy add` と、起こすときに確かめる） */
 export function unusableRoot(root: string, userHome: string): string | null {
-  // プロジェクトのマウントが専用の一時フォルダや /proc を覆うと、ホストのソケットやプロセスが見える
-  if ([...PRIVATE_DIRS, ...OWN_MOUNTS].some((dir) => isWithin(root, dir)) || OWN_MOUNTS.some((d) => isWithin(d, root)))
-    return '一時フォルダ（/tmp・/var/tmp・/run）を含むフォルダや、/proc・/dev・/sys の中は、Linux では使えません';
+  // プロジェクトのマウントが専用の一時フォルダや /proc を覆うか、その中のホストのものを戻すと、ソケットやプロセスが見える
+  if ([...PRIVATE_DIRS, ...OWN_MOUNTS].some((dir) => isWithin(root, dir) || isWithin(dir, root)))
+    return '/tmp・/var/tmp・/run・/proc・/dev・/sys の中や、それを含むフォルダは、Linux では使えません';
   const home = real(userHome) ?? userHome;
-  // 中の置き場を読み取り専用にすると、エージェント自身の記録が書けない
-  const places = [...AGENT_HOMES, ...AGENT_FILES].flatMap((place) => real(join(home, place)) ?? []);
+  // 中の置き場を読み取り専用にすると、エージェント自身の記録が書けない。まだ無い置き場も、後から作られる
+  const places = [...AGENT_HOMES, ...AGENT_FILES].map((place) => real(join(home, place)) ?? join(home, place));
   if (places.some((place) => isWithin(root, place)))
     return 'エージェントの置き場を含むフォルダは、Linux では使えません';
   return null;
@@ -285,21 +306,5 @@ export function bwrapArgs(spec: SandboxSpec, programs: readonly string[]): strin
   // `.local/share/keyrings` は Linux の鍵束
   for (const dir of [...CREDENTIAL_DIRS, ...DAEMON_DIRS, '.local/share/keyrings', '.Xauthority', '.ICEauthority'])
     mask(args, join(home, dir));
-  return args;
-}
-
-/** システムの実行に要る場所。`/bin` などがリンクのディストリビューションでは、リンクのまま作る */
-const SYSTEM_DIRS = ['/usr', '/bin', '/sbin', '/lib', '/lib64'];
-
-/** 添付を写し取る制限：システムとプロジェクトと写し先だけが見え、ネットワークはない */
-export function bwrapReaderArgs(root: string, destination: string): string[] {
-  const args = [...ISOLATE, '--unshare-all'];
-  for (const dir of SYSTEM_DIRS) {
-    const info = lstatSync(dir, { throwIfNoEntry: false });
-    if (info === undefined) continue;
-    if (info.isSymbolicLink()) args.push('--symlink', readlinkSync(dir), dir);
-    else args.push('--ro-bind', dir, dir);
-  }
-  args.push('--proc', '/proc', '--ro-bind', root, root, '--bind', destination, destination);
   return args;
 }

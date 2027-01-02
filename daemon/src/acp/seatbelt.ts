@@ -9,6 +9,8 @@ import { AGENT_FILES, AGENT_HOMES, CREDENTIAL_DIRS, DAEMON_DIRS, PROTECTED_NAME 
 import { isSecretPath, SECRET_DIR_NAMES, SECRET_GLOBS } from './secrets.ts';
 import { type SandboxSpec, sandboxable } from './spec.ts';
 
+export const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
+
 const quoted = (p: string): string => `"${p.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 /** `p` で始まる場所の正規表現。`rest` は、その続きの型 */
 const startsWith = (p: string, rest = ''): string => {
