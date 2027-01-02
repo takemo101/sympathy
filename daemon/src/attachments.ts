@@ -3,10 +3,10 @@
 
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { isFileName, LIMITS } from '../../shared/protocol.ts';
-import { readerRules, SANDBOX_EXEC } from './acp/sandbox.ts';
+import { sandboxedReader } from './acp/sandbox.ts';
 import { isSecretPath } from './acp/secrets.ts';
 import { IpcError } from './ipc.ts';
 import { isWithin } from './paths.ts';
@@ -51,7 +51,7 @@ export function checkAttachment(root: string, path: string): Attachment {
   return { file, name };
 }
 
-/** 確かめたファイルの中身。指定の場所は、readerRules の中の dd だけが読む */
+/** 確かめたファイルの中身。指定の場所は、OS の制限の中の dd だけが読む */
 export async function readAttachment(root: string, home: string, file: string): Promise<Uint8Array<ArrayBuffer>> {
   const dir = join(home, 'outbox');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -59,19 +59,16 @@ export async function readAttachment(root: string, home: string, file: string): 
   try {
     // 上限より 1 塊多く写して、大きすぎるものを見分ける
     const blocks = LIMITS.file / (1024 * 1024) + 1;
-    const child = spawn(
-      SANDBOX_EXEC,
-      [
-        '-p',
-        readerRules(root, home, copy),
-        '/bin/dd',
-        `if=${file}`,
-        `of=${copy}`,
-        'bs=1048576',
-        `count=${String(blocks)}`,
-      ],
-      { env: {}, stdio: ['ignore', 'ignore', 'ignore'] },
-    );
+    // Linux の制限は、いまあるものにだけ書ける場所を開けられる
+    writeFileSync(copy, '', { mode: 0o600 });
+    const reader = sandboxedReader(root, home, copy, [
+      '/bin/dd',
+      `if=${file}`,
+      `of=${copy}`,
+      'bs=1048576',
+      `count=${String(blocks)}`,
+    ]);
+    const child = spawn(reader.command, reader.args, { env: {}, stdio: ['ignore', 'ignore', 'ignore'] });
     // 名前付きパイプに差し替えられると、開くところで止まる
     const timer = setTimeout(() => child.kill('SIGKILL'), COPY_MS);
     const { promise, resolve: exited } = Promise.withResolvers<number | null>();

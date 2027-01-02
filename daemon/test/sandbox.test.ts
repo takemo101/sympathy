@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Access } from '../../shared/protocol.ts';
-import { SANDBOX_EXEC, sandboxRules } from '../src/acp/sandbox.ts';
+import { sandboxRules } from '../src/acp/seatbelt.ts';
 
 describe.skipIf(process.platform !== 'darwin')('sandbox rules', () => {
   let base: string;
@@ -54,7 +54,10 @@ describe.skipIf(process.platform !== 'darwin')('sandbox rules', () => {
       stateFiles: [],
       statePrefixes: [],
     });
-    const result = spawnSync(SANDBOX_EXEC, ['-p', rules, '/bin/sh', '-c', script], { cwd: root, encoding: 'utf8' });
+    const result = spawnSync('/usr/bin/sandbox-exec', ['-p', rules, '/bin/sh', '-c', script], {
+      cwd: root,
+      encoding: 'utf8',
+    });
     return { ok: result.status === 0, output: `${result.stdout}${result.stderr}` };
   };
 

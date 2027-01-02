@@ -19,7 +19,7 @@ esac
 exit 0
 `;
 
-describe.skipIf(process.platform !== 'darwin')('sympathy access setup', () => {
+describe('sympathy access setup', () => {
   let dir: string;
   let log: string;
   let server: Server;

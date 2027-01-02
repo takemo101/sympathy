@@ -22,7 +22,7 @@ import { pruneInbox } from '../src/received-files.ts';
 
 const BYTES = Buffer.from([0, 255, 10, 13, 128, 0, 7]);
 
-describe.skipIf(process.platform !== 'darwin')('attaching project files', () => {
+describe('attaching project files', () => {
   let base: string;
   let root: string;
   let home: string;

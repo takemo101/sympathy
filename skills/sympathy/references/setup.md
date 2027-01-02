@@ -1,6 +1,6 @@
 # 導入：CLI・端末の接続・常駐
 
-macOS だけで動く。全体の流れは、ハブを配備する（[deploy.md](deploy.md)、1 回だけ）→ 各 Mac で CLI を入れる → 端末を登録してログイン → プロジェクトを登録 → 常駐。
+macOS（Apple シリコン）と Linux（x64・arm64）で動く。全体の流れは、ハブを配備する（[deploy.md](deploy.md)、1 回だけ）→ 各 Mac で CLI を入れる → 端末を登録してログイン → プロジェクトを登録 → 常駐。
 
 ## CLI を入れる・更新する
 
@@ -9,7 +9,8 @@ curl -fsSL https://raw.githubusercontent.com/takemo101/sympathy/main/install.sh 
 ```
 
 - `~/.local/bin/sympathy` に入る（`PATH` に無ければ足す）。版の指定は `... | VERSION=v0.1.0 sh`。
-- 配布は Apple シリコン版だけ。Intel Mac は、リポジトリを取って `just install`（Node.js 24・pnpm・just が要る）。
+- Linux は先に `bubblewrap` を入れる（`sudo apt install bubblewrap`）。`write` の守りは macOS より弱い（新しい `.claude/`・`.git/hooks` を作れる）ので、利用者に伝える。
+- Intel Mac は、リポジトリを取って `just install`（Node.js 24・pnpm・just が要る）。
 - 更新は `sympathy update`（v0.1.1 までは同じ `curl` のコマンド）。**ハブを先に更新してから端末**（[deploy.md](deploy.md#更新)）。
   - `--check` は調べるだけ。`--version v0.1.2` で版を指定、`--no-restart` は常駐を起こし直さない。
   - 自動起動の常駐は、暇なら自動で起こし直す。処理中の依頼があれば起こし直さないので、終わったら `sympathy service restart`。
@@ -31,7 +32,7 @@ OS の制限・ハブへのログイン・常駐・エージェントと ACP ア
 sympathy login https://sympathy-hub.<サブドメイン>.workers.dev
 ```
 
-   キーをコピー済みで頼まれたら、`pbpaste | sympathy login <URL> && pbcopy </dev/null`。
+   キーをコピー済みで頼まれたら、macOS は `pbpaste | sympathy login <URL> && pbcopy </dev/null`（Linux は利用者が自分で貼る）。
 3. **claude を使う場合**：利用者が `claude setup-token` を実行し、出たトークンを `sympathy claude-token` に貼る（空で削除）。
 4. **Access のサービストークンで守るハブの場合**：利用者が `sympathy access-token` に `Client ID` と `Client Secret` を空白で区切って貼る（[deploy.md](deploy.md#端末の接続をサービストークンで守る)）。
 5. **エージェントの CLI** を入れてログインしておく（sympathy は取ってこない）。`claude` と `codex` は ACP アダプターも要る：
@@ -74,6 +75,8 @@ sympathy service status
 sympathy service restart
 sympathy service uninstall
 ```
+
+- Linux は systemd のユーザーサービス。ログインしていない間も動かすなら、利用者が `loginctl enable-linger` を実行する。
 
 - 登録する内容（`sympathy service plist`）には、実行したシェルの `PATH` と `SYMPATHY_HOME` が書き込まれる。エージェントのシェルが利用者の普段と違うときは、利用者に実行してもらう。`SYMPATHY_HOME` が意図せず設定されていないか確かめる。
 - `restart`・`uninstall`・登録し直しは、処理中の依頼があると断る。`--force` はその依頼を失敗にするので、利用者に確かめる。

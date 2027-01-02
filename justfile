@@ -25,6 +25,7 @@ uninstall:
     rm -f "{{ target }}"
     @echo "外しました：{{ target }}"
     @test ! -f "$HOME/Library/LaunchAgents/dev.sympathy.daemon.plist" || echo "launchd の登録が残っています：launchctl bootout gui/$(id -u)/dev.sympathy.daemon のあと、plist を消してください"
+    @test ! -f "$HOME/.config/systemd/user/sympathy.service" || echo "systemd の登録が残っています：systemctl --user disable --now sympathy のあと、~/.config/systemd/user/sympathy.service を消してください"
 
 # ハブを Cloudflare に配備する（初回も更新も。中身は `sympathy deploy`）
 deploy *args:

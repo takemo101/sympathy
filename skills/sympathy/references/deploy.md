@@ -30,7 +30,7 @@ sympathy deploy --dir ~/src/sympathy   # リポジトリの外から
 ```bash
 git pull && sympathy deploy
 curl -fsSL https://raw.githubusercontent.com/takemo101/sympathy/main/install.sh | sh   # 各 Mac
-launchctl kickstart -k gui/$(id -u)/dev.sympathy.daemon                               # 各 Mac
+sympathy service restart                                                              # 各端末（入れ直したあと。次からは sympathy update）
 ```
 
 保存データ・管理トークン・設定した値は残る。

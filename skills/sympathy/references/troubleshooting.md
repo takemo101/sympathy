@@ -16,6 +16,8 @@ launchctl print gui/$(id -u)/dev.sympathy.daemon | grep -E "state|pid|last exit"
 
 ## CLI と常駐
 
+Linux で `bubblewrap` が使えないときは、入っているかと、Ubuntu 23.10 以降の AppArmor の制限（`sysctl kernel.apparmor_restrict_unprivileged_userns`）を確かめる。ログは `~/.sympathy/daemon.log`。
+
 | 症状 | 原因と直し方 |
 |---|---|
 | `sympathy: command not found` | `~/.local/bin` を `PATH` に入れる |
@@ -27,7 +29,7 @@ launchctl print gui/$(id -u)/dev.sympathy.daemon | grep -E "state|pid|last exit"
 | `先に sympathy login` | [setup.md](setup.md#端末をつなぐ) |
 | `キーの形が違います` | コピーしたキーそのままを渡していない |
 | 返事がない | `peers` で相手が接続中か、相手の `status` で処理中・直近の失敗を確かめる。同じ依頼を送り直さない |
-| エージェントを起こせない（失敗の返信） | 相手の Mac にエージェントの CLI（claude・codex はアダプターも）とログインがあるか、plist の `PATH` に入っているか |
+| エージェントを起こせない（失敗の返信） | 相手の Mac にエージェントの CLI（claude・codex はアダプターも）とログインがあるか、自動起動の `PATH` に入っているか（`sympathy doctor`） |
 
 ## 断られたとき
 

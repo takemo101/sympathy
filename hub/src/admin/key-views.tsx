@@ -5,6 +5,16 @@ import { Page, type Shell } from './layout.tsx';
 import { Modal } from './modal.tsx';
 import { Short } from './view-common.tsx';
 
+/** コピーした鍵を、画面にも履歴にも残さずに `command` の標準入力へ渡す。Linux はクリップボードの道具が決まっていない */
+const PasteCommand = ({ command }: { command: string }) => (
+  <>
+    <p>macOS：</p>
+    <pre data-copy>{`pbpaste | ${command} && pbcopy </dev/null`}</pre>
+    <p>Linux：実行してから、鍵をコピーし直して貼り付け、Enter を押します（画面には出ません）。</p>
+    <pre data-copy>{`(read -rs KEY && echo "$KEY" | ${command})`}</pre>
+  </>
+);
+
 /** 管理者の鍵（F24）。持つ端末の CLI は、この画面と同じ操作ができる */
 export const AdminKeys = ({ keys }: { keys: readonly AdminKey[] }) => (
   <section>
@@ -90,7 +100,7 @@ export const AdminKeyPage = ({ shell, adminKey }: { shell: Shell; adminKey: stri
     <section>
       <h2>2. 使う端末に保存する</h2>
       <p>ログイン済みの端末で実行します。</p>
-      <pre data-copy>{'pbpaste | sympathy admin key && pbcopy </dev/null'}</pre>
+      <PasteCommand command="sympathy admin key" />
     </section>
     <p>
       <a href="/admin">端末の一覧へ</a>
@@ -126,9 +136,8 @@ export const KeyPage = ({
       </pre>
     </section>
     <section>
-      <h2>2. {name} にする Mac でログインする</h2>
-
-      <pre data-copy>{`pbpaste | sympathy login ${origin} && pbcopy </dev/null`}</pre>
+      <h2>2. {name} にする端末でログインする</h2>
+      <PasteCommand command={`sympathy login ${origin}`} />
     </section>
     {rekeyed ? (
       <p>前のキーは無効です。ログインすると再接続します。</p>

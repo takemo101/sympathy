@@ -8,7 +8,7 @@ import type { AcpLaunch } from './connection.ts';
 import type { McpServer } from './dialect.ts';
 import { locateAgent, searchDirs } from './locate.ts';
 import { type AgentProfile, CLAUDE_TOKEN_ENV } from './profiles.ts';
-import { SANDBOX_EXEC, sandboxRules } from './sandbox.ts';
+import { sandboxed } from './sandbox.ts';
 
 /** 動かせなかった理由（本文もパスも含めない。状態としてハブに出る） */
 export class AgentProblem extends Error {}
@@ -39,7 +39,7 @@ export function prepareLaunch(spec: LaunchSpec): AcpLaunch {
   const bridge = profile.bridge === null ? null : profile.bridge(spec.privateDir, spec.previous, spec.mcp);
   const relocated = profile.relocateEnv === null ? null : join(spec.privateDir, 'db', profile.id, spec.project);
   if (relocated !== null) mkdirSync(relocated, { recursive: true, mode: 0o700 });
-  const rules = sandboxRules({
+  const restrictions = {
     root,
     access: spec.access,
     userHome: homedir(),
@@ -49,7 +49,7 @@ export function prepareLaunch(spec: LaunchSpec): AcpLaunch {
     stateDirs: profile.sessionDir === null ? profile.stateDirs : [...profile.stateDirs, profile.sessionDir(root)],
     stateFiles: profile.stateFiles,
     statePrefixes: profile.statePrefixes,
-  });
+  };
   const env: Record<string, string> = {};
   for (const name of Object.keys(process.env)) {
     const value = process.env[name];
@@ -65,6 +65,7 @@ export function prepareLaunch(spec: LaunchSpec): AcpLaunch {
   if (profile.relocateEnv !== null && relocated !== null) env[profile.relocateEnv] = relocated;
   env.PWD = root;
 
-  const args = ['-p', rules, located.file, ...profile.args, ...(bridge === null ? [] : bridge.args)];
-  return { command: SANDBOX_EXEC, args, cwd: root, env, dialect: bridge === null ? null : bridge.dialect };
+  const argv = [located.file, ...profile.args, ...(bridge === null ? [] : bridge.args)];
+  const { command, args } = sandboxed(restrictions, argv, [spec.mcp.command, ...spec.mcp.args]);
+  return { command, args, cwd: root, env, dialect: bridge === null ? null : bridge.dialect };
 }

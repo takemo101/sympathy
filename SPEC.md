@@ -63,7 +63,7 @@
 
 | ID | 要件 |
 |---|---|
-| N1 | 常駐プログラムと CLI は macOS で動く 1 つのバイナリ（scriptc）。同じソースは Node.js 24 でも動く |
+| N1 | 常駐プログラムと CLI は、macOS（Apple シリコン）と Linux（x64・arm64、glibc）で動く 1 つのバイナリ（scriptc）。同じソースは Node.js 24 でも動く |
 | N2 | ハブは Cloudflare Workers の無料プランで動く構成にする（Durable Object は 1 つ、WebSocket の休止を使う） |
 | N3 | 平文の通信は loopback だけ。それ以外のハブは `https://` |
 | N4 | メッセージの本文をサーバー・常駐のログに出さない |
@@ -71,7 +71,7 @@
 
 ## 5. 対象外
 
-- Linux・Windows の常駐プログラム
+- Windows の常駐プログラム
 - クラウドのエージェント（Dynamic Workers・コンテナ）。呼び出し型の届け方は、要るときに足す
 - 利用者が開いている端末の会話への割り込み
 - コードの転送（git で渡す）

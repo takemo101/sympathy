@@ -1,4 +1,4 @@
-# `v<版>` のタグで、macOS（Apple シリコン）のバイナリを GitHub の Release に置く（docs/development.md「リリース」）
+# `v<版>` のタグで、macOS（Apple シリコン）と Linux（x64・arm64）のバイナリを GitHub の Release に置く（docs/development.md「リリース」）
 name: release
 
 on:
@@ -11,7 +11,17 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    strategy:
+      matrix:
+        include:
+          - os: macos-15
+            target: aarch64-apple-darwin
+          # 古い glibc の Linux でも起動できるように、古い版の Ubuntu で作る
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
     # テストが固まったら、6 時間待たずに失敗にする
     timeout-minutes: 20
     steps:
@@ -24,6 +34,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # エージェントの OS の制限（テストも使う）
+      - name: bubblewrap を入れる
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - name: タグと版が同じことを確かめる
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
       - run: pnpm run typecheck
@@ -35,14 +49,17 @@ jobs:
         run: |
           set -euo pipefail
           test "$(./dist/sympathy --version)" = "sympathy ${GITHUB_REF_NAME#v}"
-          tar -C dist -czf sympathy-aarch64-apple-darwin.tar.gz sympathy
-          shasum -a 256 sympathy-aarch64-apple-darwin.tar.gz > checksums.txt
+          asset="sympathy-${TARGET}.tar.gz"
+          tar -C dist -czf "$asset" sympathy
+          shasum -a 256 "$asset" > "$asset.sha256"
+        env:
+          TARGET: ${{ matrix.target }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release
+          name: release-${{ matrix.target }}
           path: |
-            sympathy-aarch64-apple-darwin.tar.gz
-            checksums.txt
+            sympathy-${{ matrix.target }}.tar.gz
+            sympathy-${{ matrix.target }}.tar.gz.sha256
           if-no-files-found: error
 
   publish:
@@ -53,10 +70,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release
+          pattern: release-*
+          merge-multiple: true
       - name: Release を作る
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" sympathy-aarch64-apple-darwin.tar.gz checksums.txt \
+          cat sympathy-*.tar.gz.sha256 > checksums.txt
+          gh release create "$GITHUB_REF_NAME" sympathy-*.tar.gz checksums.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

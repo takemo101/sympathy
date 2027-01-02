@@ -40,7 +40,7 @@ describe('skill sympathy', () => {
     expect([...new Set(linked.map(([, path = '']) => path))].sort()).toEqual([...references].sort());
   });
 
-  it.skipIf(process.platform !== 'darwin')('手元向けの MCP の道具が、すべて書かれている', () => {
+  it('手元向けの MCP の道具が、すべて書かれている', () => {
     const home = mkdtempSync(join(tmpdir(), 'sy-skill-'));
     const ran = spawnSync(process.execPath, [join(root, 'daemon/src/main.ts'), 'mcp', '--user'], {
       encoding: 'utf8',

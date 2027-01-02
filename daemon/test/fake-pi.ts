@@ -89,6 +89,14 @@ async function turn(body: string): Promise<void> {
 let current = { provider: 'a', id: 'small' };
 let thinking = 'low';
 
+const log = (entry: string): void => {
+  try {
+    appendFileSync(process.env.FAKE_LOG ?? '/dev/null', `${entry}\n`);
+  } catch {
+    // Linux の制限の中では、agy の記録の場所（テストの記録）には書けない
+  }
+};
+
 function handle(record: Json): void {
   const { type, id } = record;
   const respond = (data: Json): void => send({ type: 'response', id, success: true, data });
@@ -108,12 +116,12 @@ function handle(record: Json): void {
     if (type === 'set_model') current = { provider: String(record.provider), id: String(record.modelId) };
     else thinking = String(record.level);
     const entry = JSON.stringify({ pid: process.pid, method: type, params: record });
-    appendFileSync(process.env.FAKE_LOG ?? '/dev/null', `${entry}\n`);
+    log(entry);
     respond({});
   } else if (type === 'get_commands') respond({ commands: commands.map((name) => ({ name })) });
   else if (type === 'prompt') {
     const entry = JSON.stringify({ pid: process.pid, method: 'pi-prompt' });
-    appendFileSync(process.env.FAKE_LOG ?? '/dev/null', `${entry}\n`);
+    log(entry);
     respond({ disposition: 'started' });
     const body = /<<<(BODY-[0-9a-f]+)\n([\s\S]*)\n\1>>>/.exec(String(record.message))?.[2] ?? '';
     void turn(body);

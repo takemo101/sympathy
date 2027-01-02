@@ -1,21 +1,11 @@
 // `sympathy service`：ログイン時の自動起動を、登録・解除・起こし直しする（F33）。
 
+import { autostart } from './autostart.ts';
 import { only, parseArgs } from './cli-args.ts';
 import { USAGE } from './cli-usage.ts';
 import { loadConfig } from './config.ts';
 import { daemonState, waitDaemon } from './daemon-control.ts';
 import { ensureHome } from './files.ts';
-import {
-  bootout,
-  bootstrap,
-  kickstart,
-  loaded,
-  plistPath,
-  plistText,
-  registration,
-  removePlist,
-  writePlist,
-} from './launchd.ts';
 
 /** 起こし直すと、処理中の依頼は失敗の返信になる */
 async function assertIdle(home: string, force: boolean): Promise<void> {
@@ -32,7 +22,7 @@ async function report(home: string): Promise<void> {
   else throw new Error(`常駐が応えません。${home}/daemon.log を見てください`);
 }
 
-/** launchd が起こすものと 2 つになると、後の方が起こし直しを繰り返す */
+/** 自動起動が起こすものと 2 つになると、後の方が起こし直しを繰り返す */
 async function assertNotRunningByHand(home: string): Promise<void> {
   if ((await daemonState(home)) !== null)
     throw new Error('常駐が、自動起動でなく動いています。止めてから（前面なら Ctrl-C）実行してください');
@@ -43,45 +33,47 @@ async function install(force: boolean): Promise<void> {
   const config = loadConfig(home);
   // 未ログインの常駐は、起こし直しを繰り返すだけになる
   if (config.hub === null || config.key === null) throw new Error('先に sympathy login <ハブのURL> をしてください');
-  const current = await loaded();
+  const current = await autostart.loaded();
   if (current === null) await assertNotRunningByHand(home);
-  else await assertIdle(registration()?.home ?? home, force);
-  writePlist();
-  if (current !== null) await bootout();
-  await bootstrap();
-  console.log(`ログイン時に常駐を起こすようにしました：${plistPath()}（SYMPATHY_HOME は ${home}）`);
+  else await assertIdle(autostart.registration()?.home ?? home, force);
+  autostart.write();
+  if (current !== null) await autostart.stop();
+  await autostart.start();
+  console.log(`ログイン時に常駐を起こすようにしました：${autostart.path()}（SYMPATHY_HOME は ${home}）`);
   await report(home);
+  const caveat = await autostart.caveat();
+  if (caveat !== null) console.log(caveat);
 }
 
 async function uninstall(force: boolean): Promise<void> {
-  const found = registration();
-  const current = await loaded();
+  const found = autostart.registration();
+  const current = await autostart.loaded();
   if (found === null && current === null) throw new Error('自動起動は登録されていません');
   if (current !== null) {
     await assertIdle(found?.home ?? ensureHome(), force);
-    await bootout();
+    await autostart.stop();
   }
-  removePlist();
+  await autostart.remove();
   console.log('自動起動をやめて、常駐を止めました（設定と記録は残ります）');
 }
 
 async function restart(force: boolean): Promise<void> {
-  const found = registration();
+  const found = autostart.registration();
   if (found === null) throw new Error('自動起動が登録されていません（sympathy service install）');
-  if ((await loaded()) === null) {
+  if ((await autostart.loaded()) === null) {
     await assertNotRunningByHand(found.home);
-    await bootstrap();
+    await autostart.start();
   } else {
     await assertIdle(found.home, force);
-    await kickstart();
+    await autostart.restart();
   }
   await report(found.home);
 }
 
 async function status(): Promise<void> {
-  const found = registration();
-  const current = await loaded();
-  console.log(found === null ? '自動起動: 登録なし' : `自動起動: 登録あり（${plistPath()}）`);
+  const found = autostart.registration();
+  const current = await autostart.loaded();
+  console.log(found === null ? '自動起動: 登録なし' : `自動起動: 登録あり（${autostart.path()}）`);
   if (found !== null) console.log(`起こすもの: ${found.program}（SYMPATHY_HOME は ${found.home}）`);
   if (current !== null)
     console.log(
@@ -96,7 +88,7 @@ export async function service(args: readonly string[]): Promise<void> {
   const [action = '', ...rest] = args;
   if (action === 'status' || action === 'plist') {
     only(parseArgs(rest, [], []), 0);
-    if (action === 'plist') console.log(plistText());
+    if (action === 'plist') console.log(autostart.text());
     else await status();
     return;
   }

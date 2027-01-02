@@ -8,6 +8,16 @@ import { update } from '../src/cli-update.ts';
 
 const installer = fileURLToPath(new URL('../../install.sh', import.meta.url));
 
+/** この端末向けの配布物。配っていない端末では undefined */
+const TARGET = (
+  {
+    'darwin-arm64': 'aarch64-apple-darwin',
+    'linux-x64': 'x86_64-unknown-linux-gnu',
+    'linux-arm64': 'aarch64-unknown-linux-gnu',
+  } as Record<string, string>
+)[`${process.platform}-${process.arch}`];
+const ASSET = `sympathy-${TARGET}.tar.gz`;
+
 /** 最新の版は `FAKE_TAG`。配布物は `$FAKE_DIR/release` に置いたもの */
 const FAKE_CURL = `#!/bin/sh
 out=""; url=""
@@ -29,7 +39,7 @@ case "$url" in
 esac
 `;
 
-describe.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')('sympathy update', () => {
+describe.skipIf(TARGET === undefined)('sympathy update', () => {
   let dir: string;
   let program: string;
   const output: string[] = [];
@@ -41,13 +51,14 @@ describe.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')('symp
     program = join(dir, 'installed/sympathy');
     writeFileSync(program, 'old');
     writeFileSync(join(dir, 'bin/curl'), FAKE_CURL, { mode: 0o755 });
-    // 自動起動は未登録
-    writeFileSync(join(dir, 'bin/launchctl'), '#!/bin/sh\nexit 113\n', { mode: 0o755 });
+    // 自動起動は未登録。利用者の launchd・systemd には触れない
+    for (const name of ['launchctl', 'systemctl'])
+      writeFileSync(join(dir, 'bin', name), '#!/bin/sh\nexit 113\n', { mode: 0o755 });
     writeFileSync(join(release, 'sympathy'), '#!/bin/sh\necho "sympathy 9.9.9"\n');
     chmodSync(join(release, 'sympathy'), 0o755);
     const packed = spawnSync('/bin/sh', [
       '-c',
-      `cd "${release}" && tar -czf sympathy-aarch64-apple-darwin.tar.gz sympathy && shasum -a 256 sympathy-aarch64-apple-darwin.tar.gz > checksums.txt`,
+      `cd "${release}" && tar -czf ${ASSET} sympathy && shasum -a 256 ${ASSET} > checksums.txt`,
     ]);
     expect(packed.status).toBe(0);
     vi.stubEnv('PATH', `${join(dir, 'bin')}:/usr/bin:/bin`);
@@ -97,7 +108,7 @@ describe.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')('symp
   });
 
   it('チェックサムが合わなければ、前の版のまま失敗する', async () => {
-    writeFileSync(join(dir, 'release/checksums.txt'), `${'0'.repeat(64)}  sympathy-aarch64-apple-darwin.tar.gz\n`);
+    writeFileSync(join(dir, 'release/checksums.txt'), `${'0'.repeat(64)}  ${ASSET}\n`);
     await expect(update([], [program])).rejects.toThrow();
     expect(readFileSync(program, 'utf8')).toBe('old');
   });

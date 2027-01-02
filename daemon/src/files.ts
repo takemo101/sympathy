@@ -18,6 +18,15 @@ export function selfCommand(): string[] {
   return script.endsWith('.ts') ? [process.execPath, script] : [process.execPath];
 }
 
+/** 自動起動に書く環境変数。自動起動の PATH は短いので、いまのシェルのものを持っていく */
+export function serviceVariables(home: string): { readonly name: string; readonly value: string }[] {
+  const variables: { name: string; value: string }[] = [];
+  const path = process.env.PATH;
+  if (path !== undefined && path !== '') variables.push({ name: 'PATH', value: path });
+  if (process.env.SYMPATHY_HOME) variables.push({ name: 'SYMPATHY_HOME', value: home });
+  return variables;
+}
+
 /** 作って 0700 にし、実パスを返す（OS の制限の規則は実パスで書く） */
 export function ensureHome(): string {
   const dir = homeDir();

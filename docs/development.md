@@ -63,6 +63,8 @@ just deploy          # 初回も更新も。入れた後は sympathy deploy で�
 just install         # 更新のときは、ハブの後で各 Mac を入れ直し、常駐を起こし直す
 ```
 
+Linux の確認は、`bubblewrap` と `clang` を入れた特権つきの Node.js 24 のコンテナで、一般の利用者として `pnpm test` を実行する（`bwrap.test.ts` は Linux だけで動く）。
+
 表に列を足すときは、保存するクラスで `ALTER TABLE` も行う（`hub/test/schema.test.ts` が落ちる）。表を足したら、`hub/test/schema-v1.sql` にも足す。
 
 ## リリース

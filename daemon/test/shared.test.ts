@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MACHINE } from './fake-hub.ts';
 import { makeWorld, type World } from './harness.ts';
 
-describe.skipIf(process.platform !== 'darwin')('shared files', () => {
+describe('shared files', () => {
   let world: World;
   beforeEach(async () => {
     world = await makeWorld();

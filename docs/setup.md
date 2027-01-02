@@ -42,7 +42,7 @@ just deploy
 
 ### インストール
 
-各 Mac で実行する（Apple シリコン）。
+各端末で実行する（macOS の Apple シリコンか、Linux の x64・arm64）。Linux は先に `bubblewrap` を入れる（`sudo apt install bubblewrap`）。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/takemo101/sympathy/main/install.sh | sh
@@ -77,6 +77,8 @@ sympathy service restart    # 起こし直す
 sympathy service uninstall  # 止めて、登録を消す
 tail -f ~/.sympathy/daemon.log
 ```
+
+macOS は launchd、Linux は systemd のユーザーサービスに登録する。Linux で、ログインしていない間も動かすには `loginctl enable-linger`（`service install` と `doctor` が、切れていれば知らせる）。
 
 異常終了しても起こし直される。処理中の依頼があるときは、`restart` と `uninstall` は断る（`--force` で実行する。その依頼は失敗の返信になる）。
 

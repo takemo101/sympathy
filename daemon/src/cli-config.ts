@@ -4,7 +4,7 @@ import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { AGENTS, isAgentKind, isName, LIMITS } from '../../shared/protocol.ts';
-import { sandboxable } from './acp/sandbox.ts';
+import { sandboxable } from './acp/spec.ts';
 import { only, parseArgs } from './cli-args.ts';
 import { reloadDaemon } from './cli-client.ts';
 import { readSecretLine } from './cli-io.ts';
