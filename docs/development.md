@@ -90,4 +90,4 @@ rikai と同じ。`backlog → ready → active → completed`（途中で止ま
 | `blocked` | 前提不足・検査の失敗・未解決のレビュー |
 | `completed` | 検証・レビュー・Report が揃った |
 
-流れ：実装 → 検証（失敗の場合も）→ 見直しと修正 → 検証記録と状態の更新 → Report。独立レビューは、利用者が求めたときだけ行う。GitHub に出した後の変更は、PR と normal merge と `but pull` を使う。
+流れ：実装 → 検証（失敗の場合も）→ 独立レビュー → 指摘の修正 → 検証記録と状態の更新 → Report。GitHub に出した後の変更は、PR と normal merge と `but pull` を使う。
