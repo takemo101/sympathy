@@ -1,7 +1,7 @@
 // 受け取ったファイルの置き場（SYMPATHY_HOME/inbox）の持ち主：配達の添付は <project>/<id>/、
 // 受信箱と手元の MCP の添付は <id>/ に保存して、古いものを消す。
 
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { type FileRef, LIMITS, type Message } from '../../shared/protocol.ts';
 import { loadConfig } from './config.ts';
@@ -66,13 +66,15 @@ export async function saveAttachments(id: string, files: readonly unknown[]): Pr
   const home = ensureHome();
   const login = hubLogin(loadConfig(home));
   const dir = join(inboxRoot(home), basename(id));
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
   const saved: string[] = [];
   for (const [i, file] of files.entries()) {
     const safe = basename(textField(file, 'name')).replace(/[\p{Cc}\p{Cf}]/gu, '');
     const path = join(dir, `${String(i + 1)}-${safe || 'file'}`);
     try {
-      writeFileSync(path, await downloadFile(login, textField(file, 'id')));
+      const bytes = await downloadFile(login, textField(file, 'id'));
+      // 書く直前に作る：取り寄せている間に、掃除が空のフォルダを消してもよい
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      writeFileSync(path, bytes);
       saved.push(path);
     } catch (e) {
       saved.push(`${safe}：取得できません（${messageOf(e)}）`);
@@ -91,13 +93,21 @@ function entries(dir: string): string[] {
   }
 }
 
-/** 保管の日数を過ぎた受け取りを消す */
-export function pruneInbox(home: string, now: number): void {
+/**
+ * 保管の日数を過ぎた受け取りを消し、空になった ID ごとのフォルダも消す。`projects`（登録したプロジェクト）の
+ * 置き場は、空でも残す：エージェントの OS の制限が、その場所を指している
+ */
+export function pruneInbox(home: string, now: number, projects: readonly string[]): void {
   const inbox = inboxRoot(home);
-  for (const project of entries(inbox)) {
-    for (const message of entries(join(inbox, project))) {
-      const dir = join(inbox, project, message);
-      if (now - statSync(dir).mtimeMs > LIMITS.fileDays * DAY_MS) rmSync(dir, { recursive: true, force: true });
+  const expired = (path: string): boolean => now - statSync(path).mtimeMs > LIMITS.fileDays * DAY_MS;
+  for (const name of entries(inbox)) {
+    const folder = join(inbox, name);
+    // 中身を消すとフォルダの更新時刻が変わるので、先に見る
+    const removable = !projects.includes(name) && statSync(folder).isDirectory() && expired(folder);
+    for (const entry of entries(folder)) {
+      const path = join(folder, entry);
+      if (expired(path)) rmSync(path, { recursive: true, force: true });
     }
+    if (removable && entries(folder).length === 0) rmdirSync(folder);
   }
 }

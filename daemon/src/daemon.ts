@@ -142,7 +142,11 @@ export async function runDaemon(): Promise<void> {
   rmSync(join(home, 'outbox'), { recursive: true, force: true });
   const prune = (): void => {
     try {
-      pruneInbox(home, Date.now());
+      pruneInbox(
+        home,
+        Date.now(),
+        config.projects.map((p) => p.name),
+      );
     } catch (e) {
       console.error(`古い受け取りを消せません：${messageOf(e)}`);
     }

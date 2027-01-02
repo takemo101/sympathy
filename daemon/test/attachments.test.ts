@@ -119,7 +119,7 @@ describe('attaching project files', () => {
       const at = new Date(now - age * day);
       utimesSync(join(dir, name), at, at);
     }
-    pruneInbox(home, now);
+    pruneInbox(home, now, ['api']);
     expect(readdirSync(dir)).toEqual(['2-new']);
   });
 
@@ -135,8 +135,19 @@ describe('attaching project files', () => {
       const at = new Date(now - age * day);
       utimesSync(join(home, dir), at, at);
     }
-    pruneInbox(home, now);
+    pruneInbox(home, now, ['api']);
     expect(existsSync(join(home, 'inbox/api/old'))).toBe(false);
     expect(existsSync(join(home, 'inbox/api/new/a'))).toBe(true);
+  });
+
+  it('removes a message folder once it is emptied, but keeps registered project folders', () => {
+    const now = Date.now();
+    const old = new Date(now - (LIMITS.fileDays + 1) * 24 * 60 * 60 * 1000);
+    mkdirSync(join(home, 'inbox/m1'), { recursive: true });
+    mkdirSync(join(home, 'inbox/api'), { recursive: true });
+    writeFileSync(join(home, 'inbox/m1/1-a'), 'x');
+    for (const path of ['inbox/m1/1-a', 'inbox/m1', 'inbox/api']) utimesSync(join(home, path), old, old);
+    pruneInbox(home, now, ['api']);
+    expect(readdirSync(join(home, 'inbox'))).toEqual(['api']);
   });
 });
