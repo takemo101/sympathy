@@ -37,7 +37,7 @@ describe('ファイルとアーティファクトのモーダル', () => {
     document.querySelector('dialog')?.close();
     (document.querySelector('a[data-view]') as HTMLElement).dataset.view = '資料.PDF';
     click();
-    expect(document.querySelector('dialog a[target="_blank"]')?.getAttribute('href')).toBe('/admin/files/f1/view');
+    expect(document.querySelector('dialog a[target="_blank"]')?.getAttribute('href')).toBe('/admin/files/f1/pdf');
   });
 
   it('修飾キーを押した場合は、ブラウザに任せる', () => {

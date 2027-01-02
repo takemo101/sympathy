@@ -40,17 +40,7 @@ const Table = ({ rows, truncated }: ParsedTable) => {
   );
 };
 
-const Content = ({
-  file,
-  view,
-  content,
-  embedded,
-}: {
-  file: StoredFile;
-  view: ViewKind;
-  content: FileText | null;
-  embedded: boolean;
-}) => {
+const Content = ({ file, view, content }: { file: StoredFile; view: ViewKind; content: FileText | null }) => {
   const src = filePath(file.id);
   switch (view.kind) {
     case 'image':
@@ -64,16 +54,8 @@ const Content = ({
       // biome-ignore lint/a11y/useMediaCaption: 同上
       return <audio class="viewed" src={src} controls preload="metadata" />;
     case 'pdf':
-      // モーダルの中では、そのまま並べる。画面では、ブラウザの PDF の表示を新しいタブで開く
-      return embedded ? (
-        <iframe class="viewed-frame" src={pdfPath(file.id)} title={file.name} />
-      ) : (
-        <p>
-          <a class="button" href={pdfPath(file.id)} target="_blank" rel="noopener">
-            PDF を開く
-          </a>
-        </p>
-      );
+      // モーダルの中だけ（画面で開くと、経路がブラウザの PDF の表示へ移す）
+      return <iframe class="viewed-frame" src={pdfPath(file.id)} title={file.name} />;
     case 'markdown':
       // 文字のまま置き、画面のスクリプトが会話の本文と同じ方法で無害化して整形する
       return (
@@ -99,13 +81,13 @@ interface Shown {
 }
 
 /** 画面の高さいっぱいの枠で見せる種類 */
-const fills = ({ view, content }: Shown, embedded: boolean): boolean =>
-  (view?.kind === 'html' && content !== 'too-large') || (embedded && view?.kind === 'pdf');
+const fills = ({ view, content }: Shown): boolean =>
+  (view?.kind === 'html' && content !== 'too-large') || view?.kind === 'pdf';
 
 const scriptOf = (view: ViewKind | null): string | undefined =>
   view?.kind === 'markdown' || view?.kind === 'text' ? 'view' : undefined;
 
-const Body = ({ file, view, content, embedded }: Shown & { embedded: boolean }) =>
+const Body = ({ file, view, content }: Shown) =>
   view === null ? (
     <p>この種類のファイルは、画面では表示できません。ダウンロードしてください。</p>
   ) : content === 'too-large' ? (
@@ -116,7 +98,7 @@ const Body = ({ file, view, content, embedded }: Shown & { embedded: boolean }) 
       <iframe sandbox="allow-scripts" src={framePath(file.id)} title="HTML の表示（隔離した枠）" />
     </div>
   ) : (
-    <Content file={file} view={view} content={content} embedded={embedded} />
+    <Content file={file} view={view} content={content} />
   );
 
 const Lossy = ({ content }: { content: Shown['content'] }) =>
@@ -126,7 +108,7 @@ const Lossy = ({ content }: { content: Shown['content'] }) =>
 
 export const FileViewPage = ({ shell, ...shown }: Shown & { shell: Shell }) => {
   const { file, view, content } = shown;
-  const framed = fills(shown, false);
+  const framed = fills(shown);
   return (
     <Page
       shell={shell}
@@ -145,7 +127,7 @@ export const FileViewPage = ({ shell, ...shown }: Shown & { shell: Shell }) => {
         <span class="muted"> {formatSize(file.size)}</span>
         <Lossy content={content} />
       </p>
-      <Body {...shown} embedded={false} />
+      <Body {...shown} />
     </Page>
   );
 };
@@ -153,9 +135,9 @@ export const FileViewPage = ({ shell, ...shown }: Shown & { shell: Shell }) => {
 /** モーダルの中の文書。名前や保存のボタンは、開いた側のモーダルが持つ */
 export const FileEmbed = ({ nonce, ...shown }: Shown & { nonce: string }) => (
   <Document nonce={nonce} title={shown.file.name} script={scriptOf(shown.view)}>
-    <div class={fills(shown, true) ? 'embed fill' : 'embed page'}>
+    <div class={fills(shown) ? 'embed fill' : 'embed page'}>
       <Lossy content={shown.content} />
-      <Body {...shown} embedded />
+      <Body {...shown} />
     </div>
   </Document>
 );

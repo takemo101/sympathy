@@ -7,6 +7,7 @@ import { readsContent, VIEW_LIMIT, viewKind } from '../view-kind.ts';
 import { type AdminEnv, framed, notFound, shellOf } from './common.tsx';
 import { FileEmbed, type FileText, FileViewPage } from './file-viewer.tsx';
 import { FRAME_CSP } from './frame.ts';
+import { pdfPath } from './paths.ts';
 
 export const fileViewRoutes = new Hono<AdminEnv>();
 
@@ -33,6 +34,9 @@ fileViewRoutes.get('/files/:id/view', async (c) => {
   const file = await allowed(c);
   if (file === null) return notFound(c);
   const view = viewKind(file.name);
+  const embed = c.req.query('embed') === '1';
+  // PDF の画面はブラウザの表示そのもの。間にページを挟まない
+  if (view?.kind === 'pdf' && !embed) return c.redirect(pdfPath(file.id), 303);
   let content: FileText | null | 'too-large' = null;
   if (view !== null && readsContent(view)) {
     if (file.size > VIEW_LIMIT) content = 'too-large';
@@ -44,7 +48,7 @@ fileViewRoutes.get('/files/:id/view', async (c) => {
   c.set('page', view?.kind === 'markdown' ? 'markdown' : 'view');
   const shown = { file, view, content };
   // モーダルの中の表示。この画面の中でだけ、枠に入れられる
-  if (c.req.query('embed') === '1') {
+  if (embed) {
     c.set('embedded', true);
     return c.html(<FileEmbed nonce={c.get('nonce')} {...shown} />);
   }

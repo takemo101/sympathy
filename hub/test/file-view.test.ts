@@ -142,6 +142,13 @@ describe('画面', () => {
     expect(big).toContain('ダウンロードしてください');
   });
 
+  it('PDF を画面で開くと、間にページを挟まず、PDF の表示へ移す', async () => {
+    const id = await upload('p.pdf', '%PDF-1.4');
+    const res = await admin(`/admin/files/${id}/view`);
+    expect([res.status, res.headers.get('Location')]).toEqual([303, `/admin/files/${id}/pdf`]);
+    expect((await admin(`/admin/files/${id}/view?embed=1`)).status).toBe(200);
+  });
+
   it('PDF は、PDF の表示の経路でだけ inline にする', async () => {
     const id = await upload('x.pdf', '%PDF-1.4');
     const res = await admin(`/admin/files/${id}/pdf`);

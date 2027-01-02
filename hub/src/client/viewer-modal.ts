@@ -29,7 +29,9 @@ function open(link: HTMLAnchorElement): void {
     header.append(button('ダウンロード', { href: path.replace(/\/view$/, ''), download: name }));
     // 枠の中の PDF は、1 ページ目しか出ないブラウザがある（iPhone の Safari）
     if (/\.pdf$/i.test(name))
-      header.append(button('新しいタブで開く', { href: path, target: '_blank', rel: 'noopener' }));
+      header.append(
+        button('新しいタブで開く', { href: path.replace(/\/view$/, '/pdf'), target: '_blank', rel: 'noopener' }),
+      );
   }
   header.append(close);
   const frame = el('iframe', '');
