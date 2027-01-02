@@ -38,6 +38,18 @@ describe('アーティファクトの画面', () => {
     expect(page).toContain('src="/static/ui.js"');
   });
 
+  it('モーダル用の表示は、アプリだけを出し、同じ画面の中の枠にだけ入れられる', async () => {
+    const { id, cookie } = await published();
+    const res = await fetch(`${hub.origin}/admin/artifacts/${id}?embed=1`, { headers: { Cookie: cookie } });
+    expect(res.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'self'");
+    const html = await res.text();
+    expect(html).toContain(`data-frame="/admin/artifacts/${id}/frame?v=1"`);
+    // 管理の操作は、ページにだけ置く（送った後の移動が、枠の中に入らない）
+    expect(html).not.toContain(`action="/admin/artifacts/${id}/delete"`);
+    expect(html).not.toContain(`action="/admin/artifacts/${id}/network"`);
+    expect(html).not.toContain('class="side"');
+  });
+
   it('状態の書き込みは、大きすぎる本文を受け取らない', async () => {
     const { id, cookie } = await published();
     const res = await fetch(`${hub.origin}/admin/artifacts/${id}/state`, {

@@ -7,7 +7,7 @@ const root = import.meta.dirname;
 const outdir = join(root, 'public/static');
 
 const { outputFiles } = await build({
-  entryPoints: ['chat', 'ui', 'side', 'theme', 'artifact', 'view', 'file-modal'].map((name) => join(root, `src/client/${name}.ts`)),
+  entryPoints: ['chat', 'ui', 'side', 'theme', 'artifact', 'view', 'viewer-modal'].map((name) => join(root, `src/client/${name}.ts`)),
   outdir,
   bundle: true,
   format: 'esm',

@@ -5,8 +5,9 @@ import { LIMITS } from '../../../shared/protocol.ts';
 import { artifactName, stateJson } from '../artifacts.ts';
 import { hubOf } from '../env.ts';
 import { jsonBody } from '../http-common.ts';
+import { ADMIN } from '../people.ts';
 import { artifactFileRoutes } from './artifact-file-routes.ts';
-import { ArtifactPage, ArtifactsPage, SaveArtifactPage } from './artifact-views.tsx';
+import { ArtifactEmbed, ArtifactPage, ArtifactsPage, SaveArtifactPage } from './artifact-views.tsx';
 import { type AdminEnv, framed, notFound, shellOf } from './common.tsx';
 import { field } from './form.ts';
 import { ARTIFACT_CSP, ARTIFACT_HEAD, NETWORK_CSP } from './frame.ts';
@@ -93,6 +94,11 @@ artifactPages.get('/:id', async (c) => {
   const version = versionOf(c.req.query('v')) ?? page.artifact.version;
   if (!page.versions.some((v) => v.version === version)) return notFound(c);
   c.set('page', 'artifact');
+  // 会話の画面のモーダルの中に出す。この画面の中でだけ、枠に入れられる
+  if (c.req.query('embed') === '1') {
+    c.set('embedded', true);
+    return c.html(<ArtifactEmbed nonce={c.get('nonce')} admin={c.get('person') === ADMIN} {...page} />);
+  }
   return c.html(<ArtifactPage shell={await shellOf(c)} {...page} version={version} />);
 });
 

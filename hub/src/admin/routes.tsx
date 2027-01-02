@@ -41,7 +41,7 @@ function contentPolicy(
   // Mermaid は、図の中に `<style>` と `style` 属性を作るので、style だけ緩める。
   // 本文の `style` は無害化で落とし、外への読み込みは `default-src 'none'` が止める。
   // `frame-src` は、枠が自分で別の場所へ移るのも止める。画像と映像・音声は、添えたファイルだけを読む
-  return `${base}; style-src 'unsafe-inline'; connect-src 'self'; img-src data: ${stored}; media-src ${stored}; frame-src ${origin}/admin/messages/ ${stored}`;
+  return `${base}; style-src 'unsafe-inline'; connect-src 'self'; img-src data: ${stored}; media-src ${stored}; frame-src ${origin}/admin/messages/ ${stored} ${origin}/admin/artifacts/`;
 }
 
 admin.use('*', async (c, next) => {

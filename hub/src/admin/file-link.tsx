@@ -1,4 +1,4 @@
-// ファイルの名前や札のリンク。見られるものは、画面を移らずにモーダルで開き（client/file-modal.ts）、
+// ファイルの名前や札のリンク。見られるものは、画面を移らずにモーダルで開き（client/viewer-modal.ts）、
 // ほかは保存する。修飾キーを押した場合や、スクリプトがない場合は、新しいタブで開く
 import type { PropsWithChildren } from 'hono/jsx';
 import { opensViewer } from '../view-kind.ts';

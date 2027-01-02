@@ -6,7 +6,7 @@ import { UNTITLED } from '../chat.ts';
 import type { ArtifactPageData } from '../hub-types.ts';
 import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
-import { Page, type Shell } from './layout.tsx';
+import { Document, Page, type Shell } from './layout.tsx';
 import { Cancel, Modal } from './modal.tsx';
 import { scopeName, Tabs } from './scope.tsx';
 import { Alert, shortTime } from './view-common.tsx';
@@ -201,6 +201,68 @@ const ActionDialogs = ({
   </>
 );
 
+/** 通信を止めた知らせと、アプリの枠。`admin` は、この画面から許可できるか（モーダルの中では、できない） */
+const AppFrame = ({
+  artifact,
+  version,
+  admin,
+  embedded = false,
+}: {
+  artifact: Artifact;
+  version: number;
+  admin: boolean;
+  embedded?: boolean;
+}) => {
+  const path = `/admin/artifacts/${artifact.id}`;
+  return (
+    <>
+      {artifact.network !== version && (
+        // 枠が通信を止められたら、スクリプトが出す
+        <div class="blocked-notice" role="alert" data-blocked hidden>
+          <p>
+            <b>このアプリの外部通信を止めています。</b>
+            <span data-hosts />
+            {!admin && ' 使うには、管理者に許可を依頼してください。'}
+            {admin && embedded && ' 許可は「ページで開く」から行えます。'}
+          </p>
+          {admin && !embedded && (
+            <button type="button" class="sm" popovertarget="network">
+              許可する…
+            </button>
+          )}
+        </div>
+      )}
+      {/* 枠はスクリプトが作る：状態の橋渡しを、読み込みより先に用意する */}
+      <div
+        class="artifact"
+        data-artifact
+        data-version={version}
+        data-frame={`${path}/frame?v=${version}`}
+        data-state={`${path}/state`}
+      >
+        <noscript>表示には JavaScript が必要です。</noscript>
+      </div>
+    </>
+  );
+};
+
+/** 会話の画面のモーダルに出す、アプリだけの文書。版の切り替えや管理は、ページにある */
+export const ArtifactEmbed = ({
+  nonce,
+  admin,
+  artifact,
+  members,
+  sessions,
+  session,
+}: Pick<ArtifactPageData, 'artifact' | 'members' | 'sessions' | 'session'> & { nonce: string; admin: boolean }) => (
+  <Document nonce={nonce} title={artifact.name} script="artifact">
+    <div class="embed fill">
+      <AppFrame artifact={artifact} version={artifact.version} admin={admin} embedded />
+      <ActionDialogs made={artifact.name} members={members} sessions={sessions} session={session} />
+    </div>
+  </Document>
+);
+
 export const ArtifactPage = ({
   shell,
   artifact,
@@ -265,31 +327,7 @@ export const ArtifactPage = ({
           </button>
         )}
       </div>
-      {artifact.network !== version && (
-        // 枠が通信を止められたら、スクリプトが出す
-        <div class="blocked-notice" role="alert" data-blocked hidden>
-          <p>
-            <b>このアプリの外部通信を止めています。</b>
-            <span data-hosts />
-            {!shell.viewer.admin && ' 使うには、管理者に許可を依頼してください。'}
-          </p>
-          {shell.viewer.admin && (
-            <button type="button" class="sm" popovertarget="network">
-              許可する…
-            </button>
-          )}
-        </div>
-      )}
-      {/* 枠はスクリプトが作る：状態の橋渡しを、読み込みより先に用意する */}
-      <div
-        class="artifact"
-        data-artifact
-        data-version={version}
-        data-frame={`${path}/frame?v=${version}`}
-        data-state={`${path}/state`}
-      >
-        <noscript>表示には JavaScript が必要です。</noscript>
-      </div>
+      <AppFrame artifact={artifact} version={version} admin={shell.viewer.admin} />
       <Upload id="add-version" workspace={artifact.workspace} artifact={artifact} />
       <ActionDialogs made={artifact.name} members={members} sessions={sessions} session={session} />
       {shell.viewer.admin && (

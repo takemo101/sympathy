@@ -10,7 +10,7 @@ beforeAll(async () => {
     this.open = false;
     this.dispatchEvent(new Event('close'));
   };
-  await import('../../src/client/file-modal.ts');
+  await import('../../src/client/viewer-modal.ts');
 });
 
 beforeEach(() => {
@@ -21,7 +21,7 @@ beforeEach(() => {
 const click = (init: MouseEventInit = {}): boolean =>
   !document.querySelector('span')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
 
-describe('ファイルを見るモーダル', () => {
+describe('ファイルとアーティファクトのモーダル', () => {
   it('押すと移動せずに開き、閉じると中身ごと消える', () => {
     expect(click()).toBe(true);
     const dialog = document.querySelector('dialog') as HTMLDialogElement;
@@ -43,5 +43,16 @@ describe('ファイルを見るモーダル', () => {
   it('修飾キーを押した場合は、ブラウザに任せる', () => {
     expect(click({ metaKey: true })).toBe(false);
     expect(document.querySelector('dialog')).toBeNull();
+  });
+
+  it('アーティファクトは「ページで開く」を出し、外側を押しても閉じない', () => {
+    document.body.innerHTML = '<a href="/admin/artifacts/a1" data-app="売上表"><span>売上表</span></a>';
+    expect(click()).toBe(true);
+    const dialog = document.querySelector('dialog') as HTMLDialogElement;
+    expect(dialog.querySelector('iframe')?.getAttribute('src')).toBe('/admin/artifacts/a1?embed=1');
+    expect(dialog.querySelector('header a')?.getAttribute('href')).toBe('/admin/artifacts/a1');
+    expect(dialog.querySelector('a[download]')).toBeNull();
+    dialog.click();
+    expect(document.querySelector('dialog')).not.toBeNull();
   });
 });

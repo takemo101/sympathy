@@ -138,7 +138,10 @@ export const Detail = ({
           <ul class="plain">
             {current.artifacts.slice(0, 5).map((a) => (
               <li>
-                <a href={`/admin/artifacts/${a.id}`}>{a.name}</a>
+                {/* 会話を離れずに開く（client/viewer-modal.ts） */}
+                <a href={`/admin/artifacts/${a.id}`} data-app={a.name}>
+                  {a.name}
+                </a>
                 <span class="muted">版 {a.version}</span>
               </li>
             ))}
