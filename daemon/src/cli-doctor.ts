@@ -5,13 +5,13 @@ import { homedir } from 'node:os';
 import { AGENTS, type AgentKind } from '../../shared/protocol.ts';
 import { locateAgent, searchDirs } from './acp/locate.ts';
 import { hasStaleLogin, profileOf } from './acp/profiles.ts';
-import { SANDBOX_EXEC } from './acp/sandbox.ts';
+import { sandboxProbe } from './acp/sandbox.ts';
+import { autostart } from './autostart.ts';
 import { only, parseArgs } from './cli-args.ts';
 import { type Config, loadConfig } from './config.ts';
 import { daemonState } from './daemon-control.ts';
 import { ensureHome, selfCommand, VERSION } from './files.ts';
 import { messageOf } from './json.ts';
-import { loaded, registration } from './launchd.ts';
 import { visible } from './lines.ts';
 import { capture } from './process.ts';
 
@@ -32,21 +32,36 @@ const bad = (report: Report, text: string): void => {
 
 async function checkMachine(report: Report, config: Config): Promise<void> {
   section(report, 'この端末');
-  const sandbox = await capture(homedir(), SANDBOX_EXEC, ['-p', '(version 1)(allow default)', '/usr/bin/true']);
-  if (process.platform !== 'darwin') bad(report, '常駐プログラムが動くのは macOS だけです');
-  else if (sandbox.code === 0) ok(report, 'OS の制限（sandbox-exec）が使えます');
-  else bad(report, `OS の制限（sandbox-exec）が使えません：${visible(sandbox.err.trim())}`);
+  if (process.platform !== 'darwin' && process.platform !== 'linux')
+    bad(report, '常駐プログラムが動くのは macOS と Linux だけです');
+  else {
+    const sandbox = sandboxProbe();
+    const ran = await capture(homedir(), sandbox.command, sandbox.args);
+    if (ran.code === 0) ok(report, `OS の制限（${sandbox.name}）が使えます`);
+    else {
+      bad(report, `OS の制限（${sandbox.name}）が使えません：${visible(ran.err.trim())}`);
+      if (sandbox.hint !== '') report.lines.push(`    ${sandbox.hint}`);
+    }
+  }
   if (config.hub === null || config.key === null) bad(report, 'ハブに未ログインです（sympathy login <ハブのURL>）');
   else ok(report, `ハブ：${config.hub}（端末のキーあり）`);
 }
 
 async function checkDaemon(report: Report, home: string): Promise<void> {
   section(report, '常駐');
-  const found = registration();
+  const found = autostart.registration();
   if (found === null) warn(report, 'ログイン時の自動起動がありません（sympathy service install）');
   else {
-    if ((await loaded()) === null) warn(report, '自動起動が読み込まれていません（sympathy service restart）');
-    else ok(report, 'ログイン時の自動起動を登録しています');
+    try {
+      if ((await autostart.loaded()) === null)
+        warn(report, '自動起動が読み込まれていません（sympathy service restart）');
+      else ok(report, 'ログイン時の自動起動を登録しています');
+    } catch (e) {
+      // 聞けない理由（利用者の systemd に届かないなど）を出して、ほかの診断は続ける
+      warn(report, messageOf(e));
+    }
+    const caveat = await autostart.caveat();
+    if (caveat !== null) warn(report, caveat);
     if (found.home !== home) warn(report, `自動起動の常駐は、別の SYMPATHY_HOME（${found.home}）を使います`);
     const own = selfCommand();
     if (own.length === 1 && found.program !== own[0])
@@ -120,7 +135,7 @@ export async function doctor(args: readonly string[]): Promise<void> {
   await checkMachine(report, config);
   await checkDaemon(report, home);
   // エージェントは、常駐が使う PATH で探す（自動起動は、登録したときの PATH を使う）
-  checkAgents(report, config, searchDirs(registration()?.searchPath ?? process.env.PATH ?? ''));
+  checkAgents(report, config, searchDirs(autostart.registration()?.searchPath ?? process.env.PATH ?? ''));
   checkProjects(report, config);
   console.log(report.lines.join('\n'));
   if (report.problems > 0) throw new Error(`\n直すものが ${String(report.problems)} 件あります（✗）`);

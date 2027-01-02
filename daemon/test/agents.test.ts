@@ -18,7 +18,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentKind } from '../../shared/protocol.ts';
 import { allows } from '../src/acp/permission.ts';
 import { hasStaleLogin, PROFILES } from '../src/acp/profiles.ts';
-import { SANDBOX_EXEC, sandboxRules } from '../src/acp/sandbox.ts';
+import { sandboxRules } from '../src/acp/seatbelt.ts';
 import { MACHINE } from './fake-hub.ts';
 import { makeWorld, type World } from './harness.ts';
 
@@ -144,7 +144,7 @@ describe.skipIf(process.platform !== 'darwin')('sandbox for each agent', () => {
   };
 
   const run = (profile: string, argv: string[], cwd: string = root): Promise<boolean> => {
-    const child = spawn(SANDBOX_EXEC, ['-p', profile, ...argv], { cwd, stdio: 'ignore' });
+    const child = spawn('/usr/bin/sandbox-exec', ['-p', profile, ...argv], { cwd, stdio: 'ignore' });
     const { promise, resolve } = Promise.withResolvers<boolean>();
     child.on('close', (code) => resolve(code === 0));
     return promise;
@@ -345,7 +345,7 @@ describe.skipIf(process.platform !== 'darwin')('sandbox for each agent', () => {
   });
 });
 
-describe.skipIf(process.platform !== 'darwin')('pi', () => {
+describe('pi', () => {
   let world: World | null = null;
   afterEach(async () => {
     await world?.close();
@@ -385,32 +385,36 @@ describe.skipIf(process.platform !== 'darwin')('pi', () => {
     expect(readFileSync(join(dir, 'README.md'), 'utf8')).toBe('persimmon\n');
   });
 
-  it('offers pi models and thinking levels, and applies the asked ones through its RPC', async () => {
-    const { machine } = await start();
-    const deliver = (model: string, effort: string) =>
-      machine.hub.deliver(
-        { to: `${MACHINE}/api`, from: '@owner', session: 's1', body: '@read README.md' },
-        [],
-        [],
-        null,
-        {
-          common: '',
-          role: '',
-          readOnly: false,
-          attach: true,
-          model,
-          effort,
-        },
-      );
-    // 深さは、選んだモデルのもの（`high` は、既定のモデルでは選べない）
-    const message = deliver('a/vendor/large', 'high');
-    const done = await machine.hub.waitFor('done', (f) => f.id === message.id);
-    expect(done.ok, done.body).toBe(true);
-    const sent = machine.agentLog().filter((e) => e.method.startsWith('set_'));
-    expect(sent.map((e) => e.params)).toMatchObject([{ provider: 'a', modelId: 'vendor/large' }, { level: 'high' }]);
-    const options = await machine.hub.waitFor('options', (f) => f.project === 'api');
-    expect(options.options.models.map((m) => m.value)).toEqual(['a/small', 'a/vendor/large']);
-  });
+  // 訳し役が送った指定は偽の pi の記録で見る。Linux の制限の中では、pi から記録の場所に書けない
+  it.skipIf(process.platform !== 'darwin')(
+    'offers pi models and thinking levels, and applies the asked ones through its RPC',
+    async () => {
+      const { machine } = await start();
+      const deliver = (model: string, effort: string) =>
+        machine.hub.deliver(
+          { to: `${MACHINE}/api`, from: '@owner', session: 's1', body: '@read README.md' },
+          [],
+          [],
+          null,
+          {
+            common: '',
+            role: '',
+            readOnly: false,
+            attach: true,
+            model,
+            effort,
+          },
+        );
+      // 深さは、選んだモデルのもの（`high` は、既定のモデルでは選べない）
+      const message = deliver('a/vendor/large', 'high');
+      const done = await machine.hub.waitFor('done', (f) => f.id === message.id);
+      expect(done.ok, done.body).toBe(true);
+      const sent = machine.agentLog().filter((e) => e.method.startsWith('set_'));
+      expect(sent.map((e) => e.params)).toMatchObject([{ provider: 'a', modelId: 'vendor/large' }, { level: 'high' }]);
+      const options = await machine.hub.waitFor('options', (f) => f.project === 'api');
+      expect(options.options.models.map((m) => m.value)).toEqual(['a/small', 'a/vendor/large']);
+    },
+  );
 
   it('is not run when the permission extension did not load', async () => {
     const { machine } = await start('--broken');

@@ -13,7 +13,11 @@ interface Server {
 type Json = Record<string, unknown>;
 
 const log = (entry: Json): void => {
-  appendFileSync(process.env.FAKE_LOG ?? '/dev/null', `${JSON.stringify({ pid: process.pid, ...entry })}\n`);
+  try {
+    appendFileSync(process.env.FAKE_LOG ?? '/dev/null', `${JSON.stringify({ pid: process.pid, ...entry })}\n`);
+  } catch {
+    // Linux の制限の中では、ほかのエージェントの記録の場所には書けない（記録を見ないテストだけが、そこを使う）
+  }
 };
 const send = (message: Json): void => {
   process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);

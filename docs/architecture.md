@@ -30,10 +30,11 @@ graph TD
 | `daemon/src/daemon-*.ts` | 状態の持ち主ごと：`delivery`（待ちの列・二度実行しない記録）・`turn`（1 回の処理。失敗の理由は `turn-failure.ts`）・`session-api`（エージェントのセッションの依頼をハブへ）・`sessions`（エージェントの会話）・`requests`（ハブへの問い合わせと返信待ち）・`ipc`（合言葉と経路）・`attachments`・`artifacts`・`shared`（共有ファイル）・`rotation`（キー） |
 | `daemon/src/cli.ts`・`cli-*.ts` | `cli.ts` は振り分けだけ。コマンドは `cli-<分野>.ts`、共通の部品は `cli-args`・`cli-io`・`cli-client`・`cli-usage`。受信箱・アーティファクト・共有ファイルの操作は `cli-*` が持ち、手元の MCP も使う |
 | `daemon/src/mcp.ts`・`mcp-user.ts` | エージェントと手元の道具。権限が違うので互いに読み込まない（共通は `mcp-server.ts`・`mcp-artifact.ts`。道具の定義と処理は 1 組で持つ。手元の道具の部品は `mcp-user-*`） |
+| `daemon/src/autostart.ts`・`launchd.ts`・`systemd.ts`・`daemon-control.ts` | ログイン時の自動起動（macOS と Linux）と、動いている常駐の様子を聞くこと |
 | `daemon/src/ipc.ts`・`config.ts`・`store.ts`・`prompt.ts` | UNIX ソケット、設定、会話の ID と記録、エージェントに渡す文 |
 | `daemon/src/hub.ts`・`hub-http.ts`・`ws.ts` | ハブとの WebSocket の接続、HTTP（ログインの情報 `HubLogin`・JSON・ファイル）、最小の WebSocket クライアント |
 | `daemon/src/attachments.ts`・`received-files.ts`・`paths.ts` | 添えるファイルの確認と OS の制限の中での写し取り、受け取りの置き場（`SYMPATHY_HOME/inbox`）と掃除、フォルダの内側かの判定 |
-| `daemon/src/acp/` | ACP の接続と会話、起動の準備（`launch`：OS の制限の規則・環境変数・引数）、起動方法（`profiles`）、実行ファイルの探索（`locate`）、pi の RPC の訳し役と拡張（`pi`・`dialect`）、許可の回答（`permission`・`command`・`secrets`・`omp`）、OS の制限（`sandbox`） |
+| `daemon/src/acp/` | ACP の接続と会話、起動の準備（`launch`：OS の制限の規則・環境変数・引数）、起動方法（`profiles`）、実行ファイルの探索（`locate`）、pi の RPC の訳し役と拡張（`pi`・`dialect`）、許可の回答（`permission`・`command`・`secrets`・`omp`）、OS の制限（`sandbox` が入口。macOS は `seatbelt`、Linux は `bwrap`。守る場所の一覧は `places`） |
 
 ## 状態の所有
 

@@ -3,7 +3,8 @@
 
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type FakeHub, KEY, startFakeHub } from './fake-hub.ts';
 
@@ -53,13 +54,16 @@ export async function makeMachine(
   command: readonly string[] = COMMAND,
   extraEnv: Record<string, string> = {},
 ): Promise<Machine> {
-  // ソケットの場所は短くないといけないので、/tmp の下に作る
-  const base = realpathSync(mkdtempSync('/tmp/sy-'));
+  // ソケットの場所は短くないといけないので、短い場所に作る。Linux の制限の中の /tmp は別物なので、ホームの下
+  const base = realpathSync(mkdtempSync(join(process.platform === 'linux' ? homedir() : '/tmp', 'sy-')));
   const home = join(base, 'h');
   const state = join(base, 's');
   const bin = join(base, 'bin');
-  const log = join(base, 'agent.jsonl');
+  // Linux の制限の中で書けるのは、プロジェクトとエージェントの記録の場所だけ（偽のエージェントは agy の記録の場所に書く）
+  const log =
+    process.platform === 'linux' ? join(home, '.gemini/antigravity-cli/log/agent.jsonl') : join(base, 'agent.jsonl');
   for (const dir of [home, bin]) mkdirSync(dir);
+  mkdirSync(dirname(log), { recursive: true });
   // どのエージェントも、同じ偽のもの（claude・codex は本体の CLI も探される）
   for (const name of ['agy', 'claude-agent-acp', 'claude', 'codex-acp', 'codex'])
     writeFileSync(join(bin, name), `#!/bin/sh\nexec "${process.execPath}" "${join(here, 'fake-agent.ts')}" "$@"\n`, {

@@ -3,27 +3,23 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { homeDir, readOptional, selfCommand } from './files.ts';
+import type { Autostart, Registration } from './autostart.ts';
+import { homeDir, readOptional, selfCommand, serviceVariables } from './files.ts';
 import { capture } from './process.ts';
 
 const LABEL = 'dev.sympathy.daemon';
 
-export const plistPath = (): string => join(homedir(), 'Library/LaunchAgents', `${LABEL}.plist`);
+const plistPath = (): string => join(homedir(), 'Library/LaunchAgents', `${LABEL}.plist`);
 
 const xml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const plain = (text: string): string => text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 /** いまのコマンドと環境で、常駐を起こす plist */
-export function plistText(): string {
+function plistText(): string {
   const home = homeDir();
-  const variables: string[][] = [];
-  const path = process.env.PATH;
-  // launchd の PATH は短いので、いまのシェルのものを持っていく
-  if (path !== undefined && path !== '') variables.push(['PATH', path]);
-  if (process.env.SYMPATHY_HOME) variables.push(['SYMPATHY_HOME', home]);
   const program = [...selfCommand(), 'daemon'].map((a) => `    <string>${xml(a)}</string>`).join('\n');
-  const environment = variables
-    .map((v) => `    <key>${xml(v[0] ?? '')}</key>\n    <string>${xml(v[1] ?? '')}</string>`)
+  const environment = serviceVariables(home)
+    .map((v) => `    <key>${xml(v.name)}</key>\n    <string>${xml(v.value)}</string>`)
     .join('\n');
   const log = xml(`${home}/daemon.log`);
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -57,22 +53,12 @@ ${environment}
 </plist>`;
 }
 
-export interface Registration {
-  /** 起こすコマンドの先頭（バイナリ） */
-  readonly program: string;
-  /** 常駐が使う SYMPATHY_HOME */
-  readonly home: string;
-  /** 常駐が使う PATH（書かれていなければ null） */
-  readonly searchPath: string | null;
-}
-
 const plistValue = (text: string, key: string): string | null => {
   const found = new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`).exec(text)?.[1];
   return found === undefined ? null : plain(found);
 };
 
-/** 登録した plist の中身。無ければ null */
-export function registration(): Registration | null {
+function registration(): Registration | null {
   const text = readOptional(plistPath());
   if (text === null) return null;
   const program = /<key>ProgramArguments<\/key>\s*<array>\s*<string>([^<]*)<\/string>/.exec(text)?.[1] ?? '';
@@ -94,8 +80,7 @@ async function domain(): Promise<string> {
   return `gui/${ran.out.trim()}`;
 }
 
-/** 読み込まれていれば、動いているプロセス（止まっていれば null） */
-export async function loaded(): Promise<{ pid: number | null } | null> {
+async function loaded(): Promise<{ pid: number | null } | null> {
   const ran = await launchctl(['print', `${await domain()}/${LABEL}`]);
   if (ran.code !== 0) return null;
   const pid = /\bpid = (\d+)/.exec(ran.out)?.[1];
@@ -106,14 +91,14 @@ const must = (step: string, ran: { code: number | null; err: string }): void => 
   if (ran.code !== 0) throw new Error(`launchctl の${step}に失敗しました：${ran.err.trim()}`);
 };
 
-export async function bootout(): Promise<void> {
+async function bootout(): Promise<void> {
   must('解除', await launchctl(['bootout', `${await domain()}/${LABEL}`]));
 }
 
 /** 直前に解除すると、launchd の片付けが終わるまで断られるので、少し待って繰り返す */
 const BOOTSTRAP_TRIES = 20;
 
-export async function bootstrap(): Promise<void> {
+async function bootstrap(): Promise<void> {
   const target = await domain();
   // 利用者が前に無効にしていると、登録しても起きない
   await launchctl(['enable', `${target}/${LABEL}`]);
@@ -127,13 +112,29 @@ export async function bootstrap(): Promise<void> {
   }
 }
 
-export async function kickstart(): Promise<void> {
+async function kickstart(): Promise<void> {
   must('起こし直し', await launchctl(['kickstart', '-k', `${await domain()}/${LABEL}`]));
 }
 
-export function writePlist(): void {
+function writePlist(): void {
   mkdirSync(join(homedir(), 'Library/LaunchAgents'), { recursive: true });
   writeFileSync(plistPath(), `${plistText()}\n`, { mode: 0o644 });
 }
 
-export const removePlist = (): void => rmSync(plistPath(), { force: true });
+async function removePlist(): Promise<void> {
+  rmSync(plistPath(), { force: true });
+}
+
+export const launchd: Autostart = {
+  path: plistPath,
+  text: plistText,
+  registration,
+  loaded,
+  write: writePlist,
+  start: bootstrap,
+  stop: bootout,
+  restart: kickstart,
+  remove: removePlist,
+  // ログインしている間だけ動くのは、macOS では当たり前なので、言わない
+  caveat: async () => null,
+};

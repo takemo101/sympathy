@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
-describe.skipIf(process.platform !== 'darwin')('sympathy --version', () => {
+describe('sympathy --version', () => {
   it('--version と -v は、package.json の版を出す', () => {
     const { version } = JSON.parse(String(readFileSync(`${root}/package.json`, 'utf8'))) as { version: string };
     for (const flag of ['--version', '-v']) {

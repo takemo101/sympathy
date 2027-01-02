@@ -82,14 +82,14 @@ ACP の `session/new` で、標準入出力の MCP サーバー（`sympathy mcp`
 ### F29 版とリリース
 
 - **版**：`sympathy --version`（`-v`）が `sympathy <版>` を出す。版は `package.json` の `version`。
-- **リリース**：`v<版>` のタグで、GitHub Actions が検査・テストの後、macOS（Apple シリコン）のバイナリとチェックサムを Release に置く。タグと版が違えば作らない。
+- **リリース**：`v<版>` のタグで、GitHub Actions が検査・テストの後、macOS（Apple シリコン）と Linux（x64・arm64）のバイナリとチェックサムを Release に置く。タグと版が違えば作らない。
 - **インストール**：`install.sh`（`curl … | sh`）が Release から `~/.local/bin/sympathy` に入れる。チェックサムを確かめられないものは入れない。`VERSION`・`INSTALL_DIR` で版と置き場を指定できる。
 - **配備のコマンド**（`deploy`・`access`）は、このリポジトリのソースが要る。
 
 ### F32 そろっているかの診断
 
 - **入口**：`sympathy doctor`。何も変えない。
-- **調べるもの**：OS の制限（`sandbox-exec`）、ハブへのログイン、常駐（自動起動の登録・動作・ハブへの接続・版・`SYMPATHY_HOME` と置き場の食い違い）、エージェントと ACP アダプター（[F14](agents.md#f14-対応するエージェント)）、claude の長期トークンと切れそうなログイン、登録したフォルダ。
+- **調べるもの**：OS の制限（`sandbox-exec` か `bubblewrap`）、ハブへのログイン、常駐（自動起動の登録・動作・ハブへの接続・版・`SYMPATHY_HOME` と置き場の食い違い）、エージェントと ACP アダプター（[F14](agents.md#f14-対応するエージェント)）、claude の長期トークンと切れそうなログイン、登録したフォルダ。
 - **表示**：項目ごとに ✓（よい）・✗（直さないと依頼を受けられない）・!（注意）・-（使っていないので入っていないだけ）。直し方を添える。✗ があれば終了コード 1。
 - エージェントは、常駐が使う `PATH`（自動起動に書かれたもの）で探す。
 - **しないこと**：エージェントを起こして確かめない（利用枠を使わない）。ログインの状態は、ファイルで分かるもの（pi・OpenCode）だけ。
@@ -98,7 +98,8 @@ ACP の `session/new` で、標準入出力の MCP サーバー（`sympathy mcp`
 
 ### F33 ログイン時の自動起動
 
-- **入口**：`sympathy service install`・`uninstall`・`restart`・`status`。手元の MCP からは呼べない。
+- **入口**：`sympathy service install`・`uninstall`・`restart`・`status`。手元の MCP からは呼べない。macOS は launchd、Linux は systemd のユーザーサービス（`~/.config/systemd/user/sympathy.service`。`service plist` はその内容を出す）。
+- Linux では、ログインしていない間は止まる（`loginctl enable-linger` が要る。`install` と `doctor` が知らせるだけで、実行しない）。
 - `install`：launchd に登録して、すぐ起こし、応えるまで確かめる。もう一度実行すると、いまの `PATH`・場所で登録し直す。未ログインのとき、自動起動でない常駐が動いているときは断る。
 - `uninstall`：止めて、plist を消す（設定と記録は残る）。`restart`：起こし直す（読み込まれていなければ読み込む）。
 - 処理中の依頼があるときは、止める操作を断る。`--force` で行う（その依頼は失敗の返信になる）。

@@ -65,7 +65,7 @@ async function startProxy(origin: string): Promise<Proxy> {
   };
 }
 
-describe.skipIf(process.platform !== 'darwin')('compiled daemons against the real hub', () => {
+describe('compiled daemons against the real hub', () => {
   let built: string | null = null;
   let binary: string;
   let hub: TestHub;

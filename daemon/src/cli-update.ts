@@ -4,11 +4,11 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { autostart } from './autostart.ts';
 import { only, parseArgs } from './cli-args.ts';
 import { daemonState, waitDaemon } from './daemon-control.ts';
 import { ensureHome, selfCommand, VERSION } from './files.ts';
 import { parseJson, textField } from './json.ts';
-import { kickstart, loaded, registration } from './launchd.ts';
 import { capture, run } from './process.ts';
 
 const REPO = 'takemo101/sympathy';
@@ -37,8 +37,8 @@ function newer(a: string, b: string): boolean {
 
 /** 起こし直すと処理中の依頼は失敗になるので、暇なときだけ自動で起こし直す */
 async function restartDaemon(noRestart: boolean, program: string): Promise<void> {
-  const found = registration();
-  if (found !== null && (await loaded()) !== null) {
+  const found = autostart.registration();
+  if (found !== null && (await autostart.loaded()) !== null) {
     if (found.program !== program)
       console.log(
         `自動起動は別の場所の sympathy を起こします（${found.program}）。sympathy service install で登録し直してください`,
@@ -50,7 +50,7 @@ async function restartDaemon(noRestart: boolean, program: string): Promise<void>
       );
     else if (noRestart) console.log('常駐を起こし直してください：sympathy service restart');
     else {
-      await kickstart();
+      await autostart.restart();
       if (!(await waitDaemon(found.home))) throw new Error(`常駐が応えません。${found.home}/daemon.log を見てください`);
       console.log('常駐を起こし直しました');
     }
@@ -83,7 +83,7 @@ export async function update(args: readonly string[], command: readonly string[]
   if (!needed) {
     console.log(`最新です（${VERSION}）`);
     // 前の更新で起こし直せていない常駐
-    const running = await daemonState(registration()?.home ?? ensureHome());
+    const running = await daemonState(autostart.registration()?.home ?? ensureHome());
     if (running !== null && running.version !== VERSION) await restartDaemon(noRestart, program);
     return;
   }

@@ -31,7 +31,7 @@ flowchart LR
 
 ## 必要なもの
 
-- **各 Mac**：macOS と、使うエージェントの CLI（ログイン済み）
+- **エージェントを動かす端末**：macOS（Apple シリコン）か Linux（x64・arm64、glibc 系）と、使うエージェントの CLI（ログイン済み）。Linux は `bubblewrap` も要ります（`sudo apt install bubblewrap`）
   - Claude Code と Codex は、ACP アダプターも入れます：`npm install -g @agentclientprotocol/claude-agent-acp`／`npm install -g @agentclientprotocol/codex-acp`
 - **ハブを立てる人**：Cloudflare のアカウント（ファイル置き場の R2 を有効にするため、支払い方法の登録が要ります）
 - **ハブを立てる Mac**：Node.js 24 以上・pnpm・[just](https://just.systems)
@@ -56,8 +56,8 @@ curl -fsSL https://raw.githubusercontent.com/takemo101/sympathy/main/install.sh 
 # 次からの更新は sympathy update
 ```
 
-Apple シリコン版を `~/.local/bin/sympathy` に入れます。もう一度実行すると更新になります。
-Intel Mac は、このリポジトリで `just install` を実行してください。
+macOS（Apple シリコン）と Linux（x64・arm64）の版を `~/.local/bin/sympathy` に入れます。もう一度実行すると更新になります。
+Intel Mac は、このリポジトリで `just install` を実行してください。Linux の `write` は macOS より守りが弱いので、[権限と安全](docs/features/safety.md#linux-の違い)を読んでください。
 
 ### 3. 端末を登録する
 
@@ -136,7 +136,7 @@ Codex・omp などの登録方法は [MCP の登録](skills/sympathy/references/
 - 招待した人は、参加させた端末のエージェントに依頼でき、その端末のファイルを読めます。
 - 鍵やトークンを、エージェントとの会話や依頼の本文に貼らないでください。
 - インターネットに配備する前に、管理トークンに加えて Cloudflare Access などの認証を置いてください。
-- エージェントは macOS の OS 制限の中で起こします。独立レビューを 1 回受けていますが、残る限界があります。[権限と安全](docs/features/safety.md)を読んでください。
+- エージェントは OS の制限（macOS は Seatbelt、Linux は bubblewrap）の中で起こします。残る限界があります（Linux の `write` は macOS より弱い）。[権限と安全](docs/features/safety.md)を読んでください。
 
 ## いまの制限
 

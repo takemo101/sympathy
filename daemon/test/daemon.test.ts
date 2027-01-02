@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -30,7 +30,7 @@ function ipc(world: World, path: string, token: string, body: object = {}): Prom
   });
 }
 
-describe.skipIf(process.platform !== 'darwin')('daemon', () => {
+describe('daemon', () => {
   let world: World;
   beforeEach(async () => {
     world = await makeWorld();
@@ -122,7 +122,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon', () => {
     await world.project('api');
     await world.daemon();
     world.hub.ackDone = false;
-    const first = world.hub.deliver({ to: `${MACHINE}/api`, body: '@sleep 1000' });
+    const first = world.hub.deliver({ to: `${MACHINE}/api`, body: '@sleep 3000' });
     const queued = world.hub.deliver({ to: `${MACHINE}/api`, body: 'next' });
     await world.hub.waitFor('start', (f) => f.id === first.id);
     // 処理中・待ちの重ねての配達
@@ -422,7 +422,9 @@ describe.skipIf(process.platform !== 'darwin')('daemon', () => {
       expect(await done(message.id)).toMatchObject({ ok: false });
       expect(await done(world.hub.deliver({ to: `${MACHINE}/api` }).id)).toMatchObject({ ok: true });
     } finally {
-      for (const entry of methods('orphan')) process.kill(Number(entry.params.pid), 'SIGKILL');
+      // Linux の制限は、中で残った子も一緒に終わらせる（記録の pid は制限の中の番号なので、外から殺さない）
+      if (process.platform === 'darwin')
+        for (const entry of methods('orphan')) process.kill(Number(entry.params.pid), 'SIGKILL');
     }
   });
 
@@ -582,7 +584,9 @@ describe.skipIf(process.platform !== 'darwin')('daemon', () => {
     const sha = (bytes: number[]): string => createHash('sha256').update(Buffer.from(bytes)).digest('hex');
     expect(answer).toMatchObject({ ok: true });
     expect(answer.body).toContain(`got ${inbox}/clip.bin ${sha([0, 1, 255])} read-only`);
-    expect(answer.body).toContain(`got ${inbox}/Clip-2.bin ${sha([9, 8])} read-only`);
+    // macOS はファイル名の大文字小文字を区別しないので、2 つ目は別名にする
+    const second = process.platform === 'darwin' ? 'Clip-2.bin' : 'Clip.bin';
+    expect(answer.body).toContain(`got ${inbox}/${second} ${sha([9, 8])} read-only`);
     expect(answer.body).toContain('取り寄せ失敗：gone.txt');
     expect(readFileSync(join(inbox, 'clip.bin'))).toEqual(Buffer.from([0, 1, 255]));
   });
@@ -644,11 +648,14 @@ describe.skipIf(process.platform !== 'darwin')('daemon', () => {
     const forCli = world.hub.deliver({ to: `${MACHINE}/@cli`, kind: 'reply', replyTo: 'none', files: [file] });
     await done(forCli.id);
     expect(readFileSync(join(world.state, 'log.jsonl'), 'utf8')).toContain('"files":["report.pdf"]');
-    expect(existsSync(join(world.state, 'inbox'))).toBe(false);
+    // CLI 宛ての返信のファイルは保存しない（Linux の制限は、空の受け取り場所を先に作る）
+    const inbox = join(world.state, 'inbox');
+    const saved = existsSync(inbox) ? readdirSync(inbox, { recursive: true, withFileTypes: true }) : [];
+    expect(saved.filter((entry) => entry.isFile())).toEqual([]);
   });
 });
 
-describe.skipIf(process.platform !== 'darwin')('agent specifics', () => {
+describe('agent specifics', () => {
   let world: World;
   beforeEach(async () => {
     world = await makeWorld({ CLAUDE_CODE_OAUTH_TOKEN: 'token-from-env' });
@@ -701,7 +708,7 @@ describe.skipIf(process.platform !== 'darwin')('agent specifics', () => {
   });
 });
 
-describe.skipIf(process.platform !== 'darwin')('cli', () => {
+describe('cli', () => {
   let world: World;
   beforeEach(async () => {
     world = await makeWorld();

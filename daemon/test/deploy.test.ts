@@ -27,7 +27,7 @@ esac
 exit 0
 `;
 
-describe.skipIf(process.platform !== 'darwin')('sympathy deploy', () => {
+describe('sympathy deploy', () => {
   let dir: string;
   let log: string;
 

@@ -85,7 +85,10 @@ export const PROFILES: readonly AgentProfile[] = [
     bridge: null,
     toolHint: '',
     // ~/.claude の session-env・shell-snapshots は、利用者の会話の shell が読み込む。~/.claude.json は MCP サーバーと許可を持つ
-    stateDirs: ['.claude/debug', 'Library/Caches/claude-cli-nodejs'],
+    stateDirs: [
+      '.claude/debug',
+      process.platform === 'linux' ? '.cache/claude-cli-nodejs' : 'Library/Caches/claude-cli-nodejs',
+    ],
     stateFiles: ['.claude/.credentials'],
     statePrefixes: ['/private/tmp/claude-'],
     // Claude の付ける名前。200 字を超えると後ろがハッシュになるので、記録の置き場をまとめて開ける
