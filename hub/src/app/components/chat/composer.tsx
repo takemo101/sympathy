@@ -428,7 +428,7 @@ export function Composer({
   const tooMany = refs.length + files.length > LIMITS.files;
 
   return (
-    <div className="border-t bg-muted/40 px-3 py-3">
+    <div className="px-3 pt-1 pb-3 md:px-6 md:pb-5">
       <form
         ref={form}
         className="relative mx-auto w-full max-w-4xl"
@@ -467,12 +467,12 @@ export function Composer({
         )}
         <div
           className={cn(
-            'rounded-xl border bg-background focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20',
+            'rounded-2xl border bg-card shadow-lg shadow-foreground/5 transition-shadow focus-within:border-ring/60 focus-within:ring-3 focus-within:ring-ring/15',
             dropping && 'border-2 border-dashed border-primary bg-accent',
           )}
         >
-          <fieldset className="flex max-h-24 min-w-0 flex-wrap items-center gap-2 overflow-y-auto border-b px-3 py-2">
-            <legend className="float-left mr-1 text-xs font-semibold text-muted-foreground">宛先</legend>
+          <fieldset className="flex max-h-24 min-w-0 flex-wrap items-center gap-1.5 overflow-y-auto px-4 pt-3">
+            <legend className="float-left mr-1.5 text-xs font-semibold text-muted-foreground">宛先</legend>
             {members.map((member) => (
               <label key={member.address} title={member.description} className="relative min-w-0 text-xs">
                 <input
@@ -485,7 +485,7 @@ export function Composer({
                     change(body, toggleRecipient(recipients, member.address, event.target.checked, body))
                   }
                 />
-                <span className="flex cursor-pointer items-center gap-2 rounded-full border border-dashed px-3 py-0.5 text-muted-foreground [overflow-wrap:anywhere] peer-checked:border-solid peer-checked:border-primary peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-foreground peer-checked:after:text-primary peer-checked:after:content-['✓'] peer-focus-visible:ring-2 peer-focus-visible:ring-ring hover:border-primary">
+                <span className="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-foreground/80 [overflow-wrap:anywhere] transition-colors peer-checked:border-primary peer-checked:bg-primary peer-checked:font-semibold peer-checked:text-primary-foreground peer-checked:after:content-['✓'] peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 hover:border-primary">
                   <StateDot state={stateOf(member)} />
                   {member.address}
                 </span>
@@ -505,7 +505,7 @@ export function Composer({
             aria-expanded={open}
             aria-activedescendant={suggestion === null ? undefined : `mention-${suggestion.active}`}
             placeholder="指示を入力。@ で宛先、# で共有ファイル"
-            className="block field-sizing-content max-h-[35vh] min-h-14 w-full resize-none bg-transparent px-3 py-2 outline-none"
+            className="block field-sizing-content max-h-[35vh] min-h-16 w-full resize-none bg-transparent px-4 py-2.5 leading-7 outline-none placeholder:text-muted-foreground/80"
             value={body}
             onChange={(event) => {
               typed(event.target.value);
@@ -559,7 +559,7 @@ export function Composer({
               ))}
             </ul>
           )}
-          <div className="flex items-center gap-2 px-2 pt-1 pb-2">
+          <div className="flex items-center gap-1 px-2.5 pt-1 pb-2.5">
             <label className="relative inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap text-muted-foreground focus-within:ring-2 focus-within:ring-ring hover:bg-muted hover:text-foreground">
               <Paperclip className="size-3.5" />
               添付

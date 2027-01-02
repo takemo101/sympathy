@@ -40,7 +40,7 @@ const Entry = ({ messages }: { messages: Group }) => {
   const meta = (
     <>
       {/* 自分の指示は右寄せで分かる。読み上げには名前を残す */}
-      <b className={cn('text-sm text-foreground', tone === 'mine' && 'sr-only')}>{message.fromLabel}</b>
+      <b className={cn('text-sm font-bold text-foreground', tone === 'mine' && 'sr-only')}>{message.fromLabel}</b>
       {/* 自分への回答の宛先は、言うまでもない */}
       {messages.length === 1 && !(tone === 'answer' && message.toLabel === 'あなた') && (
         <span>→ {message.toLabel}</span>
@@ -58,13 +58,15 @@ const Entry = ({ messages }: { messages: Group }) => {
   );
   const body = (
     <>
+      {/* 返事は紙の上にそのまま、自分の指示は色の吹き出し、端末どうしは薄い札で、見分ける */}
       {(message.body !== '' || message.files.length === 0) && (
         <div
           className={cn(
-            'mt-1 min-w-0 rounded-lg border bg-background px-4 py-2 [overflow-wrap:anywhere]',
-            tone === 'mine' ? 'rounded-br-sm border-transparent bg-accent px-3' : 'rounded-tl-sm',
-            tone === 'between' && 'text-muted-foreground',
-            !message.ok && 'border-destructive/40 bg-destructive/10 text-foreground',
+            'mt-1 min-w-0 leading-7 [overflow-wrap:anywhere]',
+            tone === 'mine' && 'rounded-2xl rounded-br-md bg-accent px-4 py-2.5',
+            tone === 'person' && 'rounded-2xl rounded-tl-md bg-muted px-4 py-2.5',
+            tone === 'between' && 'rounded-xl border border-dashed px-3.5 py-2 text-muted-foreground',
+            !message.ok && 'rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-foreground',
           )}
         >
           {message.body === '' ? '（本文なし）' : <Markdown text={message.body} messageId={message.id} />}
@@ -82,15 +84,15 @@ const Entry = ({ messages }: { messages: Group }) => {
       data-id={message.id}
       data-tone={tone}
       className={cn(
-        tone === 'mine' ? 'flex justify-end' : 'grid grid-cols-[2rem_minmax(0,1fr)] gap-3',
-        tone === 'between' && 'pl-11',
+        tone === 'mine' ? 'flex justify-end' : 'grid grid-cols-[2.25rem_minmax(0,1fr)] gap-3',
+        tone === 'between' && 'pl-12',
       )}
     >
       {tone !== 'mine' && (
         <Avatar
           seed={message.fromLabel}
           name={name}
-          className={tone === 'between' ? 'size-6 justify-self-end text-xs' : undefined}
+          className={tone === 'between' ? 'size-6 justify-self-end text-xs' : 'mt-0.5 size-9'}
         />
       )}
       {tone === 'between' ? (
@@ -128,12 +130,14 @@ const Between = ({ open, children }: { open: boolean; children: ReactNode }) => 
   );
 };
 
-const Hint = ({ children }: { children: ReactNode }) => <li className="py-4 text-muted-foreground">{children}</li>;
+const Hint = ({ children }: { children: ReactNode }) => (
+  <li className="py-10 text-center text-muted-foreground">{children}</li>
+);
 
 export const Timeline = memo(function Timeline({ thread }: { thread: ChatThread }) {
   let day = '';
   return (
-    <ol className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4" aria-label="発言">
+    <ol className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 md:px-6" aria-label="発言">
       {thread.older && <Hint>直近の 100 件を表示しています。</Hint>}
       {thread.messages.length === 0 && <Hint>宛先を選んで、指示を送ってください。</Hint>}
       {grouped(thread.messages).flatMap((messages) => {
@@ -144,7 +148,7 @@ export const Timeline = memo(function Timeline({ thread }: { thread: ChatThread 
         return [
           <li
             key={`day-${date}`}
-            className="flex items-center gap-3 text-xs font-semibold text-muted-foreground before:flex-1 before:border-t after:flex-1 after:border-t"
+            className="flex items-center gap-4 text-xs font-semibold text-muted-foreground before:flex-1 before:border-t before:border-border/70 after:flex-1 after:border-t after:border-border/70"
           >
             {dayLabel(date)}
           </li>,
@@ -191,12 +195,12 @@ const PendingRow = ({ session, item, ticks }: { session: string; item: Pending; 
     <li
       data-phase={item.phase}
       data-address={item.address}
-      className="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 py-2"
+      className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 py-2"
     >
       <Avatar
         seed={item.address}
         name={projectOf(item.address)}
-        className={item.phase === 'running' ? undefined : 'opacity-45'}
+        className={cn('size-9', item.phase !== 'running' && 'opacity-45')}
       />
       <span className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
         <b className="text-foreground">{item.address}</b>
@@ -235,7 +239,7 @@ export function PendingList({
     return () => clearInterval(timer);
   }, [items]);
   return (
-    <ul className="mx-auto w-full max-w-4xl px-4 pb-3" aria-label="処理中">
+    <ul className="mx-auto w-full max-w-4xl px-4 pb-4 md:px-6" aria-label="処理中">
       {items.map((item) => (
         <PendingRow key={item.id} session={session} item={item} ticks={ticks.items === items ? ticks.count : 0} />
       ))}

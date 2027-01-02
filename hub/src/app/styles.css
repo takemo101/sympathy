@@ -2,6 +2,8 @@
  * 画面の見た目の決まり（Tailwind と shadcn/ui）。色は変数で持ち、ダークは OS の設定か `data-theme`。
  * 大きさは Tailwind の段階だけを使い、任意の値（`text-[13px]` など）は足さない
  */
+/* Hallmark · macrostructure: Workbench · genre: modern-minimal · theme: custom (cool paper, indigo accent)
+ * pre-emit critique: P4 H4 E4 S4 R5 V4 */
 @import "tailwindcss" source(none);
 @import "tw-animate-css";
 @import "./markdown.css";
@@ -84,8 +86,8 @@
 
 :root {
   color-scheme: light dark;
-  --radius: 0.5rem;
-  --background: light-dark(oklch(99% 0.003 260), oklch(20% 0.014 265));
+  --radius: 0.625rem;
+  --background: light-dark(oklch(99.6% 0.002 262), oklch(21% 0.014 265));
   --foreground: light-dark(oklch(24% 0.02 265), oklch(92% 0.008 265));
   --card: light-dark(oklch(99% 0.003 260), oklch(20% 0.014 265));
   --card-foreground: var(--foreground);
@@ -95,7 +97,7 @@
   --primary-foreground: light-dark(oklch(98% 0.01 272), oklch(18% 0.03 275));
   --secondary: light-dark(oklch(93.5% 0.01 260), oklch(27% 0.018 265));
   --secondary-foreground: var(--foreground);
-  --muted: light-dark(oklch(96.5% 0.006 260), oklch(17% 0.014 265));
+  --muted: light-dark(oklch(97% 0.006 262), oklch(18.5% 0.015 265));
   --muted-foreground: light-dark(oklch(49% 0.022 265), oklch(72% 0.018 265));
   --accent: light-dark(oklch(95% 0.028 272), oklch(29% 0.05 275));
   --accent-foreground: var(--foreground);
@@ -105,7 +107,7 @@
   --border: light-dark(oklch(89% 0.012 262), oklch(32% 0.018 265));
   --input: var(--border);
   --ring: var(--primary);
-  --sidebar: var(--muted);
+  --sidebar: light-dark(oklch(96.4% 0.008 264), oklch(17% 0.015 265));
   --sidebar-foreground: var(--foreground);
   --sidebar-accent: var(--accent);
   --sidebar-border: var(--border);

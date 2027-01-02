@@ -1,5 +1,5 @@
 // 会話の画面：入口・ワークスペース・セッション
-import { ChevronRight, FoldVertical, Pencil, Plus } from 'lucide-react';
+import { ChevronRight, ChevronsDownUp, Pencil, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, type LoaderFunctionArgs, type RouteObject, useLoaderData, useRevalidator } from 'react-router';
 import { apiPath } from '@/components/chat/api-path';
@@ -16,8 +16,10 @@ import { Tabs } from '@/components/scope';
 import { NewSession, NewWorkspace } from '@/components/sidebar';
 import { Button } from '@/components/ui/button';
 import { get } from '@/lib/api';
+import { OWNER } from '../../../../shared/protocol.ts';
 import type { ChatThread, ChatView } from '../../hub-types.ts';
 import { chatPath } from '../../paths.ts';
+import { formatAddress } from '../../store-types.ts';
 
 const Cards = ({ items }: { items: readonly { id: string; to: string; title: string; talk?: boolean }[] }) => (
   <ul className="divide-y overflow-hidden rounded-xl border">
@@ -79,7 +81,14 @@ const Home = ({ view }: { view: ChatView }) => {
 };
 
 const RenameButton = ({ onClick }: { onClick: () => void }) => (
-  <Button variant="ghost" size="icon" aria-label="名前を変更" title="名前を変更" onClick={onClick}>
+  <Button
+    variant="ghost"
+    size="icon-sm"
+    className="shrink-0 text-muted-foreground"
+    aria-label="名前を変更"
+    title="名前を変更"
+    onClick={onClick}
+  >
     <Pencil />
   </Button>
 );
@@ -148,6 +157,8 @@ const SessionPage = ({ view, current, loaded }: { view: ChatView; current: Curre
     if (machines !== null && machines !== listed) void revalidate();
   }, [machines]);
 
+  // 端末どうしの発言があるときだけ、まとめて畳めるようにする
+  const foldable = thread.messages.some((m) => formatAddress(m.from) !== OWNER && formatAddress(m.to) !== OWNER);
   /** 端末どうしのやりとりを、まとめて畳む・開く */
   const fold = () => {
     const folds = [...(log.current?.querySelectorAll('details') ?? [])];
@@ -161,25 +172,37 @@ const SessionPage = ({ view, current, loaded }: { view: ChatView; current: Curre
       fill
       dot={talk}
       panelLabel={talk ? '参加者・設定（会話オン）' : '参加者・設定'}
-      tools={
-        <>
-          <RenameButton onClick={() => show('rename')} />
+      heading={
+        <div className="flex min-w-0 items-center gap-2">
           <Link
             to={chatPath(workspace.id)}
-            className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere] hover:underline max-md:hidden"
+            className="min-w-0 shrink text-sm text-muted-foreground [overflow-wrap:anywhere] hover:text-foreground max-md:hidden"
           >
             {workspace.name}
           </Link>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="やりとりを畳む・開く"
-            title="やりとりを畳む・開く"
-            onClick={fold}
-          >
-            <FoldVertical />
-          </Button>
+          <span aria-hidden="true" className="text-muted-foreground/50 max-md:hidden">
+            /
+          </span>
+          <h1 className="min-w-0 truncate text-lg font-bold tracking-tight [font-feature-settings:'palt']">{title}</h1>
+          <RenameButton onClick={() => show('rename')} />
+        </div>
+      }
+      tools={
+        <>
           <Tabs scope={{ workspace: workspace.id, session: thread.session.id }} view="chat" />
+          {foldable && (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label="やりとりを畳む・開く"
+              title="端末どうしのやりとりを、まとめて畳む・開く"
+              onClick={fold}
+              className="order-1 md:order-none"
+            >
+              <ChevronsDownUp />
+              <span className="max-lg:sr-only">やりとりを畳む・開く</span>
+            </Button>
+          )}
         </>
       }
       aside={
@@ -197,7 +220,7 @@ const SessionPage = ({ view, current, loaded }: { view: ChatView; current: Curre
         <PendingList session={path} items={thread.pending} />
       </ChatLog>
       {members.length === 0 ? (
-        <div className="border-t bg-muted/40 px-3 py-3">
+        <div className="border-t px-3 py-4 md:px-6">
           <div className="mx-auto w-full max-w-4xl">
             <p className="mb-2">指示を送るには、参加する宛先を選んでください。</p>
             <Button onClick={() => show('members')}>参加者を追加</Button>

@@ -34,16 +34,13 @@ export function Tabs({ scope, view }: { scope: Scope; view: View }) {
     artifacts: artifactsPath(scope.workspace),
   };
   return (
-    <nav
-      className="order-1 flex max-w-full gap-0.5 overflow-x-auto rounded-lg bg-secondary p-0.5 md:order-none md:ml-auto"
-      aria-label="表示の切り替え"
-    >
+    <nav className="order-1 flex max-w-full gap-1 overflow-x-auto md:order-none md:ml-auto" aria-label="表示の切り替え">
       {(['chat', 'inbox', 'files', 'artifacts', 'history'] as const).map((key) => (
         <Link
           key={key}
           to={hrefs[key]}
           aria-current={key === view ? 'page' : undefined}
-          className="rounded-md px-3 py-0.5 text-xs whitespace-nowrap text-muted-foreground aria-[current=page]:bg-background aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+          className="rounded-full px-2.5 py-1 text-xs whitespace-nowrap md:px-3 md:text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-primary"
         >
           {VIEWS[key]}
         </Link>
@@ -57,8 +54,8 @@ const Chip = ({ to, on, children }: { to: string; on: boolean; children: ReactNo
     to={to}
     aria-current={on ? 'page' : undefined}
     className={cn(
-      'rounded-full border px-3 py-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]',
-      on && 'border-primary bg-accent font-semibold text-foreground',
+      'rounded-full border px-3 py-1 text-xs text-muted-foreground transition-colors [overflow-wrap:anywhere] hover:border-foreground/30 hover:text-foreground',
+      on && 'border-transparent bg-foreground font-semibold text-background hover:text-background',
     )}
   >
     {children}

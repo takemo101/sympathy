@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import type { AgentOptions, Choice } from '../../../../../shared/protocol.ts';
 import { LINK } from '../../../format.ts';
 import type { ChatMember } from '../../../hub-types.ts';
+import { Avatar, projectOf } from './avatar.tsx';
 
 const TONE = { ok: 'text-success', warn: 'text-warning', bad: 'text-destructive', off: 'text-muted-foreground' };
 
@@ -14,8 +15,18 @@ const Member = ({ member, padded }: { member: ChatMember; padded: boolean }) => 
   const link = LINK[member.link];
   return (
     <li className={cn('flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1', padded && 'px-4 py-3')}>
-      <Dot tone={member.busy ? 'warn' : link.tone} />
-      <span className="[overflow-wrap:anywhere]">{member.address}</span>
+      <span className="relative shrink-0">
+        <Avatar seed={member.address} name={projectOf(member.address)} className="size-7 text-xs" />
+        <span
+          className={cn(
+            'absolute -right-0.5 -bottom-0.5 rounded-full border-2 border-sidebar bg-sidebar',
+            padded && 'border-card bg-card',
+          )}
+        >
+          <Dot tone={member.busy ? 'warn' : link.tone} />
+        </span>
+      </span>
+      <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{member.address}</span>
       <small className={TONE[member.busy ? 'warn' : link.tone]}>
         {member.busy ? `${link.label}・処理中` : link.label}
       </small>
@@ -81,13 +92,13 @@ const Choose = ({
   // 保存した値が変わったら、合わせる
   useEffect(() => setChosen(value), [value]);
   return (
-    <label className="grid gap-1 text-xs text-muted-foreground">
+    <label className="grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2 text-xs text-muted-foreground">
       <span>{label}</span>
       <select
         name={name}
         value={chosen}
         onChange={(event) => setChosen(event.target.value)}
-        className="h-8 w-full min-w-0 rounded-md border bg-background px-2 text-sm text-foreground disabled:opacity-50"
+        className="h-8 w-full min-w-0 truncate rounded-lg border bg-background px-2 text-xs text-foreground hover:border-foreground/30 disabled:opacity-50"
       >
         <option value="">{fallback}</option>
         {choices.map((choice) => (
@@ -119,7 +130,7 @@ export const ModelChoices = ({
   options === undefined && model === '' && effort === '' ? (
     <Muted>端末が接続すると、モデルを選べます。</Muted>
   ) : (
-    <div className="grid gap-2">
+    <div className="grid gap-1.5">
       <Choose
         name={`model:${address}`}
         label="モデル"

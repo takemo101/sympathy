@@ -71,7 +71,7 @@ export function ChatLog({
     <>
       <div
         ref={box}
-        className="min-h-0 flex-1 overflow-y-auto bg-muted/40"
+        className="min-h-0 flex-1 overflow-y-auto"
         data-testid="chat-log"
         onScroll={(event) => {
           const live = event.currentTarget;

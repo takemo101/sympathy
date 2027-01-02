@@ -11,7 +11,11 @@ export const projectOf = (address: string): string => address.slice(address.inde
 export const Avatar = ({ seed, name, className }: { seed: string; name: string; className?: string }) => (
   <span
     aria-hidden="true"
-    className={cn('grid size-8 place-items-center rounded-lg text-sm font-bold text-background', hue(seed), className)}
+    className={cn(
+      'grid size-8 place-items-center rounded-full text-sm font-bold text-background',
+      hue(seed),
+      className,
+    )}
   >
     {name.charAt(0).toUpperCase()}
   </span>

@@ -267,7 +267,13 @@ function FilesPage() {
           使用量 <b>{formatSize(used)}</b> / {formatSize(LIMITS.storage)}
           <span className="text-muted-foreground">（全体の合計）</span>
         </p>
-        <meter className="w-full max-w-sm" min={0} max={LIMITS.storage} value={used} aria-label="保管の使用量" />
+        <meter
+          className="my-1.5 block h-2 w-full max-w-sm overflow-hidden rounded-full bg-secondary [appearance:none] [&::-moz-meter-bar]:bg-primary [&::-webkit-meter-bar]:h-2 [&::-webkit-meter-bar]:rounded-full [&::-webkit-meter-bar]:border-0 [&::-webkit-meter-bar]:bg-secondary [&::-webkit-meter-optimum-value]:rounded-full [&::-webkit-meter-optimum-value]:bg-primary"
+          min={0}
+          max={LIMITS.storage}
+          value={used}
+          aria-label="保管の使用量"
+        />
         <Muted>
           {shared === null
             ? '共有ファイルは、ワークスペースを選ぶと表示します。'

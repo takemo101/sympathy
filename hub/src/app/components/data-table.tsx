@@ -39,9 +39,9 @@ export function DataTable<T>({
     void navigate(href(row));
   };
   return (
-    <Card className="overflow-x-auto p-0">
+    <Card className="overflow-x-auto p-0 shadow-xs">
       <Table>
-        <TableHeader className="max-md:hidden">
+        <TableHeader className="bg-muted/70 max-md:hidden [&_th]:h-9 [&_th]:px-4 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
           <TableRow>
             {columns.map((column) =>
               column.head === '操作' ? (
@@ -56,7 +56,7 @@ export function DataTable<T>({
           {rows.map((row) => (
             <TableRow
               key={rowKey(row)}
-              className={cn('max-md:block max-md:px-3 max-md:py-2', href !== undefined && 'cursor-pointer')}
+              className={cn('max-md:block max-md:px-4 max-md:py-3', href !== undefined && 'cursor-pointer')}
               onClick={(event) => open(event, row)}
             >
               {columns.map((column) => (
@@ -64,7 +64,7 @@ export function DataTable<T>({
                   key={column.head}
                   data-label={column.head === '操作' ? undefined : column.head}
                   className={cn(
-                    'whitespace-normal [overflow-wrap:anywhere]',
+                    'px-4 py-3 whitespace-normal [overflow-wrap:anywhere]',
                     'max-md:flex max-md:gap-3 max-md:px-0 max-md:py-0.5',
                     'max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]',
                     column.className,

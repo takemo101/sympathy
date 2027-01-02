@@ -31,7 +31,7 @@ export function AppLayout() {
   const workspace = useParams().workspace ?? search.get('workspace') ?? undefined;
   const wide = useMediaQuery(WIDE);
   const [menu, setMenu] = useState(false);
-  const panel = usePanelWidth('sympathy:side', '17rem');
+  const panel = usePanelWidth('sympathy:side', '16rem');
   return (
     <LayoutContext value={{ data, openMenu: () => setMenu(true) }}>
       <ViewerProvider>
@@ -87,20 +87,24 @@ export function Page({
   const layout = useContext(LayoutContext);
   const wide = useMediaQuery(WIDE);
   const [detail, setDetail] = useState(false);
-  const panel = usePanelWidth('sympathy:detail', '19rem');
+  const panel = usePanelWidth('sympathy:detail', '20rem');
   useEffect(() => {
     document.title = `${title} - sympathy`;
   }, [title]);
   return (
     <>
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex min-h-13 flex-wrap items-center gap-2 border-b px-3 py-2 md:px-6">
+        <header className="flex min-h-15 flex-wrap items-center gap-2 border-b bg-background px-3 py-2 md:px-5">
           {!wide && (
             <Button variant="ghost" size="icon" aria-label="メニュー" title="メニュー" onClick={layout?.openMenu}>
               <PanelLeft />
             </Button>
           )}
-          {heading ?? <h1 className="min-w-0 text-base font-semibold [overflow-wrap:anywhere]">{title}</h1>}
+          {heading ?? (
+            <h1 className="min-w-0 text-lg font-bold tracking-tight [font-feature-settings:'palt'] [overflow-wrap:anywhere]">
+              {title}
+            </h1>
+          )}
           {tools}
           {aside !== undefined && !wide && (
             <Button
@@ -120,7 +124,7 @@ export function Page({
           <div className="flex min-h-0 flex-1 flex-col">{children}</div>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="max-w-5xl px-3 py-4 md:p-6">{children}</div>
+            <div className="mx-auto w-full max-w-5xl px-3 py-4 md:px-8 md:py-7">{children}</div>
           </div>
         )}
       </main>

@@ -19,17 +19,17 @@ import { MemberActions, Members, ModelChoices } from './members.tsx';
 import type { Current, Shown } from './modals.tsx';
 
 const Part = ({ children }: { children: ReactNode }) => (
-  <section className="border-b py-4 last:border-b-0">{children}</section>
+  <section className="border-b py-5 last:border-b-0">{children}</section>
 );
 
 const H2 = ({ id, children }: { id?: string; children: ReactNode }) => (
-  <h2 id={id} className="mb-2 text-xs font-semibold text-muted-foreground">
+  <h2 id={id} className="mb-3 flex items-center gap-2 text-sm font-bold [font-feature-settings:'palt']">
     {children}
   </h2>
 );
 
 const H3 = ({ children }: { children: ReactNode }) => (
-  <h3 className="mt-3 mb-1 text-xs font-semibold text-muted-foreground first:mt-0">{children}</h3>
+  <h3 className="mt-4 mb-1 text-xs font-semibold text-muted-foreground first:mt-0">{children}</h3>
 );
 
 const More = ({ to }: { to: string }) => (
@@ -55,7 +55,7 @@ const SharedList = ({
       <li className="text-muted-foreground">まだありません。</li>
     ) : (
       files.map((file) => (
-        <li key={file.name} className="flex items-center gap-2 py-1">
+        <li key={file.name} className="-mx-2 flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-foreground/5">
           <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
             <FileLink file={{ id: file.fileId, name: file.name }} className="hover:underline">
               <i aria-hidden="true" className="mr-0.5 font-bold text-primary not-italic">
@@ -69,8 +69,9 @@ const SharedList = ({
           </div>
           {insert !== null && (
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
+              className="text-primary"
               aria-label={`${file.name} を指示に添える`}
               onClick={() => insert(file.name)}
             >
@@ -92,7 +93,7 @@ const SessionFiles = ({ files }: { files: ChatThread['files'] }) => (
       files.map((file) => {
         const from = formatAddress(file.uploader);
         return (
-          <li key={file.id} className="flex flex-col py-1 [overflow-wrap:anywhere]">
+          <li key={file.id} className="flex flex-col py-1.5 [overflow-wrap:anywhere]">
             {previewKind(file.type) === 'image' && (
               <img
                 src={filePath(file.id)}
@@ -130,8 +131,15 @@ const Models = ({ current, thread, path }: { current: Current; thread: ChatThrea
         {current.members.map((member) => {
           const override = thread.models[member.address];
           return (
-            <fieldset key={member.address} className="mb-3 min-w-0 disabled:opacity-60" disabled={!member.mine}>
-              <legend className="mb-1 font-semibold [overflow-wrap:anywhere]">{member.address}</legend>
+            <fieldset
+              key={member.address}
+              className="mb-2 min-w-0 rounded-xl border bg-card p-3 shadow-xs disabled:opacity-60"
+              disabled={!member.mine}
+            >
+              <legend className="sr-only">{member.address}</legend>
+              <p aria-hidden="true" className="mb-2 text-xs font-semibold [overflow-wrap:anywhere]">
+                {member.address}
+              </p>
               <input type="hidden" name="member" value={member.address} />
               <ModelChoices
                 address={member.address}
@@ -227,7 +235,10 @@ export function Detail({
     <>
       <Part>
         <H2>
-          参加者<span className="ml-2 rounded-full bg-secondary px-2">{current.members.length}</span>
+          参加者
+          <span className="rounded-full bg-foreground/5 px-2 text-xs font-semibold text-muted-foreground">
+            {current.members.length}
+          </span>
         </H2>
         <Members members={current.members} />
         <div className="mt-3">

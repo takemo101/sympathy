@@ -26,7 +26,12 @@ export const Dot = ({ tone }: { tone: Tone }) => (
 
 /** 状態の札 */
 export const ToneBadge = ({ tone, children }: { tone: Tone; children: ReactNode }) => (
-  <span className={cn('inline-block rounded-full border border-current px-2 text-xs whitespace-nowrap', TONE[tone])}>
+  <span
+    className={cn(
+      'inline-flex items-center gap-1.5 rounded-full bg-current/10 px-2 py-px text-xs font-medium whitespace-nowrap',
+      TONE[tone],
+    )}
+  >
     {children}
   </span>
 );
@@ -54,9 +59,9 @@ export const Section = ({
   tools?: ReactNode;
   children: ReactNode;
 }) => (
-  <section className="mb-8">
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-sm font-semibold">
+  <section className="mb-9">
+    <div className="mb-3 flex min-h-8 flex-wrap items-center justify-between gap-2">
+      <h2 className="text-base font-bold tracking-tight [font-feature-settings:'palt']">
         {title}
         {count !== undefined && (
           <span className="ml-2 rounded-full bg-secondary px-2 text-xs text-muted-foreground">{count}</span>
