@@ -20,6 +20,9 @@ function open(link: HTMLAnchorElement): void {
   close.setAttribute('aria-label', '閉じる');
   close.addEventListener('click', () => dialog.close());
   header.append(el('h2', '', name));
+  // 本物の確認の画面（アプリの枠の中に重なる）が出ている間だけ、アプリが描けないこの見出しを変える。
+  // アプリが描いた偽の確認では、変わらない
+  if (app !== undefined) header.append(el('p', 'confirm-mark', 'sympathy の確認を表示中'));
   // 版の切り替え・外部通信の許可・削除は、アーティファクトのページにある
   if (app !== undefined) header.append(button('ページで開く', { href: path }));
   else {
@@ -34,6 +37,12 @@ function open(link: HTMLAnchorElement): void {
   frame.src = `${path}?embed=1`;
   // 中にフォーカスがあるときの Esc は、外に届かない
   frame.addEventListener('load', () => {
+    const inner = frame.contentDocument;
+    inner?.addEventListener(
+      'toggle',
+      () => dialog.classList.toggle('confirming', inner.querySelector(':popover-open') !== null),
+      true,
+    );
     frame.contentWindow?.addEventListener('keydown', (event) => {
       // 中で確認の画面を開いているときの Esc は、その画面を閉じるだけ
       if (event.key === 'Escape' && frame.contentDocument?.querySelector(':popover-open') === null) dialog.close();

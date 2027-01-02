@@ -18,6 +18,10 @@ dialog.viewer{width:min(72rem,calc(100vw - 2rem));height:calc(100dvh - 2rem);ove
 dialog.viewer[open]{display:flex;flex-direction:column}
 dialog.viewer header h2{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 dialog.viewer iframe{flex:1;width:100%;min-height:0;border:0}
+dialog.viewer .confirm-mark{display:none;margin:0;font-size:.85rem;font-weight:700;white-space:nowrap}
+dialog.viewer.confirming header{background:oklch(15% .02 265 / .5)}
+dialog.viewer.confirming header h2{color:#fff}
+dialog.viewer.confirming .confirm-mark{display:block;color:#fff}
 dialog.viewer::backdrop{background:oklch(15% .02 265 / .5)}
 @media (max-width:40rem){dialog.viewer{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0}}
 `;
