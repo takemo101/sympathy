@@ -1,5 +1,5 @@
 // Linux の OS の制限（bubblewrap）を、実際に起こして確かめる。見るのは、中で読めたものと、外に残ったもの
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -194,7 +194,20 @@ describe.skipIf(process.platform !== 'linux')('bubblewrap sandbox', () => {
     mkdirSync(join(root, 'odd\n/.git'), { recursive: true });
     writeFileSync(join(root, 'odd\n/.git/config'), 'odd-secret\n');
     symlinkSync(join(root, 'odd\n/.git/config'), join(root, 'to-odd'));
-    for (const name of ['to-system', 'to-state', 'to-secret', 'to-git', 'to-odd', '.env', '.git/config'])
+    // 名前付きパイプやデバイスに差し替えられても、開かずに断る
+    execFileSync('/usr/bin/mkfifo', [join(root, 'pipe')]);
+    symlinkSync('/dev/zero', join(root, 'to-device'));
+    for (const name of [
+      'to-system',
+      'to-state',
+      'to-secret',
+      'to-git',
+      'to-odd',
+      '.env',
+      '.git/config',
+      'pipe',
+      'to-device',
+    ])
       await expect(readAttachment(root, state, join(root, name)), name).rejects.toThrow('読めませんでした');
   });
 

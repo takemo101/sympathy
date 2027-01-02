@@ -308,3 +308,23 @@ export function bwrapArgs(spec: SandboxSpec, programs: readonly string[]): strin
     mask(args, join(home, dir));
   return args;
 }
+
+/** `$1` を開き、開いたものの実の場所を NUL で終えて出し、`y` が来てから `$2` に `$3` 塊まで写す */
+const READ_OPENED = [
+  '[ -f "$1" ] || exit 1',
+  'exec 3< "$1" || exit 1',
+  'readlink -z "/proc/$$/fd/3" || exit 1',
+  'read -r answer && [ "$answer" = y ] && [ -f "/proc/$$/fd/3" ] || exit 1',
+  'exec /bin/dd of="$2" bs=1048576 count="$3" <&3',
+].join('\n');
+
+/**
+ * 添付を写し取るプロセス。常駐は、確認のあとで差し替えられたかもしれないものを自分で開かない：子が開いて実の場所を
+ * 出し、常駐が承認するまで中身を読まない。デバイスは開けず（マウントは nodev）、ネットワークはなく、書けるのは
+ * 写し先（先に作っておく）だけ
+ */
+export function bwrapReader(source: string, destination: string, blocks: number): { command: string; args: string[] } {
+  const mounts = ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--bind', destination, destination];
+  const read = ['/bin/sh', '-c', READ_OPENED, 'sh', source, destination, String(blocks)];
+  return { command: BWRAP, args: [...ISOLATE, '--unshare-all', ...mounts, '--', ...read] };
+}
