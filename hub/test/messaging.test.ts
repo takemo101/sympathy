@@ -36,7 +36,7 @@ describe('接続の認証', () => {
 
   it('失効した機械は接続を閉じられ、つなぎ直せない', async () => {
     const { name, key, client } = await hub.machine('app');
-    expect((await hub.admin(`/admin/machines/${name}/revoke`, {})).status).toBe(303);
+    expect((await hub.admin(`/admin/api/machines/${name}/revoke`, {})).status).toBe(200);
     expect(await client.closed).toBe(4001);
     await expect(hub.open(key)).rejects.toThrow('401');
   });
@@ -60,9 +60,9 @@ describe('接続の認証', () => {
 
   it('キーの入れ替えの間隔は端末ごとに決め、接続したときと、変えたときに伝える', async () => {
     const { name, key, client } = await hub.machine('app');
-    await hub.admin(`/admin/machines/${name}/rotation`, { days: '90' });
+    await hub.admin(`/admin/api/machines/${name}/rotation`, { days: '90' });
     expect(await client.expect('policy')).toMatchObject({ rotateDays: 90 });
-    expect((await hub.admin(`/admin/machines/${name}/rotation`, { days: '-1' })).status).toBe(400);
+    expect((await hub.admin(`/admin/api/machines/${name}/rotation`, { days: '-1' })).status).toBe(400);
     const again = await hub.open(key);
     again.send({ type: 'register', version: '0.1.0', projects: [], active: [] });
     expect(await again.expect('welcome')).toMatchObject({ rotateDays: 90 });

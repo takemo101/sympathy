@@ -4,14 +4,11 @@ import { hubOf } from '../env.ts';
 import { sameSecret } from '../secret.ts';
 import { api } from './api/index.ts';
 import { refused } from './api/respond.ts';
-import { artifactPages } from './artifact-routes.tsx';
+import { artifactBridge } from './artifact-bridge-routes.ts';
 import { signIn } from './auth.tsx';
 import { LoginPage, NoticePage } from './auth-views.tsx';
-import { chat } from './chat-routes.tsx';
 import { type AdminEnv, isApi, notFound } from './common.tsx';
-import { fileRoutes } from './file-routes.tsx';
-import { fileViewRoutes } from './file-view-routes.tsx';
-import { machines } from './machine-routes.tsx';
+import { fileRoutes } from './file-routes.ts';
 import { messageRoutes } from './message-routes.tsx';
 import { people } from './people-routes.tsx';
 import { endSession, startSession } from './session.ts';
@@ -88,13 +85,10 @@ admin.post('/logout', (c) => {
 });
 
 admin.route('/api', api);
-admin.route('/', machines);
 admin.route('/', messageRoutes);
 admin.route('/', fileRoutes);
-admin.route('/', fileViewRoutes);
-admin.route('/chat', chat);
 admin.route('/', people);
-admin.route('/artifacts', artifactPages);
+admin.route('/artifacts', artifactBridge);
 
 // 残りのページの URL は、全部同じアプリを返す
 admin.get('*', (c) => c.html(<AppPage />));

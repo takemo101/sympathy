@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { post } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
+import type { Done } from '../../api/result.ts';
 import { ErrorAlert } from './common.tsx';
 
 /**
@@ -63,6 +64,7 @@ export function Confirm({
   label,
   open,
   onClose,
+  onDone,
   children,
 }: {
   trigger?: ReactNode;
@@ -73,6 +75,8 @@ export function Confirm({
   label: string;
   open?: boolean;
   onClose?: () => void;
+  /** 送れたときの応答。閉じる（`onClose`）より先に呼ぶ */
+  onDone?: (result: Done) => void;
   children: ReactNode;
 }) {
   const [own, setOwn] = useState(false);
@@ -99,7 +103,12 @@ export function Confirm({
             variant="destructive"
             disabled={pending}
             onClick={async () => {
-              if (await run(() => post(action, body))) change(false);
+              const send = async () => {
+                const result = await post(action, body);
+                onDone?.(result);
+                return result;
+              };
+              if (await run(send)) change(false);
             }}
           >
             {label}

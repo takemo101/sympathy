@@ -1,6 +1,7 @@
 // 共有ファイル（F31）：版と衝突、残り続けること、見える範囲、本文の `#<名前>` の添付
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type FileRef, LIMITS } from '../../shared/protocol.ts';
+import type { FilesData } from '../src/api/files.ts';
 import type { Env } from '../src/env.ts';
 import type { SharedFile } from '../src/hub-types.ts';
 import { TestHub } from './support.ts';
@@ -46,16 +47,23 @@ async function room() {
   const b = await hub.machine('lib');
   const app = `${a.name}/app`;
   const lib = `${b.name}/lib`;
-  const ws = (await hub.admin('/admin/chat', { name: 'ws' })).headers.get('Location') ?? '';
-  await hub.admin(`${ws}/members`, [
+  const ws = await movedTo(hub.admin('/admin/api/chat', { name: 'ws' }));
+  await hub.admin(`${apiOf(ws)}/members`, [
     ['member', app],
     ['member', lib],
   ]);
-  const path = (await hub.admin(ws, { title: 'topic' })).headers.get('Location') ?? '';
-  await hub.admin(`${path}/talk`, { talk: 'on' });
+  const path = await movedTo(hub.admin(apiOf(ws), { title: 'topic' }));
+  await hub.admin(`${apiOf(path)}/talk`, { talk: 'on' });
   const [, , , workspace = '', session = ''] = path.split('/');
   return { a, b, app, lib, workspace, session, path };
 }
+
+/** 操作の後の移動先（画面の path） */
+const movedTo = async (res: Promise<Response>): Promise<string> =>
+  ((await (await res).json()) as { to?: string }).to ?? '';
+
+/** 画面の path に対応する、値と操作の口 */
+const apiOf = (path: string): string => path.replace('/admin', '/admin/api');
 
 /** `app` として上げて、版を保存する */
 async function save(key: string, workspace: string, name: string, base: number | null, content = 'data') {
@@ -67,7 +75,7 @@ const list = async (key: string, workspace: string) =>
   (await api(key, `/v1/shared?workspace=${workspace}`)).body.files as SharedFile[];
 
 const instruct = (path: string, to: string, body: string, files: string[] = []) =>
-  hub.admin(path, [['to', to], ['body', body], ...files.map((id): [string, string] => ['file', id])]);
+  hub.admin(apiOf(path), [['to', to], ['body', body], ...files.map((id): [string, string] => ['file', id])]);
 
 describe('版', () => {
   it('作って版を足す。元の版が違えば 409 で、上げたファイルは捨てる', async () => {
@@ -149,15 +157,16 @@ describe('残り続ける', () => {
     await b.client.delivered();
     await (await storage()).exec('UPDATE files SET created_at = 0 WHERE id = ?', file.id);
 
-    const listed = async () => (await hub.admin('/admin/files')).text();
-    expect(await listed()).not.toContain(`/admin/files/${file.id}/delete`);
-    expect((await hub.admin(`/admin/files/${file.id}/delete`, {})).status).toBe(404);
-    await hub.admin(`/admin/chat/${workspace}/${session}/delete`, {});
-    expect((await hub.admin(`/admin/chat/${workspace}/${session}`)).status).toBe(404);
+    const listed = async () =>
+      ((await (await hub.admin('/admin/api/files')).json()) as FilesData).files.map((f) => f.id);
+    expect(await listed()).not.toContain(file.id);
+    expect((await hub.admin(`/admin/api/files/${file.id}/delete`, {})).status).toBe(404);
+    await hub.admin(`/admin/api/chat/${workspace}/${session}/delete`, {});
+    expect((await hub.admin(`/admin/api/chat/${workspace}/${session}`)).status).toBe(404);
     expect(await (await download(a.key, file.id)).text()).toBe('kept');
 
     // ワークスペースを消すと、版もなくなる
-    await hub.admin(`/admin/chat/${workspace}/delete`, {});
+    await hub.admin(`/admin/api/chat/${workspace}/delete`, {});
     await vi.waitFor(async () => expect(await inBucket(file.id)).toBe(false));
     expect((await download(a.key, file.id)).status).toBe(404);
   });
@@ -207,9 +216,7 @@ describe('見える範囲', () => {
     expect(await remote.mayDownload(stranger, file.id)).toBe(false);
     expect(await remote.deleteShared(stranger, workspace, 'secret.md')).toBe(false);
 
-    const admin = (await (await hub.admin('/admin/admin-keys', { name: 'cli' })).text()).match(
-      /<pre class="secret"[^>]*>([^<]+)<\/pre>/,
-    )?.[1];
+    const admin = ((await (await hub.admin('/admin/api/admin-keys', { name: 'cli' })).json()) as { key?: string }).key;
     expect(admin).toBeDefined();
     expect((await api(admin ?? '', `/v1/admin/shared?workspace=${workspace}`)).body).toMatchObject({
       files: [{ name: 'secret.md' }],
@@ -218,6 +225,40 @@ describe('見える範囲', () => {
     expect(await list(a.key, workspace)).toEqual([]);
     expect(await inBucket(file.id)).toBe(false);
     expect((await api(admin ?? '', '/v1/admin/shared/delete', { workspace, name: 'secret.md' })).status).toBe(404);
+  });
+});
+
+describe('画面の口', () => {
+  const saveByScreen = (workspace: string, name: string, file: string, base: string) =>
+    hub.admin(`/admin/api/shared?workspace=${workspace}`, { name, file, base });
+  const byOwner = async (name: string, content: string): Promise<string> => {
+    const res = await fetch(`${hub.origin}/admin/files?name=${encodeURIComponent(name)}`, {
+      method: 'POST',
+      headers: { Cookie: await hub.login(), Origin: hub.origin },
+      body: content,
+    });
+    return ((await res.json()) as FileRef).id;
+  };
+
+  it('追加・新しい版・版の一覧・削除。元の版が違えば 409 と理由を返す', async () => {
+    const { workspace } = await room();
+    const view = async (query = '') =>
+      ((await (await hub.admin(`/admin/api/files?workspace=${workspace}${query}`)).json()) as FilesData).shared;
+
+    expect((await saveByScreen(workspace, 'plan.md', await byOwner('plan.md', 'one'), '')).status).toBe(200);
+    expect((await saveByScreen(workspace, 'plan.md', await byOwner('plan.md', 'two'), '1')).status).toBe(200);
+    const late = await saveByScreen(workspace, 'plan.md', await byOwner('plan.md', 'late'), '1');
+    expect(late.status).toBe(409);
+    expect(((await late.json()) as { error: string }).error).toMatch(/^plan\.md：/);
+    const bad = await saveByScreen(workspace, 'plan.md', 'x', '-1');
+    expect([bad.status, await bad.json()]).toEqual([400, { error: '指定が正しくありません' }]);
+
+    expect(await view()).toMatchObject({ files: [{ name: 'plan.md', version: 2 }], history: null });
+    expect((await view('&history=plan.md'))?.history?.versions.map((v) => v.version)).toEqual([2, 1]);
+
+    const removed = await hub.admin(`/admin/api/shared/delete?workspace=${workspace}`, { name: 'plan.md' });
+    expect(removed.status).toBe(200);
+    expect(await view()).toMatchObject({ files: [] });
   });
 });
 

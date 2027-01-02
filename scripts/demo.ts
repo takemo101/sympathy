@@ -24,8 +24,6 @@ import { connect, createServer as createTcpServer } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
-// 代役のログイン画面は、本体のログイン画面と同じ見た目にする
-import { STYLE } from '../hub/src/admin/style.ts';
 
 const HELP = `使い方: pnpm run demo -- [指定]
   --real             偽のエージェントの代わりに、この Mac の agy と codex を使う（利用枠を使う）
@@ -130,7 +128,8 @@ async function fakeAccess(): Promise<(email: string) => string> {
       const ok = headers['cf-access-client-id'] === SERVICE.id && headers['cf-access-client-secret'] === SERVICE.secret;
       return ok ? { 'cf-access-jwt-assertion': assertion({ aud: [AUDIENCE] }) } : null;
     }
-    if (!options.team) return {};
+    // 代役のログイン画面は、本体と同じ CSS を読む
+    if (!options.team || url === '/static/app.css') return {};
     const email = signedIn(headers.cookie ?? '');
     if (email === null) return null;
     return { 'cf-access-jwt-assertion': assertion({ aud: [USER_AUDIENCE], email }) };
@@ -149,27 +148,27 @@ async function fakeAccess(): Promise<(email: string) => string> {
     return given.length === expected.length && timingSafeEqual(given, expected) ? email : null;
   };
   const escape = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  /** 本体のログイン画面（`auth-views.tsx` の LoginPage）と同じ部品と並び */
+  /** 本体のログイン画面（`auth-views.tsx` の LoginPage）と同じ部品と並び。クラスは、本体が使うものだけ */
+  const field = 'h-9 rounded-md border bg-background px-3 text-base md:text-sm';
+  const button = 'inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90';
   const picker = (back: string, error: string | null): string => `<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
-<title>ハブにログイン - sympathy</title><style>${STYLE}
-.standalone .or{display:flex;align-items:center;gap:var(--s3);color:var(--ink-2);font-size:.8rem;margin:var(--s2) 0}
-.standalone .or::before,.standalone .or::after{content:"";flex:1;border-top:1px solid var(--rule)}
-</style></head><body><main class="standalone">
-<p class="brand">sympathy</p><h1>ハブにログイン</h1>
-${error === null ? '' : `<p class="alert" role="alert">${error}</p>`}
-<form class="stack" method="post" action="/cdn-cgi/access/login"><input type="hidden" name="back" value="${escape(back)}">
+<title>ハブにログイン - sympathy</title><link rel="stylesheet" href="/static/app.css">
+</head><body><main class="mx-auto flex max-w-sm flex-col gap-4 px-4 pt-[12vh]">
+<p class="text-sm font-bold text-muted-foreground">sympathy</p><h1 class="text-xl font-semibold">ハブにログイン</h1>
+${error === null ? '' : `<p class="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">${error}</p>`}
+<form class="grid gap-3" method="post" action="/cdn-cgi/access/login"><input type="hidden" name="back" value="${escape(back)}">
 ${
   options.listen === undefined
     ? ''
-    : '<div><label for="password">管理トークン</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>'
+    : `<div class="grid gap-1.5"><label class="text-sm font-medium" for="password">管理トークン</label><input class="${field}" id="password" name="password" type="password" autocomplete="current-password" required></div>`
 }
-<button type="submit" name="as" value="admin">管理者として開く</button>
-<p class="or">または招待された人として</p>
-<div><label for="guest">メールアドレス</label><input id="guest" name="guest" type="email" value="guest@demo.local"></div>
-<button type="submit" class="quiet" name="as" value="guest">この人として開く</button>
+<button class="${button}" type="submit" name="as" value="admin">管理者として開く</button>
+<p class="text-sm text-muted-foreground">または招待された人として</p>
+<div class="grid gap-1.5"><label class="text-sm font-medium" for="guest">メールアドレス</label><input class="${field}" id="guest" name="guest" type="email" value="guest@demo.local"></div>
+<button class="rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent" type="submit" name="as" value="guest">この人として開く</button>
 </form>
-<p class="muted">Cloudflare Access の代わりの画面です（手元のデモだけ）。実際の環境では、GitHub か Google でログインします。</p>
+<p class="text-sm text-muted-foreground">Cloudflare Access の代わりの画面です（手元のデモだけ）。実際の環境では、GitHub か Google でログインします。</p>
 </main></body></html>`;
   const page = (res: ServerResponse, status: 200 | 403, back: string, error: string | null): void => {
     res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
@@ -334,8 +333,8 @@ for (const machine of MACHINES) {
   const saved = existsSync(config) ? (JSON.parse(readFileSync(config, 'utf8')) as { key?: string; hub?: string }) : {};
   const url = proxied ? accessUrl : hubUrl;
   if (saved.key === undefined || saved.key === null) {
-    const page = await (await admin('/admin/machines', { name: machine.name })).text();
-    const key = /<pre class="secret"[^>]*>([^<]+)<\/pre>/.exec(page)?.[1];
+    const issued = (await (await admin('/admin/api/machines', { name: machine.name })).json()) as { key?: string };
+    const key = issued.key;
     if (key === undefined) throw new Error(`端末 ${machine.name} を追加できません（--reset を試してください）`);
     cli(['login', url], `${key}\n`);
     cli(['add', project, '--agent', machine.agent, '--role', machine.role, ...machine.flags]);
@@ -345,20 +344,22 @@ for (const machine of MACHINES) {
 }
 
 const connected = async (): Promise<boolean> => {
-  const page = await (await fetch(`${screenUrl}/admin`, { headers: { Cookie: cookie } })).text();
-  return (page.match(/<span class="badge ok">接続中<\/span>/g)?.length ?? 0) >= MACHINES.length;
+  const res = await fetch(`${screenUrl}/admin/api`, { headers: { Cookie: cookie } });
+  const { overview } = (await res.json()) as { overview: { machines: { link: string }[] } };
+  return overview.machines.filter((m) => m.link === 'online').length >= MACHINES.length;
 };
 await waitFor('端末の接続', connected);
 
 const marker = join(dir, 'workspace');
 if (!existsSync(marker)) {
-  const path = (await admin('/admin/chat', { name: 'デモ' })).headers.get('Location') ?? '';
+  const moved = async (path: string, form: Record<string, string>): Promise<string> =>
+    ((await (await admin(path, form)).json()) as { to?: string }).to ?? '';
+  const path = await moved('/admin/api/chat', { name: 'デモ' });
   await admin(
-    `${path}/members`,
+    `${path.replace('/admin', '/admin/api')}/members`,
     MACHINES.map((m): [string, string] => ['member', `${m.name}/${m.project}`]),
   );
-  const session = (await admin(path, { title: '' })).headers.get('Location') ?? '';
-  writeFileSync(marker, session);
+  writeFileSync(marker, await moved(path.replace('/admin', '/admin/api'), { title: '' }));
 }
 
 if (options.listen !== undefined) {

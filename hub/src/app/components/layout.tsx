@@ -1,7 +1,7 @@
 // どの画面も使う外枠：左の移動先（狭い画面では引き出し）と本文
 import { PanelLeft, PanelRight } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
-import { Outlet, useLoaderData, useParams } from 'react-router';
+import { Outlet, useLoaderData, useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { useMediaQuery, WIDE } from '@/lib/hooks';
@@ -26,7 +26,9 @@ export function useNav(): NavData {
 
 export function AppLayout() {
   const data = useLoaderData() as NavData;
-  const { workspace } = useParams();
+  // 会話の画面は経路に、一覧などは `?workspace=` にある
+  const [search] = useSearchParams();
+  const workspace = useParams().workspace ?? search.get('workspace') ?? undefined;
   const wide = useMediaQuery(WIDE);
   const [menu, setMenu] = useState(false);
   const panel = usePanelWidth('sympathy:side', '17rem');
@@ -65,6 +67,7 @@ export function Page({
   tools,
   aside,
   dot,
+  panelLabel = 'パネル',
   fill,
   children,
 }: {
@@ -76,6 +79,8 @@ export function Page({
   aside?: ReactNode;
   /** 狭い画面の、右のパネルを開くボタンに点を付ける */
   dot?: boolean;
+  /** 右のパネルと、開くボタンの名前 */
+  panelLabel?: string;
   fill?: boolean;
   children: ReactNode;
 }) {
@@ -102,8 +107,8 @@ export function Page({
               variant="ghost"
               size="icon"
               className="relative ml-auto"
-              aria-label="パネル"
-              title="パネル"
+              aria-label={panelLabel}
+              title={panelLabel}
               onClick={() => setDetail((open) => !open)}
             >
               <PanelRight />
@@ -121,7 +126,11 @@ export function Page({
       </main>
       {aside !== undefined &&
         (wide ? (
-          <aside className="relative flex shrink-0 flex-col border-l bg-sidebar" style={panel.style}>
+          <aside
+            className="relative flex shrink-0 flex-col border-l bg-sidebar"
+            style={panel.style}
+            aria-label={panelLabel}
+          >
             <ResizeHandle side="right" label="パネル" set={panel.set} now={panel.width} />
             <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 text-sm">{aside}</div>
           </aside>

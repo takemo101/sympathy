@@ -11,7 +11,7 @@
   },
   "packageManager": "pnpm@12.11.2",
   "scripts": {
-    "typecheck": "tsc -p daemon/tsconfig.json && tsc -p hub/tsconfig.json && tsc -p hub/src/client/tsconfig.json && tsc -p hub/src/app/tsconfig.json",
+    "typecheck": "tsc -p daemon/tsconfig.json && tsc -p hub/tsconfig.json && tsc -p hub/src/app/tsconfig.json",
     "lint": "biome check",
     "format": "biome check --write",
     "test": "vitest run",

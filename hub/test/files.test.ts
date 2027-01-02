@@ -1,7 +1,9 @@
 import { type ClientRequest, request as httpRequest, type IncomingMessage } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type FileRef, LIMITS, OWNER } from '../../shared/protocol.ts';
+import type { FilesData } from '../src/api/files.ts';
 import type { Env } from '../src/env.ts';
+import type { ChatLiveView } from '../src/hub-types.ts';
 import { TestHub } from './support.ts';
 
 let hub: TestHub;
@@ -66,13 +68,26 @@ async function fill(room: number): Promise<() => Promise<void>> {
   };
 }
 
+/** 操作の後の移動先（画面の path） */
+const movedTo = async (res: Promise<Response>): Promise<string> =>
+  ((await (await res).json()) as { to?: string }).to ?? '';
+
+/** 画面の path に対応する、値と操作の口 */
+const apiOf = (path: string): string => path.replace('/admin', '/admin/api');
+
+const json = async <T>(path: string): Promise<T> => (await hub.admin(apiOf(path))).json() as Promise<T>;
+
+const filesAt = async (path = '/admin/files') => (await json<FilesData>(path)).files.map((f) => f.name);
+
+const liveOf = async (path: string) => (await json<ChatLiveView>(`${path}/live`)).thread;
+
 /** 参加者が `app` の 1 台で、セッションが 1 つ */
 async function room() {
   const a = await hub.machine('app');
   const app = `${a.name}/app`;
-  const ws = (await hub.admin('/admin/chat', { name: 'ws' })).headers.get('Location') ?? '';
-  await hub.admin(`${ws}/members`, [['member', app]]);
-  const path = (await hub.admin(ws, { title: 'topic' })).headers.get('Location') ?? '';
+  const ws = await movedTo(hub.admin('/admin/api/chat', { name: 'ws' }));
+  await hub.admin(`${apiOf(ws)}/members`, [['member', app]]);
+  const path = await movedTo(hub.admin(apiOf(ws), { title: 'topic' }));
   return { a, app, path };
 }
 
@@ -91,10 +106,10 @@ describe('ワークスペース・セッションごとの一覧', () => {
   it('その範囲の発言に添えたファイルと履歴だけを出す', async () => {
     const { app, path } = await room();
     const ws = path.slice(0, path.lastIndexOf('/'));
-    const other = (await hub.admin(ws, { title: 'other' })).headers.get('Location') ?? '';
+    const other = await movedTo(hub.admin(apiOf(ws), { title: 'other' }));
     const file = (await (await ownerUpload('scoped-only.txt')).json()) as FileRef;
     await ownerUpload('never-sent.txt');
-    await hub.admin(path, [
+    await hub.admin(apiOf(path), [
       ['to', app],
       ['body', 'with file'],
       ['file', file.id],
@@ -104,26 +119,20 @@ describe('ワークスペース・セッションごとの一覧', () => {
       const [, , , workspace = '', session] = at.split('/');
       return `?workspace=${workspace}${session === undefined ? '' : `&session=${session}`}`;
     };
-    const page = async (url: string) => (await hub.admin(url)).text();
+    const history = async (at: string) => (await json<{ messages: unknown[] }>(`/admin/messages${query(at)}`)).messages;
     // 会話の右のパネルにも、そのセッションのファイルだけが出る
-    const panel = /<ul class="session-files"[\s\S]*?<\/ul>/.exec(await (await hub.admin(`${path}/live`)).text())?.[0];
-    expect(panel).toContain('scoped-only.txt');
-    expect(panel).not.toContain('never-sent.txt');
+    expect((await liveOf(path)).files.map((f) => f.name)).toEqual(['scoped-only.txt']);
     for (const at of [ws, path]) {
-      const files = await page(`/admin/files${query(at)}`);
-      expect(files).toContain('scoped-only.txt');
-      expect(files).not.toContain('never-sent.txt');
-      expect((await page(`/admin/messages${query(at)}`)).match(/href="\/admin\/messages\/[0-9a-f-]+"/g)).toHaveLength(
-        1,
-      );
+      expect(await filesAt(`/admin/files${query(at)}`)).toEqual(['scoped-only.txt']);
+      expect(await history(at)).toHaveLength(1);
     }
-    expect(await page(`/admin/files${query(other)}`)).not.toContain('scoped-only.txt');
-    expect(await page(`/admin/messages${query(other)}`)).not.toContain('href="/admin/messages/');
-    expect((await hub.admin('/admin/files?workspace=nothing')).status).toBe(404);
-    expect((await hub.admin(`/admin/messages${query(ws)}&session=nothing`)).status).toBe(404);
-    // 絞り込んだ一覧から消すと、同じ一覧に戻る
-    const res = await hub.admin(`/admin/files/${file.id}/delete${query(path)}`, {});
-    expect(res.headers.get('Location')).toBe(`/admin/files${query(path)}`);
+    expect(await filesAt(`/admin/files${query(other)}`)).toEqual([]);
+    expect(await history(other)).toHaveLength(0);
+    expect((await hub.admin('/admin/api/files?workspace=nothing')).status).toBe(404);
+    expect((await hub.admin(`/admin/api/messages${query(ws)}&session=nothing`)).status).toBe(404);
+    // 絞り込んだ一覧からも消せる
+    expect((await hub.admin(`/admin/api/files/${file.id}/delete${query(path)}`, {})).status).toBe(200);
+    expect(await filesAt(`/admin/files${query(path)}`)).toEqual([]);
   });
 });
 
@@ -140,13 +149,13 @@ describe('認証', () => {
     }
     expect((await download(key, file.id)).status).toBe(200);
 
-    await hub.admin(`/admin/machines/${name}/revoke`, {});
+    await hub.admin(`/admin/api/machines/${name}/revoke`, {});
     expect((await download(key, file.id)).status).toBe(401);
     expect((await post(key, 'c.txt')).status).toBe(401);
   });
 
   it('画面の送受信は、ログインと同じ Origin が要る', async () => {
-    const before = (await (await hub.admin('/admin/files')).text()).match(/\/delete"/g)?.length ?? 0;
+    const before = await filesAt();
     const anonymous = await fetch(`${hub.origin}/admin/files?name=x.txt`, {
       method: 'POST',
       redirect: 'manual',
@@ -155,7 +164,7 @@ describe('認証', () => {
     });
     expect([anonymous.status, anonymous.headers.get('Location')]).toEqual([303, '/admin/login']);
     expect((await ownerUpload('x.txt', 'x', { Origin: 'https://evil.example' })).status).toBe(403);
-    expect((await (await hub.admin('/admin/files')).text()).match(/\/delete"/g)?.length ?? 0).toBe(before);
+    expect(await filesAt()).toEqual(before);
 
     const { id } = (await (await ownerUpload('mine.txt', 'x')).json()) as FileRef;
     const res = await hub.request(`/admin/files/${id}`);
@@ -307,9 +316,9 @@ describe('メッセージへの添付', () => {
 
   it('持ち主の添付は宛先に届き、本文のない回答もファイルがあれば残り、後の回の履歴に名前が出る', async () => {
     const { a, app, path } = await room();
-    await hub.admin(`${path}/talk`, { talk: 'on' });
+    await hub.admin(`${apiOf(path)}/talk`, { talk: 'on' });
     const b = await hub.machine('lib');
-    await hub.admin(`${path.slice(0, path.lastIndexOf('/'))}/members`, [
+    await hub.admin(`${apiOf(path.slice(0, path.lastIndexOf('/')))}/members`, [
       ['member', app],
       ['member', `${b.name}/lib`],
     ]);
@@ -319,18 +328,18 @@ describe('メッセージへの添付', () => {
 
     expect(
       (
-        await hub.admin(path, [
+        await hub.admin(apiOf(path), [
           ['to', app],
           ['body', 'read this'],
           ['file', owners.id],
         ])
       ).status,
-    ).toBe(303);
+    ).toBe(200);
     const instruction = await a.client.delivered();
     expect(instruction).toMatchObject({ from: OWNER, files: [owners] });
 
     const ws = path.slice(0, path.lastIndexOf('/'));
-    await hub.admin(`${ws}/members`, [
+    await hub.admin(`${apiOf(ws)}/members`, [
       ['member', app],
       ['member', `${b.name}/lib`],
     ]);
@@ -340,10 +349,10 @@ describe('メッセージへの添付', () => {
     const made = await upload(a.key, 'result.png');
     await a.client.done(reply.id, true, '', [made.id]);
 
-    const live = await (await hub.admin(`${path}/live`)).text();
-    expect(live).toContain(`<img src="/admin/files/${made.id}"`);
+    const replies = (await liveOf(path)).messages.flatMap((m) => m.files);
+    expect(replies).toContainEqual(expect.objectContaining({ id: made.id, type: 'image/png', deleted: false }));
 
-    expect((await hub.admin(path, { to: `${b.name}/lib`, body: 'next' })).status).toBe(303);
+    expect((await hub.admin(apiOf(path), { to: `${b.name}/lib`, body: 'next' })).status).toBe(200);
     const { history } = await b.client.expect('deliver');
     expect(history.map((h) => h.body)).toContain('（添付：result.png）');
     expect(history.map((h) => h.body)).toContain('（添付：spec.pdf）\nread this');
@@ -352,7 +361,7 @@ describe('メッセージへの添付', () => {
   it('他の機械のファイルは、持ち主の指示にも添えられず、何も送らない', async () => {
     const { a, app, path } = await room();
     const theirs = await upload(a.key, 'a.txt');
-    const res = await hub.admin(path, [
+    const res = await hub.admin(apiOf(path), [
       ['to', app],
       ['body', 'go'],
       ['file', theirs.id],
@@ -366,7 +375,7 @@ describe('削除と期限', () => {
   it('持ち主が消したファイルは、実体も一覧も消え、発言には削除済みと出る', async () => {
     const { a, app, path } = await room();
     const file = (await (await ownerUpload('gone.png')).json()) as FileRef;
-    await hub.admin(path, [
+    await hub.admin(apiOf(path), [
       ['to', app],
       ['body', 'look'],
       ['file', file.id],
@@ -374,14 +383,16 @@ describe('削除と期限', () => {
     await a.client.delivered();
     expect(await inBucket(file.id)).toBe(true);
 
-    expect((await hub.admin(`/admin/files/${file.id}/delete`, {})).status).toBe(303);
+    expect((await hub.admin(`/admin/api/files/${file.id}/delete`, {})).status).toBe(200);
     expect(await inBucket(file.id)).toBe(false);
     expect((await download(a.key, file.id)).status).toBe(404);
-    expect(await (await hub.admin('/admin/files')).text()).not.toContain('gone.png');
-    const live = await (await hub.admin(`${path}/live`)).text();
-    // 名前は残り、削除済みと分かる（保存のリンクは出さない）
-    expect(live).toMatch(/<span class="chip gone">.*?<span>gone\.png<\/span><small>削除済み<\/small><\/span>/);
-    expect(live).not.toContain(`/admin/files/${file.id}`);
+    expect(await filesAt()).not.toContain('gone.png');
+    const live = await liveOf(path);
+    // 名前は残り、削除済みと分かる（右のパネルの一覧からは消える）
+    expect(live.messages.flatMap((m) => m.files)).toContainEqual(
+      expect.objectContaining({ name: 'gone.png', deleted: true }),
+    );
+    expect(live.files).toEqual([]);
   });
 
   it('30 日たったファイルは取れず、添えられず、R2 からも消える', async () => {
@@ -409,7 +420,7 @@ describe('削除と期限', () => {
     await vi.waitFor(async () => expect(await inBucket(old.id)).toBe(false), { timeout: 10_000 });
     expect(await db.exec('SELECT id FROM files WHERE id = ?', old.id)).toHaveLength(0);
     expect(await inBucket(recent.id)).toBe(true);
-    expect((await hub.admin(`${path}/live`)).status).toBe(200);
+    expect((await hub.admin(`${apiOf(path)}/live`)).status).toBe(200);
   });
 });
 
@@ -417,17 +428,17 @@ describe('セッションの削除と添付', () => {
   it('そのセッションだけで使っていたファイルは消し、ほかでも使っているものは残す', async () => {
     const { app, path } = await room();
     const ws = path.slice(0, path.lastIndexOf('/'));
-    const other = (await hub.admin(ws, { title: 'other' })).headers.get('Location') ?? '';
+    const other = await movedTo(hub.admin(apiOf(ws), { title: 'other' }));
     const only = (await (await ownerUpload('only.txt')).json()) as FileRef;
     const shared = (await (await ownerUpload('shared.txt')).json()) as FileRef;
     for (const [at, ids] of [
       [path, [only.id, shared.id]],
       [other, [shared.id]],
     ] as const) {
-      await hub.admin(at, [['to', app], ['body', 'files'], ...ids.map((id): [string, string] => ['file', id])]);
+      await hub.admin(apiOf(at), [['to', app], ['body', 'files'], ...ids.map((id): [string, string] => ['file', id])]);
     }
 
-    await hub.admin(`${path}/delete`, {});
+    await hub.admin(`${apiOf(path)}/delete`, {});
     expect((await hub.admin(`/admin/files/${only.id}`)).status).toBe(404);
     expect((await hub.admin(`/admin/files/${shared.id}`)).status).toBe(200);
   });

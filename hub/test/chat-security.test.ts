@@ -1,6 +1,6 @@
 // 会話の画面の保護：ログイン・Origin・CSP・HTML の扱いと、ほかのワークスペース
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { chatHelpers, next } from './chat-support.ts';
+import { api, bodies, chatHelpers, next } from './chat-support.ts';
 import { TestHub } from './support.ts';
 
 let hub: TestHub;
@@ -11,78 +11,94 @@ afterAll(async () => {
   await hub.close();
 });
 
-const { workspace, session, room, say, live } = chatHelpers(() => hub);
+const { workspace, session, room, say, open, live } = chatHelpers(() => hub);
 
 describe('画面の保護', () => {
   it('ログインしないと見られず、何も作れず、送れない', async () => {
     const { b, app, lib, ws, path } = await room();
     await say(path, lib, 'confidential-body');
     await b.client.delivered();
-    for (const page of ['/admin/chat', ws, path, `${path}/live`]) {
+    for (const page of ['/admin/chat', ws, path]) {
       const res = await hub.request(page);
       expect([page, res.status, res.headers.get('Location')]).toEqual([page, 303, '/admin/login']);
+    }
+    for (const value of [api('/admin/chat'), api(ws), api(path), `${api(path)}/live`]) {
+      const res = await hub.request(value);
+      expect([value, res.status]).toEqual([value, 401]);
       expect(await res.text()).not.toContain('confidential-body');
     }
-    await hub.request('/admin/chat', { form: { name: 'intruder-ws' } });
-    await hub.request(ws, { form: { title: 'intruder-session' } });
-    await hub.request(`${ws}/members`, { form: { member: app } });
-    await hub.request(path, { form: { to: lib, body: 'intruder-body' } });
+    const posts: [string, Record<string, string>][] = [
+      [api('/admin/chat'), { name: 'intruder-ws' }],
+      [api(ws), { title: 'intruder-session' }],
+      [`${api(ws)}/members`, { member: app }],
+      [api(path), { to: lib, body: 'intruder-body' }],
+    ];
+    for (const [target, form] of posts) {
+      expect([target, (await hub.request(target, { form })).status]).toEqual([target, 401]);
+    }
     await b.client.peers();
-    const page = await (await hub.admin(path)).text();
-    expect(page).not.toContain('intruder');
-    expect(page).toContain('参加者<span class="count">2</span>');
+    const view = await open(path);
+    expect(JSON.stringify(view)).not.toContain('intruder');
+    expect(view.current?.members).toHaveLength(2);
   });
 
   it('別の Origin からの POST を断る', async () => {
     const { b, app, lib, ws, path } = await room();
     const cookie = await hub.login();
     const posts: [string, Record<string, string>][] = [
-      ['/admin/chat', { name: 'forged-ws' }],
-      [ws, { title: 'forged-session' }],
-      [`${ws}/members`, { member: app }],
-      [path, { to: lib, body: 'forged-body' }],
+      [api('/admin/chat'), { name: 'forged-ws' }],
+      [api(ws), { title: 'forged-session' }],
+      [`${api(ws)}/members`, { member: app }],
+      [`${api(ws)}/rules`, { member: app, common: 'forged-rules' }],
+      [`${api(path)}/talk`, { talk: 'on' }],
+      [`${api(path)}/delete`, {}],
+      [api(path), { to: lib, body: 'forged-body' }],
     ];
     for (const [target, form] of posts) {
       const res = await hub.request(target, { form, headers: { Cookie: cookie, Origin: 'https://evil.example' } });
       expect([target, res.status]).toEqual([target, 403]);
     }
     await b.client.peers();
-    const page = await (await hub.admin(path)).text();
-    expect(page).not.toContain('forged');
-    expect(page).toContain('参加者<span class="count">2</span>');
+    const view = await open(path);
+    expect(JSON.stringify(view)).not.toContain('forged');
+    expect(view.current?.members).toHaveLength(2);
+    expect(view.current?.thread?.session.talk).toBe(false);
   });
 
-  it('画面の CSP はインラインと eval のスクリプトを許さず、本文を描くスクリプトは会話の画面だけに読ませる', async () => {
+  it('画面の CSP はインラインと eval のスクリプトを許さず、本文の枠はこのハブのものに限る', async () => {
     const { ws, path } = await room();
-    const res = await hub.admin(path);
-    const csp = res.headers.get('Content-Security-Policy') ?? '';
-    expect(csp).toContain("script-src 'self';");
-    expect(csp).not.toContain('unsafe-eval');
-    expect(csp).toContain(`frame-src ${hub.origin}/admin/messages/`);
-    expect(await res.text()).toContain('src="/static/chat.js"');
-    for (const page of ['/admin/chat', ws, `${path}/live`, '/admin']) {
-      const other = await hub.admin(page);
-      expect(other.headers.get('Content-Security-Policy')).not.toContain("script-src 'unsafe");
-      expect(await other.text()).not.toContain('/static/chat.js');
+    for (const page of ['/admin/chat', ws, path]) {
+      const res = await hub.admin(page);
+      const csp = res.headers.get('Content-Security-Policy') ?? '';
+      expect(csp).toContain("default-src 'none'");
+      expect(csp).toContain("script-src 'self';");
+      expect(csp).not.toContain('unsafe-eval');
+      expect(csp).toContain(`frame-src ${hub.origin}/admin/messages/`);
+      const scripts = (await res.text()).match(/<script[^>]*>/g) ?? [];
+      expect(scripts.length).toBeGreaterThan(0);
+      for (const script of scripts) expect(script).toContain('src="/static/');
     }
   });
 
-  it('描画のスクリプトは、静的ファイルとして配る', async () => {
-    const res = await hub.request('/static/chat.js');
+  it('画面のスクリプトは、静的ファイルとして配る', async () => {
+    const res = await hub.request('/static/main.js');
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toContain('javascript');
   });
 
-  it('本文・名前・題の HTML は文字として表示する', async () => {
+  it('本文・名前・題の HTML は、HTML として解釈されない値で返し、画面の HTML には混ぜない', async () => {
     const { b, lib } = await room();
     const ws = await workspace([lib], '<i>ws</i>');
     const { path } = await session(ws, '<i>title</i>');
     await say(path, lib, '<img src=x onerror=alert(1)>');
     await b.client.delivered();
-    const html = `${await (await hub.admin(path)).text()}${await live(path)}`;
-    expect(html).not.toContain('<img');
-    expect(html).not.toContain('<i>');
-    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    const res = await hub.admin(api(path));
+    expect(res.headers.get('Content-Type')).toContain('application/json');
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(bodies(await live(path))).toEqual(['<img src=x onerror=alert(1)>']);
+    const page = await (await hub.admin(path)).text();
+    expect(page).not.toContain('<img');
+    expect(page).not.toContain('<i>');
   });
 
   it('HTML の枠は、ログインした人にだけ、隔離する CSP を付けて配る', async () => {
@@ -107,10 +123,10 @@ describe('画面の保護', () => {
   it('ないワークスペースや、別のワークスペースのセッションは 404 で、送れない', async () => {
     const { b, lib, id } = await room();
     const other = await workspace([lib], 'other');
-    for (const page of ['/admin/chat/nothing', `${other}/${id}`, `${other}/${id}/live`]) {
-      expect([page, (await hub.admin(page)).status]).toEqual([page, 404]);
+    for (const value of [api('/admin/chat/nothing'), api(`${other}/${id}`), `${api(`${other}/${id}`)}/live`]) {
+      expect([value, (await hub.admin(value)).status]).toEqual([value, 404]);
     }
-    expect((await hub.admin(`${other}/${id}`, { to: lib, body: 'crossed' })).status).toBe(404);
+    expect((await hub.admin(api(`${other}/${id}`), { to: lib, body: 'crossed' })).status).toBe(404);
     await b.client.peers();
   });
 });

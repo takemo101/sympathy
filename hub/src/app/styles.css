@@ -4,6 +4,7 @@
  */
 @import "tailwindcss" source(none);
 @import "tw-animate-css";
+@import "./markdown.css";
 
 @source "../app";
 @source "../admin";

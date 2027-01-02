@@ -1,0 +1,262 @@
+/*
+ * 整形した本文（Markdown・コード・図）。無害化した後の DOM に付く class は、Tailwind のクラスではないので、
+ * ここに書く。`components` の層に置き、使う側のクラスで上書きできるようにする
+ */
+@layer components {
+  .md {
+    overflow-wrap: anywhere;
+  }
+  .md > :first-child {
+    margin-top: 0;
+  }
+  .md > :last-child {
+    margin-bottom: 0;
+  }
+  .md p,
+  .md ul,
+  .md ol,
+  .md blockquote {
+    margin: calc(var(--spacing) * 2) 0;
+  }
+  .md h1,
+  .md h2,
+  .md h3,
+  .md h4 {
+    margin: calc(var(--spacing) * 4) 0 calc(var(--spacing) * 2);
+    line-height: 1.4;
+    font-weight: 700;
+  }
+  .md h1 {
+    font-size: var(--text-xl);
+  }
+  .md h2 {
+    font-size: var(--text-lg);
+  }
+  .md h3,
+  .md h4 {
+    font-size: var(--text-base);
+  }
+  .md ul,
+  .md ol {
+    padding-left: calc(var(--spacing) * 6);
+  }
+  .md ul {
+    list-style: disc;
+  }
+  .md ol {
+    list-style: decimal;
+  }
+  .md a {
+    color: var(--primary);
+    text-decoration: underline;
+  }
+  .md img,
+  .md svg {
+    display: inline-block;
+    max-width: 100%;
+    height: auto;
+  }
+  .md code {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+    background: var(--secondary);
+    border-radius: var(--radius-sm);
+    padding: 0.1em 0.3em;
+  }
+  .md pre {
+    white-space: pre;
+    overflow: auto;
+    max-height: 28rem;
+    overflow-wrap: normal;
+  }
+  .md pre code {
+    background: none;
+    padding: 0;
+    font-size: inherit;
+  }
+  .md blockquote {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: var(--spacing) calc(var(--spacing) * 3);
+    color: var(--muted-foreground);
+  }
+  .md hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+  .md blockquote.callout {
+    color: var(--foreground);
+    background: var(--muted);
+  }
+  .callout-title {
+    font-weight: 700;
+    font-size: var(--text-xs);
+    color: var(--primary);
+  }
+  .callout-tip .callout-title {
+    color: var(--success);
+  }
+  .callout-warning .callout-title {
+    color: var(--warning);
+  }
+  .callout-caution .callout-title {
+    color: var(--destructive);
+  }
+  .tablewrap {
+    overflow-x: auto;
+    margin: calc(var(--spacing) * 2) 0;
+  }
+  .tablewrap table {
+    min-width: min(100%, 24rem);
+    border-collapse: collapse;
+  }
+  .tablewrap th,
+  .tablewrap td {
+    border: 1px solid var(--border);
+    padding: var(--spacing) calc(var(--spacing) * 3);
+    text-align: left;
+    overflow-wrap: normal;
+    min-width: 5rem;
+  }
+  .tablewrap th {
+    background: var(--muted);
+  }
+  .mention {
+    background: var(--accent);
+    color: var(--primary);
+    border-radius: var(--radius-sm);
+    padding: 0 0.2em;
+    font-weight: 600;
+  }
+  .diagram {
+    margin: calc(var(--spacing) * 2) 0;
+    overflow-x: auto;
+    white-space: normal;
+  }
+  .diagram > svg {
+    display: block;
+    margin: 0 auto;
+  }
+  .blocked {
+    color: var(--warning);
+    font-size: var(--text-sm);
+  }
+
+  .codeblock,
+  .htmlbox {
+    margin: calc(var(--spacing) * 2) 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    white-space: normal;
+    background: var(--background);
+  }
+  .boxbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--spacing) * 2);
+    align-items: center;
+    padding: var(--spacing) calc(var(--spacing) * 2);
+    border-bottom: 1px solid var(--border);
+    font-size: var(--text-xs);
+    color: var(--muted-foreground);
+  }
+  .boxbar > span {
+    margin-right: auto;
+  }
+  .boxbar > button,
+  .boxbar > a {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 0 calc(var(--spacing) * 2);
+    background: var(--background);
+    color: var(--foreground);
+    cursor: pointer;
+  }
+  .boxbar > button:hover,
+  .boxbar > a:hover {
+    background: var(--secondary);
+  }
+  .htmlbox iframe {
+    display: block;
+    width: 100%;
+    height: 16rem;
+    border: 0;
+    background: white;
+  }
+
+  .codeview {
+    display: grid;
+    grid-template-columns: auto minmax(max-content, 1fr);
+    align-content: start;
+    max-height: 28rem;
+    overflow: auto;
+    background: var(--muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+    tab-size: 2;
+  }
+  .codeview pre,
+  .md .codeview pre {
+    margin: 0;
+    border: 0;
+    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
+    font: inherit;
+    white-space: pre;
+    overflow: visible;
+    overflow-wrap: normal;
+    max-height: none;
+    color: var(--foreground);
+  }
+  .codeview .gutter,
+  .md .codeview .gutter {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--secondary);
+    color: var(--muted-foreground);
+    text-align: right;
+    user-select: none;
+    min-width: 2.5rem;
+    padding-left: calc(var(--spacing) * 2);
+    padding-right: calc(var(--spacing) * 2);
+  }
+  .hljs-comment,
+  .hljs-quote,
+  .hljs-meta {
+    color: var(--muted-foreground);
+  }
+  .hljs-keyword,
+  .hljs-selector-tag,
+  .hljs-built_in,
+  .hljs-literal {
+    color: var(--syn-key);
+  }
+  .hljs-string,
+  .hljs-regexp,
+  .hljs-addition {
+    color: var(--syn-str);
+  }
+  .hljs-number,
+  .hljs-symbol,
+  .hljs-variable,
+  .hljs-template-variable {
+    color: var(--syn-num);
+  }
+  .hljs-name,
+  .hljs-tag,
+  .hljs-deletion {
+    color: var(--syn-tag);
+  }
+  .hljs-attr,
+  .hljs-attribute,
+  .hljs-title,
+  .hljs-section,
+  .hljs-selector-class,
+  .hljs-selector-id,
+  .hljs-type,
+  .hljs-property {
+    color: var(--syn-attr);
+  }
+}

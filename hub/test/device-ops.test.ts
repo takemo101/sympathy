@@ -40,7 +40,7 @@ const listed = async (key: string, id: string): Promise<Listed> => {
   return found;
 };
 
-const allow = (name: string) => hub.admin(`/admin/machines/${name}/manage`, { manage: 'on' });
+const allow = (name: string) => hub.admin(`/admin/api/machines/${name}/manage`, { manage: 'on' });
 
 describe('端末からのワークスペースの操作', () => {
   it('持ち主が許可した端末だけが作り、設定を変えられる', async () => {
@@ -112,7 +112,7 @@ describe('端末からのワークスペースの操作', () => {
     await worker.client.done(requestId, true, '引き受けました');
     expect((await third.client.delivered()).body).toBe('引き受けました');
 
-    const page = await (await hub.admin(`/admin/chat/${id}/${session}`)).text();
+    const page = await (await hub.admin(`/admin/api/chat/${id}/${session}`)).text();
     expect(page).toContain('外からの要望');
     expect(page).toContain('引き受けました');
 
@@ -132,7 +132,7 @@ describe('端末からのワークスペースの操作', () => {
     expect(await refused(`${worker.name}/outside`, session)).toContain('参加者ではありません');
     expect(await refused(address, 'no-such-session')).toContain('そのセッションはありません');
     // 別の端末への依頼の許可がなければ、セッションを指定しても送れない
-    await hub.admin(`/admin/machines/${third.name}/reach`, { reach: 'off' });
+    await hub.admin(`/admin/api/machines/${third.name}/reach`, { reach: 'off' });
     expect(await refused(address, session)).toContain('他の端末');
   });
 });

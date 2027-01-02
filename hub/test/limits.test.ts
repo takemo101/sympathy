@@ -18,12 +18,14 @@ it('連鎖の依頼が上限に達したら、回答の @ は届けず、理由�
   const app = `${a.name}/app`;
   const lib = `${b.name}/lib`;
   const ops = `${c.name}/ops`;
-  const ws = (await hub.admin('/admin/chat', { name: 'ws' })).headers.get('Location') ?? '';
+  const posted = async (path: string, form: Record<string, string>) =>
+    ((await (await hub.admin(path, form)).json()) as { to: string }).to.replace('/admin/', '/admin/api/');
+  const ws = await posted('/admin/api/chat', { name: 'ws' });
   await hub.admin(
     `${ws}/members`,
     [app, lib, ops].map((member): [string, string] => ['member', member]),
   );
-  const path = (await hub.admin(ws, { title: 'topic' })).headers.get('Location') ?? '';
+  const path = await posted(ws, { title: 'topic' });
   await hub.admin(`${path}/talk`, { talk: 'on' });
   await hub.admin(path, { to: app, body: 'ask' });
   const instruction = await a.client.delivered();

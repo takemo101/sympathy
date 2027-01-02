@@ -31,6 +31,8 @@ export function DataTable<T>({
   const navigate = useNavigate();
   const open = (event: MouseEvent, row: T) => {
     if (href === undefined || (event.target as Element).closest('a, button, input, select, label') !== null) return;
+    // 文字を選んだだけなら、移らない
+    if (window.getSelection()?.isCollapsed === false) return;
     void navigate(href(row));
   };
   return (

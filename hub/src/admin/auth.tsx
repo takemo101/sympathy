@@ -46,7 +46,8 @@ const INVITE = new RegExp(`^/admin${INVITE_LINK}$`);
 
 const MIN_TOKEN = 32;
 
-const refused401 = (c: Parameters<MiddlewareHandler<AdminEnv>>[0]) => c.json({ error: 'ログインの期限が切れました' }, 401);
+const refused401 = (c: Parameters<MiddlewareHandler<AdminEnv>>[0]) =>
+  c.json({ error: 'ログインの期限が切れました' }, 401);
 
 export const signIn: MiddlewareHandler<AdminEnv> = async (c, next) => {
   const notice = (status: 401 | 403 | 503, title: string, text: string, logout?: true) =>

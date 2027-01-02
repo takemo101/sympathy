@@ -46,6 +46,27 @@ export function NewSession({ workspace, label, quiet }: { workspace: string; lab
   );
 }
 
+/** ワークスペースを作るモーダル。開くボタンは `trigger` */
+export function NewWorkspace({ trigger }: { trigger: React.ReactNode }) {
+  return (
+    <Modal title="新しいワークスペース" trigger={trigger}>
+      {(close) => (
+        <ActionForm action="/admin/api/chat" onDone={close} className="grid gap-3">
+          <Label htmlFor="workspace-name">名前</Label>
+          <Input id="workspace-name" name="name" placeholder="例: 決済の改修" maxLength={NAME_MAX} required autoFocus />
+          <Muted>開発する対象ごとに 1 つ作ります。</Muted>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={close}>
+              やめる
+            </Button>
+            <Button type="submit">作成</Button>
+          </div>
+        </ActionForm>
+      )}
+    </Modal>
+  );
+}
+
 const THEMES = [
   ['light', 'ライト', Sun],
   ['dark', 'ダーク', Moon],
@@ -129,36 +150,14 @@ export function Sidebar({
           ))}
         </ul>
         {viewer.admin && (
-          <Modal
-            title="新しいワークスペース"
+          <NewWorkspace
             trigger={
               <Button variant="ghost" size="sm" className="mt-1 w-full justify-start">
                 <Plus />
                 新しいワークスペース
               </Button>
             }
-          >
-            {(close) => (
-              <ActionForm action="/admin/api/chat" onDone={close} className="grid gap-3">
-                <Label htmlFor="workspace-name">名前</Label>
-                <Input
-                  id="workspace-name"
-                  name="name"
-                  placeholder="例: 決済の改修"
-                  maxLength={NAME_MAX}
-                  required
-                  autoFocus
-                />
-                <Muted>開発する対象ごとに 1 つ作ります。</Muted>
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="outline" onClick={close}>
-                    やめる
-                  </Button>
-                  <Button type="submit">作成</Button>
-                </div>
-              </ActionForm>
-            )}
-          </Modal>
+          />
         )}
         <Heading>端末の状態</Heading>
         <ul>
