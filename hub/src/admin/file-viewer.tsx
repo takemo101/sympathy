@@ -3,7 +3,7 @@ import { type ParsedTable, parseTable } from '../csv.ts';
 import type { StoredFile } from '../files.ts';
 import { formatSize } from '../format.ts';
 import { VIEW_LIMIT, type ViewKind } from '../view-kind.ts';
-import { Page, type Shell } from './layout.tsx';
+import { Document, Page, type Shell } from './layout.tsx';
 import { filePath, framePath, pdfPath } from './paths.ts';
 
 /** 読み取った中身。`lossy` は、UTF-8 として読めない箇所があった */
@@ -40,7 +40,17 @@ const Table = ({ rows, truncated }: ParsedTable) => {
   );
 };
 
-const Content = ({ file, view, content }: { file: StoredFile; view: ViewKind; content: FileText | null }) => {
+const Content = ({
+  file,
+  view,
+  content,
+  embedded,
+}: {
+  file: StoredFile;
+  view: ViewKind;
+  content: FileText | null;
+  embedded: boolean;
+}) => {
   const src = filePath(file.id);
   switch (view.kind) {
     case 'image':
@@ -54,7 +64,10 @@ const Content = ({ file, view, content }: { file: StoredFile; view: ViewKind; co
       // biome-ignore lint/a11y/useMediaCaption: 同上
       return <audio class="viewed" src={src} controls preload="metadata" />;
     case 'pdf':
-      return (
+      // モーダルの中では、そのまま並べる。画面では、ブラウザの PDF の表示を新しいタブで開く
+      return embedded ? (
+        <iframe class="viewed-frame" src={pdfPath(file.id)} title={file.name} />
+      ) : (
         <p>
           <a class="button" href={pdfPath(file.id)} target="_blank" rel="noopener">
             PDF を開く
@@ -77,26 +90,49 @@ const Content = ({ file, view, content }: { file: StoredFile; view: ViewKind; co
   }
 };
 
-export const FileViewPage = ({
-  shell,
-  file,
-  view,
-  content,
-}: {
-  shell: Shell;
-  file: StoredFile;
+interface Shown {
+  readonly file: StoredFile;
   /** 見せられない種類は null */
-  view: ViewKind | null;
+  readonly view: ViewKind | null;
   /** 中身を読む種類で、上限より大きいものは null */
-  content: FileText | null | 'too-large';
-}) => {
-  const framed = view?.kind === 'html' && content !== 'too-large';
+  readonly content: FileText | null | 'too-large';
+}
+
+/** 画面の高さいっぱいの枠で見せる種類 */
+const fills = ({ view, content }: Shown, embedded: boolean): boolean =>
+  (view?.kind === 'html' && content !== 'too-large') || (embedded && view?.kind === 'pdf');
+
+const scriptOf = (view: ViewKind | null): string | undefined =>
+  view?.kind === 'markdown' || view?.kind === 'text' ? 'view' : undefined;
+
+const Body = ({ file, view, content, embedded }: Shown & { embedded: boolean }) =>
+  view === null ? (
+    <p>この種類のファイルは、画面では表示できません。ダウンロードしてください。</p>
+  ) : content === 'too-large' ? (
+    <p>{formatSize(VIEW_LIMIT)} を超えるため、画面では表示しません。ダウンロードしてください。</p>
+  ) : view.kind === 'html' ? (
+    <div class="artifact">
+      {/* `allow-same-origin` を付けない：画面の DOM・Cookie に触れられない */}
+      <iframe sandbox="allow-scripts" src={framePath(file.id)} title="HTML の表示（隔離した枠）" />
+    </div>
+  ) : (
+    <Content file={file} view={view} content={content} embedded={embedded} />
+  );
+
+const Lossy = ({ content }: { content: Shown['content'] }) =>
+  content !== 'too-large' && content?.lossy ? (
+    <span class="bad"> UTF-8 として読めない箇所は、置き換えて表示しています。</span>
+  ) : null;
+
+export const FileViewPage = ({ shell, ...shown }: Shown & { shell: Shell }) => {
+  const { file, view, content } = shown;
+  const framed = fills(shown, false);
   return (
     <Page
       shell={shell}
       here={{ section: 'files' }}
       title={file.name}
-      script={view?.kind === 'markdown' || view?.kind === 'text' ? 'view' : undefined}
+      script={scriptOf(view)}
       fill={framed}
       tools={
         <a class="button sm" href={filePath(file.id)} download={file.name}>
@@ -107,22 +143,19 @@ export const FileViewPage = ({
       <p class={framed ? 'artifact-bar' : 'muted'}>
         <a href="/admin/files">← ファイルの一覧</a>
         <span class="muted"> {formatSize(file.size)}</span>
-        {content !== 'too-large' && content?.lossy && (
-          <span class="bad"> UTF-8 として読めない箇所は、置き換えて表示しています。</span>
-        )}
+        <Lossy content={content} />
       </p>
-      {view === null ? (
-        <p>この種類のファイルは、画面では表示できません。ダウンロードしてください。</p>
-      ) : content === 'too-large' ? (
-        <p>{formatSize(VIEW_LIMIT)} を超えるため、画面では表示しません。ダウンロードしてください。</p>
-      ) : view.kind === 'html' ? (
-        <div class="artifact">
-          {/* `allow-same-origin` を付けない：画面の DOM・Cookie に触れられない */}
-          <iframe sandbox="allow-scripts" src={framePath(file.id)} title="HTML の表示（隔離した枠）" />
-        </div>
-      ) : (
-        <Content file={file} view={view} content={content} />
-      )}
+      <Body {...shown} embedded={false} />
     </Page>
   );
 };
+
+/** モーダルの中の文書。名前や保存のボタンは、開いた側のモーダルが持つ */
+export const FileEmbed = ({ nonce, ...shown }: Shown & { nonce: string }) => (
+  <Document nonce={nonce} title={shown.file.name} script={scriptOf(shown.view)}>
+    <div class={fills(shown, true) ? 'embed fill' : 'embed page'}>
+      <Lossy content={shown.content} />
+      <Body {...shown} embedded />
+    </div>
+  </Document>
+);

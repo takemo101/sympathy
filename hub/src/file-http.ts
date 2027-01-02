@@ -13,10 +13,10 @@ const FILE_CSP =
   "default-src 'none'; img-src 'self'; media-src 'self'; sandbox allow-same-origin; frame-ancestors 'none'";
 
 /**
- * PDF をブラウザの表示で開くときだけの守り。`sandbox` を付けると、内蔵の PDF の表示が動かない。
+ * PDF をブラウザの表示で開くときだけの守り（モーダルの中にも並べるので、同じオリジンの枠は許す）。`sandbox` を付けると、内蔵の PDF の表示が動かない。
  * 種類は `application/pdf` のまま `nosniff` で配るので、HTML としては実行されない
  */
-const PDF_CSP = "default-src 'none'; frame-ancestors 'none'";
+const PDF_CSP = "default-src 'none'; frame-ancestors 'self'";
 
 const fail = (status: number, error: string, message: string): Response =>
   Response.json({ error, message }, { status });

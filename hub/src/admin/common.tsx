@@ -19,6 +19,8 @@ export type AdminEnv = {
     person: Person;
     email: string | null;
     page?: 'chat' | 'files' | 'view' | 'markdown' | 'frame' | 'file' | 'artifact';
+    /** モーダルの枠の中に出す画面（同じ画面の中でだけ枠に入れられる） */
+    embedded?: boolean;
   };
 };
 

@@ -5,7 +5,7 @@ import { serveFile } from '../file-http.ts';
 import type { StoredFile } from '../files.ts';
 import { readsContent, VIEW_LIMIT, viewKind } from '../view-kind.ts';
 import { type AdminEnv, framed, notFound, shellOf } from './common.tsx';
-import { type FileText, FileViewPage } from './file-viewer.tsx';
+import { FileEmbed, type FileText, FileViewPage } from './file-viewer.tsx';
 import { FRAME_CSP } from './frame.ts';
 
 export const fileViewRoutes = new Hono<AdminEnv>();
@@ -42,7 +42,13 @@ fileViewRoutes.get('/files/:id/view', async (c) => {
     }
   }
   c.set('page', view?.kind === 'markdown' ? 'markdown' : 'view');
-  return c.html(<FileViewPage shell={await shellOf(c)} file={file} view={view} content={content} />);
+  const shown = { file, view, content };
+  // モーダルの中の表示。この画面の中でだけ、枠に入れられる
+  if (c.req.query('embed') === '1') {
+    c.set('embedded', true);
+    return c.html(<FileEmbed nonce={c.get('nonce')} {...shown} />);
+  }
+  return c.html(<FileViewPage shell={await shellOf(c)} {...shown} />);
 });
 
 fileViewRoutes.get('/files/:id/frame', async (c) => {

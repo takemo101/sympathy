@@ -47,6 +47,7 @@ export const Document = ({
         {/* 描く前に配色と幅を当てるので、module にしない */}
         <script src="/static/theme.js" />
         {side && <script src="/static/side.js" />}
+        <script type="module" src="/static/file-modal.js" />
         {script !== undefined && <script type="module" src={`/static/${script}.js`} />}
       </head>
       <body>{children}</body>

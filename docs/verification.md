@@ -341,3 +341,4 @@ macOS（Apple silicon）・scriptc 0.6.0。使い捨ての試作で、UNIX ソ�
 - 偽エージェントのデモを headless Chrome で操作：Markdown（表・Mermaid・コード）・CSV・コード・HTML の枠・画像の表示。アプリが共有ファイルの CSV を読み、確認の画面で保存して版 2 になった（枠の中の押下は、自動操作では届かず、枠の中のスクリプトから押した）。
 - advisor の役割のモデルの独立レビュー 2 回。1 回目の重大な指摘（旧い通信の許可が、共有ファイルを送れる許可に広がる）ほかを直し、2 回目で重大な問題なし。
 - `pnpm test`・typecheck・lint・scriptc のビルドが通過。PDF の描画は未確認。
+- ファイルはモーダルで開く形にした。headless Chrome で、Markdown・CSV・HTML・PDF の表示（PDF の描画も確認）、Esc と × で閉じること、390px の幅を確認。狭い画面で Markdown の表が札に崩れて見出しが消えるのを直した。

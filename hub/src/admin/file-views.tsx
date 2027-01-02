@@ -4,11 +4,11 @@ import { formatSize } from '../format.ts';
 import type { Scope, ShownFile } from '../hub-types.ts';
 import { formatAddress } from '../store-types.ts';
 import { DataTable, NoRows } from './data-table.tsx';
-import { FileLink } from './file-link.tsx';
+import { FileLink, ViewLink } from './file-link.tsx';
 import { Icon } from './icons.tsx';
 import type { Shell } from './layout.tsx';
 import { Cancel, Modal } from './modal.tsx';
-import { filePath, scopeQuery, viewPath } from './paths.ts';
+import { filePath, scopeQuery } from './paths.ts';
 import { ScopedPage } from './scope.tsx';
 import { SharedSection, type SharedView } from './shared-views.tsx';
 import { jst } from './view-common.tsx';
@@ -17,9 +17,9 @@ const Preview = ({ file }: { file: ShownFile }) => {
   const kind = previewKind(file.type);
   if (kind === 'image') {
     return (
-      <a href={viewPath(file.id)} target="_blank" rel="noopener">
+      <ViewLink id={file.id} name={file.name}>
         <img src={filePath(file.id)} alt={file.name} loading="lazy" />
-      </a>
+      </ViewLink>
     );
   }
   if (kind === 'video') {

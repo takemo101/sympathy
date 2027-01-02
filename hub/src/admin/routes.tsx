@@ -16,27 +16,32 @@ import { endSession, startSession } from './session.ts';
 
 export const admin = new Hono<AdminEnv>();
 
-function contentPolicy(page: Exclude<AdminEnv['Variables']['page'], 'frame' | 'file'>, nonce: string, origin: string) {
+function contentPolicy(
+  page: Exclude<AdminEnv['Variables']['page'], 'frame' | 'file'>,
+  nonce: string,
+  origin: string,
+  embedded: boolean,
+) {
   // スクリプトは、同じサーバーの静的ファイルだけ。インラインと eval は許さない
-  const base = "default-src 'none'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+  const base = `default-src 'none'; script-src 'self'; form-action 'self'; frame-ancestors ${embedded ? "'self'" : "'none'"}; base-uri 'none'`;
   // アーティファクトの画面は、状態の読み書きと、自分の枠だけ。枠が別の場所へ移るのも止める
   if (page === 'artifact') {
     return `${base}; style-src 'nonce-${nonce}'; connect-src 'self'; frame-src ${origin}/admin/artifacts/`;
   }
-  // 共有ファイルは、スクリプトが上げる
-  if (page === 'files') return `${base}; style-src 'nonce-${nonce}'; connect-src 'self'`;
+  const stored = `${origin}/admin/files/`;
+  // 共有ファイルは、スクリプトが上げる。`frame-src` は、ファイルを見るモーダル
+  if (page === 'files') return `${base}; style-src 'nonce-${nonce}'; connect-src 'self'; frame-src ${stored}`;
   // ファイルを見る画面（F35）。読むのは保管したファイルだけで、枠はその HTML を動かすもの。
   // Markdown は、会話の本文と同じく Mermaid のために style だけ緩め、外の読み込みは止めたまま
-  const stored = `${origin}/admin/files/`;
   if (page === 'view') {
     return `${base}; style-src 'nonce-${nonce}'; img-src ${stored}; media-src ${stored}; frame-src ${stored}`;
   }
   if (page === 'markdown') return `${base}; style-src 'unsafe-inline'; img-src data:`;
-  if (page !== 'chat') return `${base}; style-src 'nonce-${nonce}'`;
+  if (page !== 'chat') return `${base}; style-src 'nonce-${nonce}'; frame-src ${stored}`;
   // Mermaid は、図の中に `<style>` と `style` 属性を作るので、style だけ緩める。
   // 本文の `style` は無害化で落とし、外への読み込みは `default-src 'none'` が止める。
   // `frame-src` は、枠が自分で別の場所へ移るのも止める。画像と映像・音声は、添えたファイルだけを読む
-  return `${base}; style-src 'unsafe-inline'; connect-src 'self'; img-src data: ${stored}; media-src ${stored}; frame-src ${origin}/admin/messages/`;
+  return `${base}; style-src 'unsafe-inline'; connect-src 'self'; img-src data: ${stored}; media-src ${stored}; frame-src ${origin}/admin/messages/ ${stored}`;
 }
 
 admin.use('*', async (c, next) => {
@@ -48,8 +53,9 @@ admin.use('*', async (c, next) => {
   c.header('X-Content-Type-Options', 'nosniff');
   // 枠の文書は、自分の CSP と埋め込みの許可を持つ。添えたファイルは、何も実行させない CSP を持つ
   if (page === 'frame' || page === 'file') return;
-  c.header('Content-Security-Policy', contentPolicy(page, nonce, new URL(c.req.url).origin));
-  c.header('X-Frame-Options', 'DENY');
+  const embedded = c.get('embedded') === true;
+  c.header('Content-Security-Policy', contentPolicy(page, nonce, new URL(c.req.url).origin, embedded));
+  c.header('X-Frame-Options', embedded ? 'SAMEORIGIN' : 'DENY');
   // `no-referrer` にすると、ブラウザはフォームの POST の Origin を `null` にする
   c.header('Referrer-Policy', 'same-origin');
 });

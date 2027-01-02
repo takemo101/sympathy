@@ -122,6 +122,18 @@ describe('画面', () => {
     expect((await admin(`/admin/files/${await upload('y.txt', HOSTILE)}/frame`)).status).toBe(404);
   });
 
+  it('モーダル用の表示だけを、同じ画面の中の枠に入れられる', async () => {
+    const id = await upload('e.md', HOSTILE);
+    const page = await admin(`/admin/files/${id}/view`);
+    const embed = await admin(`/admin/files/${id}/view?embed=1`);
+    expect(page.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
+    expect(embed.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'self'");
+    expect(embed.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
+    const html = await embed.text();
+    expect(html).not.toContain('<script>alert');
+    expect(html).not.toContain('class="side"');
+  });
+
   it('UTF-8 でない文字は置き換えて知らせ、上限を超える文字のファイルは出さない', async () => {
     const broken = await page(await upload('sjis.txt', new Uint8Array([0x61, 0x82, 0xa0, 0x62])));
     expect(broken).toContain('UTF-8 として読めない箇所');
@@ -134,7 +146,7 @@ describe('画面', () => {
     const id = await upload('x.pdf', '%PDF-1.4');
     const res = await admin(`/admin/files/${id}/pdf`);
     expect(res.headers.get('Content-Disposition')).toMatch(/^inline;/);
-    expect(res.headers.get('Content-Security-Policy')).toBe("default-src 'none'; frame-ancestors 'none'");
+    expect(res.headers.get('Content-Security-Policy')).toBe("default-src 'none'; frame-ancestors 'self'");
     expect((await admin(`/admin/files/${id}`)).headers.get('Content-Security-Policy')).toContain('sandbox');
     expect((await admin(`/admin/files/${await upload('z.html', 'x')}/pdf`)).status).toBe(404);
   });
