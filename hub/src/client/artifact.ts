@@ -105,8 +105,11 @@ function bridge(box: HTMLElement): void {
   };
 
   const write = async (id: number, key: string, value: unknown): Promise<void> => {
-    const text = value === null || value === undefined ? null : JSON.stringify(value);
-    await answer(id, () => ask('state', JSON.stringify({ key, value: text })));
+    // 直列化できない値（BigInt・循環）は、依頼の中で投げさせて、枠に理由を返す（後の書き込みを止めない）
+    await answer(id, () => {
+      const text = value === null || value === undefined ? null : JSON.stringify(value);
+      return ask('state', JSON.stringify({ key, value: text }));
+    });
     pending -= 1;
     await reload();
   };
@@ -171,8 +174,7 @@ function bridge(box: HTMLElement): void {
       });
       return;
     }
-    const body = JSON.stringify(request ?? null);
-    void answer(id, () => ask('db', body)).then(async () => {
+    void answer(id, () => ask('db', JSON.stringify(request ?? null))).then(async () => {
       running -= 1;
       // 表を変えたら、すぐ取り直して知らせる
       if (request?.op !== 'list' && request?.op !== 'get') await reload();

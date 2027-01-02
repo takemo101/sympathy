@@ -48,3 +48,34 @@ describe('アーティファクトの画面でログインが切れたとき', (
     expect(answers).toContainEqual({ sympathy: 'result', id: 1, value: null, error: 'ログインの期限が切れました' });
   });
 });
+
+describe('アプリが直列化できない値を渡したとき', () => {
+  it('理由を返して、後の書き込みと表の依頼は続ける', async () => {
+    const bodies: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') bodies.push(url);
+      return Response.json({ revision: 0 });
+    });
+    await import('../../src/client/artifact.ts');
+    const frame = (document.querySelector('iframe') as HTMLIFrameElement).contentWindow as Window;
+    const answers: { id?: number; error?: string | null }[] = [];
+    frame.postMessage = ((message: object) => void answers.push(message)) as Window['postMessage'];
+    const ask = async (data: object) => {
+      window.dispatchEvent(new MessageEvent('message', { source: frame, data }));
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    await ask({ sympathy: 'set', id: 1, key: 'k', value: 1n });
+    await ask({ sympathy: 'set', id: 2, key: 'k', value: 2 });
+    // 失敗が、同時に頼める数に残らない
+    for (let id = 3; id < 110; id += 1) await ask({ sympathy: 'db', id, request: cyclic });
+    await ask({ sympathy: 'db', id: 110, request: { op: 'list' } });
+
+    const error = (id: number) => answers.find((a) => a.id === id)?.error;
+    expect(error(1)).toEqual(expect.any(String));
+    expect(error(2)).toBeNull();
+    expect(error(110)).toBeNull();
+    expect(bodies).toEqual(['/admin/artifacts/a/state', '/admin/artifacts/a/db']);
+  });
+});
