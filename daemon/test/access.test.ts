@@ -167,7 +167,19 @@ describe('sympathy access setup', () => {
     providers = [{ type: 'cloudflare', config: { restrict_to_account_members: true } }];
     expect((await setup()).out).toContain('One-time PIN');
 
-    providers = [...providers, { type: 'onetimepin', config: {} }];
+    providers = [...providers, { id: 'otp', type: 'onetimepin', config: {} }];
     expect((await setup()).out).not.toContain('One-time PIN');
+
+    // 既にあるアプリが、メンバーのログインだけに絞っている
+    apps = [
+      {
+        type: 'self_hosted',
+        domain: 'hub.example.workers.dev/admin',
+        aud: 'old-aud',
+        allowed_idps: ['cf'],
+        policies: [{ decision: 'allow' }],
+      },
+    ];
+    expect((await setup()).out).toContain('One-time PIN');
   });
 });

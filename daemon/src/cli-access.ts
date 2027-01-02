@@ -51,10 +51,14 @@ async function teamDomain(token: string, accountId: string): Promise<string> {
  * 招待した人がログインできる方法があるか。新しい Zero Trust の既定は、Cloudflare アカウントのメンバーだけ
  * （One-time PIN は自動で追加されない）
  */
-async function guestsCanSignIn(token: string, accountId: string): Promise<boolean> {
+async function guestsCanSignIn(token: string, accountId: string, app: unknown): Promise<boolean> {
   const answer = await api(token, 'GET', `/accounts/${accountId}/access/identity_providers`, null);
+  // 既にあるアプリが方法を絞っていれば、その中だけを見る
+  const only = listField(app, 'allowed_idps');
   return listField(answer, 'result').some(
-    (p) => textField(p, 'type') !== 'cloudflare' || field(field(p, 'config'), 'restrict_to_account_members') !== true,
+    (p) =>
+      (only.length === 0 || only.includes(textField(p, 'id'))) &&
+      (textField(p, 'type') !== 'cloudflare' || field(field(p, 'config'), 'restrict_to_account_members') !== true),
   );
 }
 
@@ -134,7 +138,7 @@ async function setup(args: readonly string[]): Promise<void> {
   if (!/^[A-Za-z0-9_-]{20,}$/.test(token)) throw new Error('API トークンの形が違います');
   const team = await teamDomain(token, chosen.id);
   const existing = await findApp(token, chosen.id, target);
-  const guests = await guestsCanSignIn(token, chosen.id);
+  const guests = await guestsCanSignIn(token, chosen.id, existing);
   if (existing !== null) {
     const fix = 'Cloudflare の画面でそのアプリを直すか削除してから、やり直してください';
     if (!reusable(existing)) {

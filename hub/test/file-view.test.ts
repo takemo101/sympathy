@@ -1,6 +1,6 @@
 // ファイルのビューア（F35）：種類の選び方、CSV の読み取り、権限、非信頼の中身の出し方
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { parseTable } from '../src/csv.ts';
+import { CELLS_MAX, parseTable } from '../src/csv.ts';
 import { opensViewer, VIEW_LIMIT, viewKind } from '../src/view-kind.ts';
 import { startFakeAccess } from './fake-access.ts';
 import { ADMIN_TOKEN, TestHub } from './support.ts';
@@ -65,18 +65,27 @@ describe('種類の選び方', () => {
 
 describe('CSV の読み取り', () => {
   it('引用の中の区切り・改行・二重の引用符と、空の値', () => {
-    expect(parseTable('a,"b,c","d ""e""\r\nf"\r\ng,,\n', ',')).toEqual([
+    expect(parseTable('a,"b,c","d ""e""\r\nf"\r\ng,,\n', ',').rows).toEqual([
       ['a', 'b,c', 'd "e"\r\nf'],
       ['g', '', ''],
     ]);
   });
 
   it('末尾の改行は行を増やさず、途中の引用符はただの文字、閉じていない引用は最後まで読む', () => {
-    expect(parseTable('', ',')).toEqual([]);
-    expect(parseTable('a\n\nb\r', ',')).toEqual([['a'], [''], ['b']]);
-    expect(parseTable('5" pipe\tx,y\n"open\tz', '\t')).toEqual([['5" pipe', 'x,y'], ['open\tz']]);
-    expect(parseTable('a,', ',')).toEqual([['a', '']]);
-    expect(parseTable('""', ',')).toEqual([['']]);
+    expect(parseTable('', ',').rows).toEqual([]);
+    expect(parseTable('a\n\nb\r', ',').rows).toEqual([['a'], [''], ['b']]);
+    expect(parseTable('5" pipe\tx,y\n"open\tz', '\t').rows).toEqual([['5" pipe', 'x,y'], ['open\tz']]);
+    expect(parseTable('a,', ',').rows).toEqual([['a', '']]);
+    expect(parseTable('""', ',').rows).toEqual([['']]);
+  });
+});
+
+describe('表の大きさ', () => {
+  it('値が多すぎる表は、途中で止めて知らせる', () => {
+    const many = parseTable('a,\n'.repeat(CELLS_MAX), ',');
+    expect(many.truncated).toBe(true);
+    expect(many.rows.flat()).toHaveLength(CELLS_MAX);
+    expect(parseTable(','.repeat(CELLS_MAX + 5), ',').rows[0]).toHaveLength(CELLS_MAX);
   });
 });
 
@@ -99,6 +108,15 @@ describe('画面', () => {
     const frame = await admin(`/admin/files/${id}/frame`);
     expect(frame.headers.get('Content-Security-Policy')).toMatch(/^sandbox allow-scripts; default-src 'none';/);
     expect(await frame.text()).toBe(HOSTILE);
+    // 直に開くと外へ移れるので、画面へ戻す
+    const direct = await fetch(`${hub.origin}/admin/files/${id}/frame`, {
+      headers: {
+        'Cf-Access-Jwt-Assertion': access.token({ aud: [AUDIENCE], email: OWNER }),
+        'Sec-Fetch-Dest': 'document',
+      },
+      redirect: 'manual',
+    });
+    expect([direct.status, direct.headers.get('Location')]).toEqual([303, `/admin/files/${id}/view`]);
     // 保存の経路は添付のまま。枠の経路は HTML だけ
     expect((await admin(`/admin/files/${id}`)).headers.get('Content-Disposition')).toMatch(/^attachment;/);
     expect((await admin(`/admin/files/${await upload('y.txt', HOSTILE)}/frame`)).status).toBe(404);

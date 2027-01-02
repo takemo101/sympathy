@@ -1,5 +1,5 @@
 // ファイルを 1 つ見る画面（F35）。中身は非信頼：文字はエスケープして出し、HTML は隔離した枠だけで動かす
-import { parseTable } from '../csv.ts';
+import { type ParsedTable, parseTable } from '../csv.ts';
 import type { StoredFile } from '../files.ts';
 import { formatSize } from '../format.ts';
 import { VIEW_LIMIT, type ViewKind } from '../view-kind.ts';
@@ -12,11 +12,12 @@ export interface FileText {
   readonly lossy: boolean;
 }
 
-const Table = ({ rows }: { rows: readonly (readonly string[])[] }) => {
+const Table = ({ rows, truncated }: ParsedTable) => {
   const [head, ...body] = rows;
   if (head === undefined) return <p class="muted">中身がありません。</p>;
   return (
     <div class="tablewrap csv">
+      {truncated && <p class="muted">大きな表なので、途中まで表示しています。全部はダウンロードして見てください。</p>}
       <table>
         <thead>
           <tr>
@@ -70,7 +71,7 @@ const Content = ({ file, view, content }: { file: StoredFile; view: ViewKind; co
     case 'text':
       return <pre data-code={view.language}>{content?.text}</pre>;
     case 'table':
-      return <Table rows={parseTable(content?.text ?? '', view.delimiter)} />;
+      return <Table {...parseTable(content?.text ?? '', view.delimiter)} />;
     case 'html':
       return null;
   }

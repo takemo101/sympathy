@@ -29,14 +29,23 @@ async function request(url: string, init?: RequestInit): Promise<Response> {
   return response;
 }
 
+/** 見えない文字は、消さずに番号で見せる（確かめた中身と、保存する中身を同じにする） */
+const visible = (text: string): string =>
+  text
+    .replace(/\r\n/g, '\n')
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|[\u{E0100}-\u{E01EF}]/gu, (c) =>
+      c === '\n' || c === '\t' ? c : `⟨U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}⟩`,
+    );
+
 /** テキストなら先頭。日本語の CSV は Shift_JIS もあるので、両方で読んでみる */
-async function textStart(blob: Blob): Promise<string | null> {
+async function textStart(blob: Blob): Promise<{ text: string; encoding: string } | null> {
   const bytes = new Uint8Array(await blob.slice(0, PREVIEW_BYTES).arrayBuffer());
   if (bytes.includes(0)) return null;
   for (const encoding of ['utf-8', 'shift_jis']) {
     try {
       // `stream`：先頭だけを切り出すので、末尾の文字が途中で切れていても読めたことにする
-      return new TextDecoder(encoding, { fatal: true }).decode(bytes, { stream: true });
+      const text = new TextDecoder(encoding, { fatal: true }).decode(bytes, { stream: true });
+      return { text: visible(text), encoding: encoding === 'utf-8' ? 'UTF-8' : 'Shift_JIS' };
     } catch {
       // この文字コードではない
     }
@@ -69,11 +78,9 @@ async function save(url: string, { name, blob, base }: FileRequest): Promise<{ v
       part(dialog, '[data-note]').textContent =
         text === null
           ? 'テキストではないので、中身は表示できません'
-          : blob.size > PREVIEW_BYTES
-            ? '中身（先頭だけ）'
-            : '中身';
+          : `中身（${text.encoding} として表示${blob.size > PREVIEW_BYTES ? '・先頭だけ' : ''}）`;
       const preview = part<HTMLElement>(dialog, '[data-preview]');
-      preview.textContent = text === null ? '' : readable(text);
+      preview.textContent = text === null ? '' : text.text;
       preview.hidden = text === null;
     },
     async () => {

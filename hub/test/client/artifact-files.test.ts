@@ -78,6 +78,11 @@ describe('アプリからの共有ファイルの保存', () => {
     expect(results()).toEqual([{ sympathy: 'result', id: 1, value: { version: 3 }, error: null }]);
   });
 
+  it('確認では、見えない文字を消さずに番号で見せる', async () => {
+    await ask({ name: 'a.txt', blob: new Blob(['ab\u202ecd\u200b']) });
+    expect(dialog().querySelector('[data-preview]')?.textContent).toBe('ab⟨U+202E⟩cd⟨U+200B⟩');
+  });
+
   it('やめたら、何も送らずに失敗を返す', async () => {
     await ask(request());
     await close();
