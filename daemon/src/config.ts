@@ -58,10 +58,14 @@ function parseProject(v: unknown): Project | null {
   return { name, agent, access, description, path };
 }
 
-function parseAccess(v: unknown): ServiceToken | null {
+/** 設定していなければ null。壊れた値は、黙って「なし」にしない（ハブに断られる理由が分からなくなる） */
+function parseAccess(v: unknown, file: string): ServiceToken | null {
+  if (v === null || v === undefined) return null;
   const id = textField(v, 'id');
   const secret = textField(v, 'secret');
-  return isTokenPart(id) && isTokenPart(secret) ? { id, secret } : null;
+  if (!isTokenPart(id) || !isTokenPart(secret))
+    throw new Error(`${file} の access の形が違います。直すか消してください`);
+  return { id, secret };
 }
 
 /** まだ無ければ、合言葉だけを作った空の設定 */
@@ -92,7 +96,7 @@ export function loadConfig(home: string): Config {
   return {
     hub: textField(value, 'hub') || null,
     key: textField(value, 'key') || null,
-    access: parseAccess(field(value, 'access')),
+    access: parseAccess(field(value, 'access'), configFile(home)),
     nextKey: textField(value, 'nextKey') || null,
     keyAt: typeof at === 'number' ? at : null,
     token,
