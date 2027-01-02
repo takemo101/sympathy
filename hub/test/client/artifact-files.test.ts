@@ -78,6 +78,25 @@ describe('アプリからの共有ファイルの保存', () => {
     expect(results()).toEqual([{ sympathy: 'result', id: 1, value: { version: 3 }, error: null }]);
   });
 
+  it('モーダルの中では、確認が見える前から閉じるまで、外の画面に印を付ける', async () => {
+    const modal = document.createElement('dialog');
+    modal.className = 'viewer';
+    const outer = modal.appendChild(document.createElement('iframe'));
+    Object.defineProperty(window, 'frameElement', { value: outer, configurable: true });
+    let markedWhenShown = false;
+    HTMLElement.prototype.showPopover = () => {
+      markedWhenShown = modal.classList.contains('confirming');
+    };
+    try {
+      await ask(request());
+      expect(markedWhenShown).toBe(true);
+      await close();
+      expect(modal.classList.contains('confirming')).toBe(false);
+    } finally {
+      Object.defineProperty(window, 'frameElement', { value: null, configurable: true });
+    }
+  });
+
   it('確認では、見えない文字を消さずに番号で見せる', async () => {
     await ask({ name: 'a.txt', blob: new Blob(['ab\u202ecd\u200b']) });
     expect(dialog().querySelector('[data-preview]')?.textContent).toBe('ab⟨U+202E⟩cd⟨U+200B⟩');

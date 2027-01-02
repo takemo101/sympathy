@@ -40,26 +40,6 @@ describe('ファイルとアーティファクトのモーダル', () => {
     expect(document.querySelector('dialog a[target="_blank"]')?.getAttribute('href')).toBe('/admin/files/f1/view');
   });
 
-  it('中で本物の確認が開いている間だけ、外の見出しを変える', () => {
-    document.body.innerHTML = '<a href="/admin/artifacts/a1" data-app="売上表"><span>売上表</span></a>';
-    click();
-    const dialog = document.querySelector('dialog') as HTMLDialogElement;
-    const frame = dialog.querySelector('iframe') as HTMLIFrameElement;
-    // jsdom は枠の中を読み込まないので、中の文書を差し替える
-    const inner = document.implementation.createHTMLDocument();
-    Object.defineProperty(frame, 'contentDocument', { value: inner });
-    frame.dispatchEvent(new Event('load'));
-    const popover = inner.body.appendChild(inner.createElement('div'));
-    // jsdom は `:popover-open` を解せない
-    let open: Element | null = popover;
-    inner.querySelector = () => open;
-    popover.dispatchEvent(new Event('toggle'));
-    expect(dialog.classList.contains('confirming')).toBe(true);
-    open = null;
-    popover.dispatchEvent(new Event('toggle'));
-    expect(dialog.classList.contains('confirming')).toBe(false);
-  });
-
   it('修飾キーを押した場合は、ブラウザに任せる', () => {
     expect(click({ metaKey: true })).toBe(false);
     expect(document.querySelector('dialog')).toBeNull();

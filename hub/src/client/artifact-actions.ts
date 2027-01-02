@@ -20,6 +20,14 @@ export function part<T extends Element>(root: Element, selector: string): T {
 }
 
 /**
+ * 会話の画面のモーダル（client/viewer-modal.ts）の中では、確認がアプリの枠に重なるので、アプリが描けない
+ * 外の見出しを変える。開く側で付ける：外が読み込みを待って見張ると、その前に開いた確認に印が付かない
+ */
+const outside = (confirming: boolean): void => {
+  window.frameElement?.closest('dialog.viewer')?.classList.toggle('confirming', confirming);
+};
+
+/**
  * 確認の画面を開き、本人が押して `run` が終われば true。取り消されたら false。
  * 押せるのは、開いてから手を止めて少し経ち、`read` の欄があれば末尾まで見た後だけ
  */
@@ -65,6 +73,7 @@ export function confirm(
   };
   const finish = (): void => {
     busy = false;
+    outside(false);
     if (!confirmed) quietUntil = Date.now() + QUIET_MS;
     clearTimeout(timer);
     listeners.abort();
@@ -74,8 +83,10 @@ export function confirm(
   dialog.addEventListener(
     'toggle',
     (event) => {
+      if ((event as ToggleEvent).newState !== 'closed') return;
+      outside(false);
       // 送っている途中で閉じても、結果が出るまで次の確認を出さない
-      if ((event as ToggleEvent).newState === 'closed' && !running) finish();
+      if (!running) finish();
     },
     { signal },
   );
@@ -103,6 +114,7 @@ export function confirm(
     { signal },
   );
 
+  outside(true);
   dialog.showPopover();
   const text = dialog.querySelector<HTMLElement>('[data-read]');
   if (text !== null) {
