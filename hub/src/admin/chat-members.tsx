@@ -4,7 +4,7 @@ import type { ChatMember } from '../hub-types.ts';
 import type { Current } from './chat-common.tsx';
 import { Icon } from './icons.tsx';
 import { Cancel, Modal } from './modal.tsx';
-import { chatPath } from './paths.ts';
+import { chatPath } from '../paths.ts';
 import { ACCESS } from './view-common.tsx';
 
 const Member = ({ member }: { member: ChatMember }) => {

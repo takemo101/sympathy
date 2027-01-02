@@ -2,7 +2,7 @@
 // ほかは保存する。修飾キーを押した場合や、スクリプトがない場合は、新しいタブで開く
 import type { PropsWithChildren } from 'hono/jsx';
 import { opensViewer } from '../view-kind.ts';
-import { filePath, viewPath } from './paths.ts';
+import { filePath, viewPath } from '../paths.ts';
 
 /** ビューアを開くリンク。`data-view` は、本文からは作れない（無害化で `data-*` は落ちる） */
 export const ViewLink = ({

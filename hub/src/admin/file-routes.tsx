@@ -8,7 +8,7 @@ import type { Scope } from '../hub-types.ts';
 import { OWNER_ADDRESS } from '../store-types.ts';
 import { type AdminEnv, notFound, redirectOr404, shellOf } from './common.tsx';
 import { FilesPage } from './file-views.tsx';
-import { scopeQuery } from './paths.ts';
+import { scopeQuery } from '../paths.ts';
 
 export const fileRoutes = new Hono<AdminEnv>();
 

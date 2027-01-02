@@ -21,7 +21,7 @@ import {
 } from './common.tsx';
 import { field } from './form.ts';
 import { ARTIFACT_CSP, ARTIFACT_HEAD, NETWORK_CSP } from './frame.ts';
-import { artifactPath, artifactsPath } from './paths.ts';
+import { artifactPath, artifactsPath } from '../paths.ts';
 
 export const artifactPages = new Hono<AdminEnv>({ strict: false });
 artifactPages.route('/', artifactFileRoutes);

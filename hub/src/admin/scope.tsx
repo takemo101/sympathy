@@ -2,7 +2,7 @@
 import type { PropsWithChildren } from 'hono/jsx';
 import type { Nav, Scope } from '../hub-types.ts';
 import { Page, type Shell } from './layout.tsx';
-import { artifactsPath, chatPath, scopeQuery } from './paths.ts';
+import { artifactsPath, chatPath, scopeQuery } from '../paths.ts';
 import { ariaCurrent } from './view-common.tsx';
 
 const VIEWS = {

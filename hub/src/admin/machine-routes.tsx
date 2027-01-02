@@ -8,7 +8,7 @@ import type { Overview } from '../hub-types.ts';
 import { type AdminEnv, notFound, redirectOr404, shellOf } from './common.tsx';
 import { AdminKeyPage, KeyPage } from './key-views.tsx';
 import { type OverviewDialog, OverviewPage } from './overview-views.tsx';
-import { machinePath } from './paths.ts';
+import { machinePath } from '../paths.ts';
 
 export const machines = new Hono<AdminEnv>();
 

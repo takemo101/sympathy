@@ -4,7 +4,7 @@ import type { ChatForm, Current } from './chat-common.tsx';
 import { MemberModal, RulesModal } from './chat-members.tsx';
 import { Icon } from './icons.tsx';
 import { ConfirmForm, Modal } from './modal.tsx';
-import { chatPath } from './paths.ts';
+import { chatPath } from '../paths.ts';
 
 type Kind = 'ワークスペース' | 'セッション';
 

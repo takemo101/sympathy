@@ -7,7 +7,7 @@ import type { MachineState, Nav } from '../hub-types.ts';
 import { FAVICON } from './favicon.ts';
 import { Icon } from './icons.tsx';
 import { Cancel, Modal } from './modal.tsx';
-import { chatPath } from './paths.ts';
+import { chatPath } from '../paths.ts';
 import { STYLE } from './style.ts';
 import { ariaCurrent } from './view-common.tsx';
 

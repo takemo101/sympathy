@@ -4,7 +4,7 @@ import { formatSize } from '../format.ts';
 import type { ShownFile } from '../hub-types.ts';
 import { FileLink, ViewLink } from './file-link.tsx';
 import { Icon } from './icons.tsx';
-import { filePath } from './paths.ts';
+import { filePath } from '../paths.ts';
 
 const Preview = ({ file }: { file: ShownFile }) => {
   const kind = previewKind(file.type);

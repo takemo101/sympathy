@@ -1,0 +1,190 @@
+/*
+ * 画面の見た目の決まり（Tailwind と shadcn/ui）。色は変数で持ち、ダークは OS の設定か `data-theme`。
+ * 大きさは Tailwind の段階だけを使い、任意の値（`text-[13px]` など）は足さない
+ */
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+
+@source "../app";
+@source "../admin";
+
+/* 手動の指定（theme.js が data-theme を付ける）は、システムの設定より優先する */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+}
+
+/* shadcn/ui の部品が使う状態の指定 */
+@custom-variant data-open {
+  &:where([data-state="open"]),
+  &:where([data-open]:not([data-open="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-closed {
+  &:where([data-state="closed"]),
+  &:where([data-closed]:not([data-closed="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-checked {
+  &:where([data-state="checked"]),
+  &:where([data-checked]:not([data-checked="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-unchecked {
+  &:where([data-state="unchecked"]),
+  &:where([data-unchecked]:not([data-unchecked="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-selected {
+  &:where([data-selected="true"]) {
+    @slot;
+  }
+}
+
+@custom-variant data-disabled {
+  &:where([data-disabled="true"]),
+  &:where([data-disabled]:not([data-disabled="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-active {
+  &:where([data-state="active"]),
+  &:where([data-active]:not([data-active="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-horizontal {
+  &:where([data-orientation="horizontal"]) {
+    @slot;
+  }
+}
+
+@custom-variant data-vertical {
+  &:where([data-orientation="vertical"]) {
+    @slot;
+  }
+}
+
+:root {
+  color-scheme: light dark;
+  --radius: 0.5rem;
+  --background: light-dark(oklch(99% 0.003 260), oklch(20% 0.014 265));
+  --foreground: light-dark(oklch(24% 0.02 265), oklch(92% 0.008 265));
+  --card: light-dark(oklch(99% 0.003 260), oklch(20% 0.014 265));
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: light-dark(oklch(50% 0.17 272), oklch(74% 0.12 275));
+  --primary-foreground: light-dark(oklch(98% 0.01 272), oklch(18% 0.03 275));
+  --secondary: light-dark(oklch(93.5% 0.01 260), oklch(27% 0.018 265));
+  --secondary-foreground: var(--foreground);
+  --muted: light-dark(oklch(96.5% 0.006 260), oklch(17% 0.014 265));
+  --muted-foreground: light-dark(oklch(49% 0.022 265), oklch(72% 0.018 265));
+  --accent: light-dark(oklch(95% 0.028 272), oklch(29% 0.05 275));
+  --accent-foreground: var(--foreground);
+  --destructive: light-dark(oklch(52% 0.18 27), oklch(73% 0.15 27));
+  --success: light-dark(oklch(50% 0.12 155), oklch(78% 0.13 155));
+  --warning: light-dark(oklch(53% 0.12 65), oklch(80% 0.12 75));
+  --border: light-dark(oklch(89% 0.012 262), oklch(32% 0.018 265));
+  --input: var(--border);
+  --ring: var(--primary);
+  --sidebar: var(--muted);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-border: var(--border);
+  --syn-key: light-dark(oklch(48% 0.17 300), oklch(78% 0.12 300));
+  --syn-str: light-dark(oklch(48% 0.11 150), oklch(79% 0.11 150));
+  --syn-num: light-dark(oklch(52% 0.14 55), oklch(80% 0.11 65));
+  --syn-tag: light-dark(oklch(50% 0.15 20), oklch(76% 0.12 20));
+  --syn-attr: light-dark(oklch(48% 0.12 250), oklch(79% 0.09 250));
+  --av0: light-dark(oklch(52% 0.13 25), oklch(75% 0.11 25));
+  --av1: light-dark(oklch(52% 0.11 75), oklch(78% 0.1 75));
+  --av2: light-dark(oklch(50% 0.11 150), oklch(76% 0.11 150));
+  --av3: light-dark(oklch(50% 0.1 205), oklch(76% 0.09 205));
+  --av4: light-dark(oklch(50% 0.14 300), oklch(75% 0.11 300));
+  --av5: light-dark(oklch(51% 0.15 350), oklch(75% 0.12 350));
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@theme inline {
+  --breakpoint-wide: 75rem;
+  --font-sans: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.65;
+  }
+  /* 16px 未満の入力欄は、iPhone が拡大する */
+  @media (max-width: 48rem) {
+    input,
+    textarea,
+    select {
+      font-size: 16px;
+    }
+  }
+}

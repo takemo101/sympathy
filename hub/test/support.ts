@@ -75,10 +75,10 @@ export class TestHub {
   async addMachine(reach = true): Promise<{ name: string; key: string }> {
     this.machines += 1;
     const name = `mac${this.machines}`;
-    const res = await this.admin('/admin/machines', { name });
-    const key = /<pre class="secret"[^>]*>([^<]+)<\/pre>/.exec(await res.text())?.[1];
+    const res = await this.admin('/admin/api/machines', { name });
+    const key = ((await res.json()) as { key?: string }).key;
     if (res.status !== 200 || key === undefined) throw new Error(`add machine failed: ${res.status}`);
-    if (reach) await this.admin(`/admin/machines/${name}/reach`, { reach: 'on' });
+    if (reach) await this.admin(`/admin/api/machines/${name}/reach`, { reach: 'on' });
     return { name, key };
   }
 

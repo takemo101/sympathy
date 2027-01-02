@@ -5,7 +5,7 @@ import { UNTITLED } from '../chat.ts';
 import type { ArtifactPageData } from '../hub-types.ts';
 import { Document } from './layout.tsx';
 import { Cancel, Modal } from './modal.tsx';
-import { artifactPath } from './paths.ts';
+import { artifactPath } from '../paths.ts';
 
 /** アプリが頼んだ操作を、本人が確かめる画面（F25）。開くのと押した後は、スクリプトが行う */
 export const ActionDialogs = ({

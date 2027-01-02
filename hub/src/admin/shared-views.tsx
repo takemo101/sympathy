@@ -9,7 +9,7 @@ import { FileLink } from './file-link.tsx';
 import { Icon } from './icons.tsx';
 import type { Shell } from './layout.tsx';
 import { Cancel, ConfirmForm, Modal } from './modal.tsx';
-import { scopeQuery } from './paths.ts';
+import { scopeQuery } from '../paths.ts';
 import { Alert, shortTime } from './view-common.tsx';
 
 export interface SharedView {

@@ -5,7 +5,7 @@ import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
 import { Page, type Shell } from './layout.tsx';
 import { ConfirmForm, Modal } from './modal.tsx';
-import { scopeQuery } from './paths.ts';
+import { scopeQuery } from '../paths.ts';
 import { ScopedPage } from './scope.tsx';
 import { Kind, party, Short, State, Time } from './view-common.tsx';
 

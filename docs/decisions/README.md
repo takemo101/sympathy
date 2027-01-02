@@ -45,3 +45,4 @@
 | [0034](0034-service-and-update.md) | 自動起動の操作と更新は、処理中の依頼を止めない。更新は install.sh を実行する |
 | [0035](0035-linux.md) | Linux は bubblewrap で制限し、systemd で自動起動する。新しく作る名前は防げない |
 | [0036](0036-file-viewer-and-app-files.md) | ファイルを見る画面は組み込み。アプリには、画面が共有ファイルを代わりに読んで渡し、保存は本人が確かめる |
+| [0037](0037-react-ui.md) | 管理画面は React と shadcn/ui の 1 ページのアプリ。値は `/admin/api` の JSON、CSP は 1 つ |

@@ -9,7 +9,7 @@ import { MemberActions, Members, ModelChoices } from './chat-members.tsx';
 import { FileLink } from './file-link.tsx';
 import { Icon } from './icons.tsx';
 import { PeekClose } from './layout.tsx';
-import { artifactPath, artifactsPath, chatPath, filePath, scopeQuery } from './paths.ts';
+import { artifactPath, artifactsPath, chatPath, filePath, scopeQuery } from '../paths.ts';
 import { Switch } from './view-common.tsx';
 
 /** ワークスペースの共有ファイル（F31）。「添える」は、入力欄に `#名前` を足す */

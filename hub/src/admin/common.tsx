@@ -5,6 +5,7 @@ import { LIMITS } from '../../../shared/protocol.ts';
 import { multiUser } from '../access.ts';
 import { type Env, hubOf } from '../env.ts';
 import { ADMIN, type Person } from '../people.ts';
+import { MISSING, missing } from './api/respond.ts';
 import { NoticePage } from './auth-views.tsx';
 
 /**
@@ -27,13 +28,18 @@ export type AdminEnv = {
   };
 };
 
+/** 画面の値と操作の口（`/admin/api`）。断るときも JSON で返す */
+export const isApi = (c: Context<AdminEnv>): boolean => c.req.path.startsWith('/admin/api/');
+
 export const notFound = (c: Context<AdminEnv>) =>
-  c.html(
-    <NoticePage nonce={c.get('nonce')} title="見つかりません" back="/admin">
-      対象は削除されたか、存在しません。
-    </NoticePage>,
-    404,
-  );
+  isApi(c)
+    ? missing(c)
+    : c.html(
+        <NoticePage title="見つかりません" back="/admin">
+          {MISSING}
+        </NoticePage>,
+        404,
+      );
 
 /** 操作の結果：できたら移す。対象がない・してはいけないなら、区別せずに 404 */
 export const redirectOr404 = (c: Context<AdminEnv>, done: boolean, to: string) =>

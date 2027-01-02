@@ -8,7 +8,7 @@ import type { ChatForm } from './chat-common.tsx';
 import { ChatLive, ChatPage } from './chat-views.tsx';
 import { type AdminEnv, notFound, redirectOr404, shellOf } from './common.tsx';
 import { field, fieldList, textField } from './form.ts';
-import { chatPath } from './paths.ts';
+import { chatPath } from '../paths.ts';
 
 /** 画面の文。CLI の口の `NAME_ERROR` とは言い回しが違う */
 const FORM_NAME_ERROR = `名前は 1〜${NAME_MAX} 文字で入力してください。`;

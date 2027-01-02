@@ -1,0 +1,77 @@
+// 表。狭い画面では、行を見出しつきの縦の並びにする
+import type { MouseEvent, ReactNode } from 'react';
+import { useNavigate } from 'react-router';
+import { Card } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
+
+export interface Column<T> {
+  /** 見出し。`操作` の列は、見出しを見せずに読み上げだけにする */
+  readonly head: string;
+  readonly cell: (row: T) => ReactNode;
+  readonly className?: string;
+}
+
+export const NoRows = ({ children }: { children: ReactNode }) => (
+  <Card className="p-4 text-sm text-muted-foreground">{children}</Card>
+);
+
+export function DataTable<T>({
+  columns,
+  rows,
+  rowKey,
+  href,
+}: {
+  columns: readonly Column<T>[];
+  rows: readonly T[];
+  rowKey: (row: T) => string;
+  /** 行の全体を押したときの移動先 */
+  href?: (row: T) => string;
+}) {
+  const navigate = useNavigate();
+  const open = (event: MouseEvent, row: T) => {
+    if (href === undefined || (event.target as Element).closest('a, button, input, select, label') !== null) return;
+    void navigate(href(row));
+  };
+  return (
+    <Card className="overflow-x-auto p-0">
+      <Table>
+        <TableHeader className="max-md:hidden">
+          <TableRow>
+            {columns.map((column) =>
+              column.head === '操作' ? (
+                <TableHead key={column.head} aria-label={column.head} />
+              ) : (
+                <TableHead key={column.head}>{column.head}</TableHead>
+              ),
+            )}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow
+              key={rowKey(row)}
+              className={cn('max-md:block max-md:px-3 max-md:py-2', href !== undefined && 'cursor-pointer')}
+              onClick={(event) => open(event, row)}
+            >
+              {columns.map((column) => (
+                <TableCell
+                  key={column.head}
+                  data-label={column.head}
+                  className={cn(
+                    'whitespace-normal [overflow-wrap:anywhere]',
+                    'max-md:flex max-md:gap-3 max-md:px-0 max-md:py-0.5',
+                    'max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]',
+                    column.className,
+                  )}
+                >
+                  {column.cell(row)}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Card>
+  );
+}

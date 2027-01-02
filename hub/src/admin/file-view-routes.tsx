@@ -7,7 +7,7 @@ import { readsContent, VIEW_LIMIT, viewKind } from '../view-kind.ts';
 import { type AdminEnv, framed, notFound, openedDirectly, shellOf } from './common.tsx';
 import { FileEmbed, type FileText, FileViewPage } from './file-viewer.tsx';
 import { FRAME_CSP } from './frame.ts';
-import { pdfPath, viewPath } from './paths.ts';
+import { pdfPath, viewPath } from '../paths.ts';
 
 export const fileViewRoutes = new Hono<AdminEnv>();
 

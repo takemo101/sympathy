@@ -8,7 +8,7 @@ import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
 import { Page, type Shell } from './layout.tsx';
 import { Cancel, ConfirmForm, Modal } from './modal.tsx';
-import { artifactPath, artifactsPath } from './paths.ts';
+import { artifactPath, artifactsPath } from '../paths.ts';
 import { scopeName, Tabs } from './scope.tsx';
 import { Alert, shortTime } from './view-common.tsx';
 

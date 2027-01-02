@@ -9,7 +9,7 @@ import { FileLink } from './file-link.tsx';
 import { Icon } from './icons.tsx';
 import type { Shell } from './layout.tsx';
 import { ConfirmForm, Modal } from './modal.tsx';
-import { filePath, scopeQuery } from './paths.ts';
+import { filePath, scopeQuery } from '../paths.ts';
 import { ScopedPage } from './scope.tsx';
 import { SharedSection, type SharedView } from './shared-views.tsx';
 import { jst } from './view-common.tsx';

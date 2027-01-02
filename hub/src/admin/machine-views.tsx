@@ -3,7 +3,7 @@ import { LINK } from '../format.ts';
 import type { MachineView } from '../hub-types.ts';
 import { DataTable } from './data-table.tsx';
 import { Cancel, ConfirmForm, Modal } from './modal.tsx';
-import { machinePath } from './paths.ts';
+import { machinePath } from '../paths.ts';
 import { duration, jst, Short, Switch } from './view-common.tsx';
 
 export const MachineTable = ({ machines, now, owners }: { machines: MachineView[]; now: number; owners: boolean }) => (

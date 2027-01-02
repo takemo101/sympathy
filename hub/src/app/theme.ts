@@ -13,9 +13,8 @@
     const theme = saved();
     if (theme === 'system') delete root.dataset.theme;
     else root.dataset.theme = theme;
-    for (const button of document.querySelectorAll<HTMLElement>('[data-theme-set]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.themeSet === theme));
-    }
+    // 画面の切り替えボタンが、選びを読む
+    root.dataset.themeChoice = theme;
   };
 
   /** 描いた図のように、CSS だけでは変わらないものに知らせる */
@@ -25,11 +24,6 @@
   };
 
   apply();
-  addEventListener('DOMContentLoaded', () => {
-    const group = document.querySelector<HTMLElement>('.theme');
-    if (group !== null) group.hidden = false;
-    apply();
-  });
   document.addEventListener('click', (event) => {
     const theme =
       event.target instanceof Element

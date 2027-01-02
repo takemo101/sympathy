@@ -7,7 +7,7 @@ import { AddAdminKey, AdminKeys, RemoveAdminKey } from './key-views.tsx';
 import { Page, type Shell } from './layout.tsx';
 import { AddMachine, MachineSettings, MachineTable, Revoke } from './machine-views.tsx';
 import { Modal } from './modal.tsx';
-import { chatPath } from './paths.ts';
+import { chatPath } from '../paths.ts';
 import { ACCESS, duration, party, Short, STATE, State } from './view-common.tsx';
 
 const CONNECTION: Record<ConnectionKind, string> = {

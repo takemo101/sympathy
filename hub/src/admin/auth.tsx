@@ -5,7 +5,7 @@ import { loginEmail, multiUser } from '../access.ts';
 import { hubOf } from '../env.ts';
 import { ADMIN } from '../people.ts';
 import { NoticePage } from './auth-views.tsx';
-import { type AdminEnv, notFound } from './common.tsx';
+import { type AdminEnv, isApi, notFound } from './common.tsx';
 import { hasSession } from './session.ts';
 
 // ワークスペースとセッションの ID は UUID。`delete` や `title` を、セッションの ID と読み違えない
@@ -19,6 +19,7 @@ const INVITE_LINK = '/invite/[A-Za-z0-9_-]+';
 const MEMBER_ROUTES: Readonly<Record<string, readonly RegExp[]>> = {
   GET: [
     '',
+    '/nav',
     '/chat',
     `/chat/${ID}(?:/${ID}(?:/live)?)?`,
     `/machines(?:/${NAME_PATTERN}(?:/revoke)?)?`,
@@ -45,20 +46,21 @@ const INVITE = new RegExp(`^/admin${INVITE_LINK}$`);
 
 const MIN_TOKEN = 32;
 
+const refused401 = (c: Parameters<MiddlewareHandler<AdminEnv>>[0]) => c.json({ error: 'ログインの期限が切れました' }, 401);
+
 export const signIn: MiddlewareHandler<AdminEnv> = async (c, next) => {
   const notice = (status: 401 | 403 | 503, title: string, text: string, logout?: true) =>
-    c.html(
-      <NoticePage
-        nonce={c.get('nonce')}
-        title={title}
-        back={logout && '/cdn-cgi/access/logout'}
-        backLabel="別のアカウントでログイン"
-      >
-        {text}
-      </NoticePage>,
-      status,
-    );
-  const path = c.req.path.replace(/\/+$/, '');
+    // 画面の値の口は、画面がログインの期限切れ（401）と、それ以外を読み分ける
+    isApi(c)
+      ? c.json({ error: text }, status)
+      : c.html(
+          <NoticePage title={title} back={logout && '/cdn-cgi/access/logout'} backLabel="別のアカウントでログイン">
+            {text}
+          </NoticePage>,
+          status,
+        );
+  // 値の口は、同じ名前の画面と同じ扱いにする
+  const path = c.req.path.replace(/^\/admin\/api(?=\/|$)/, '/admin').replace(/\/+$/, '');
   const loggingInOrOut = path === '/admin/login' || path === '/admin/logout';
 
   if (!multiUser(c.env)) {
@@ -73,7 +75,9 @@ export const signIn: MiddlewareHandler<AdminEnv> = async (c, next) => {
     c.set('token', token);
     c.set('person', ADMIN);
     c.set('email', null);
-    if (!loggingInOrOut && !(await hasSession(c, token))) return c.redirect('/admin/login', 303);
+    if (!loggingInOrOut && !(await hasSession(c, token))) {
+      return isApi(c) ? refused401(c) : c.redirect('/admin/login', 303);
+    }
     return next();
   }
 

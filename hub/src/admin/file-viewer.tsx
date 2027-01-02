@@ -4,7 +4,7 @@ import type { StoredFile } from '../files.ts';
 import { formatSize } from '../format.ts';
 import { VIEW_LIMIT, type ViewKind } from '../view-kind.ts';
 import { Document, Page, type Shell } from './layout.tsx';
-import { filePath, framePath, pdfPath } from './paths.ts';
+import { filePath, framePath, pdfPath } from '../paths.ts';
 
 /** 読み取った中身。`lossy` は、UTF-8 として読めない箇所があった */
 export interface FileText {

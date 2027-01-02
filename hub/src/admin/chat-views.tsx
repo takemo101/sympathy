@@ -8,7 +8,7 @@ import { ChatModals } from './chat-modals.tsx';
 import { PendingList, Timeline } from './chat-timeline.tsx';
 import { Icon } from './icons.tsx';
 import { AppShell, Machines, Menu, NewSession, type Shell } from './layout.tsx';
-import { chatPath } from './paths.ts';
+import { chatPath } from '../paths.ts';
 import { Tabs } from './scope.tsx';
 import { Alert } from './view-common.tsx';
 
