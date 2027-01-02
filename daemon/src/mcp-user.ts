@@ -193,7 +193,7 @@ const TOOLS: readonly Tool[] = [
     ['workspace', 'name'],
     async (args) => {
       const ref = await sharedLatest(textField(args, 'workspace'), textField(args, 'name'));
-      const savedFiles = await saveAttachments(ref.id, [ref]);
+      const savedFiles = await saveAttachments(ref.file.id, [ref.file]);
       return json('取り寄せた共有ファイル', { version: ref.version, savedFiles });
     },
   ),

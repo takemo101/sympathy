@@ -92,7 +92,9 @@ function reusable(app: unknown): boolean {
 }
 
 async function createApp(token: string, accountId: string, target: string, only: readonly string[]): Promise<unknown> {
-  const include = only.length === 0 ? [{ everyone: {} }] : only.map((email) => ({ email: { email } }));
+  // 1 件ずつ足す（`map` の結果と 2 つの形の和にすると、コンパイル後は写しになる）
+  const include: unknown[] = only.length === 0 ? [{ everyone: {} }] : [];
+  for (const email of only) include.push({ email: { email } });
   const answer = await api(token, 'POST', `/accounts/${accountId}/access/apps`, {
     name: 'sympathy admin',
     type: 'self_hosted',

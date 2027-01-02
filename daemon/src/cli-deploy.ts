@@ -39,8 +39,10 @@ async function upload(source: string, commit: string): Promise<string> {
   for (const line of records) {
     const entry = parseJson(line);
     if (textField(entry, 'type') === 'deploy' && textField(entry, 'version_id') !== '') {
-      const targets = listField(entry, 'targets').filter((t): t is string => typeof t === 'string');
-      return targets.find((t) => t.startsWith('https://')) ?? '';
+      for (const target of listField(entry, 'targets')) {
+        if (typeof target === 'string' && target.startsWith('https://')) return target;
+      }
+      return '';
     }
   }
   throw new Error('配備されていません（wrangler の確認で中止した可能性があります）。git status も確かめてください');

@@ -40,8 +40,8 @@ export async function saveShared(
 
 async function get(workspace: string, name: string, out: string | undefined): Promise<void> {
   const ref = await sharedLatest(workspace, name);
-  const path = resolve(out ?? ref.name);
-  const bytes = await downloadFile(hubLogin(loadConfig(ensureHome())), ref.id);
+  const path = resolve(out ?? ref.file.name);
+  const bytes = await downloadFile(hubLogin(loadConfig(ensureHome())), ref.file.id);
   try {
     writeFileSync(path, bytes, { flag: 'wx' });
   } catch (e) {

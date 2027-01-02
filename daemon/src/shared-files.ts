@@ -3,7 +3,11 @@
 import { type FileRef, isFileName } from '../../shared/protocol.ts';
 import { field, textField } from './json.ts';
 
-export type SharedRef = FileRef & { readonly version: number };
+/** 版は別に持つ：添付と同じ `FileRef` のまま渡せる（版を必須にした型にすると、コンパイル後は写しになる） */
+export interface SharedRef {
+  readonly file: FileRef;
+  readonly version: number;
+}
 
 /** 指定された名前。そのまま保存先のファイル名になる */
 export function sharedName(name: string): string {
@@ -20,7 +24,7 @@ export function sharedRef(answer: unknown): SharedRef {
   const version = field(answer, 'version');
   if (id === '' || !isFileName(name) || typeof size !== 'number' || typeof version !== 'number')
     throw new Error('ハブの応えの形が違います');
-  return { id, name, size, type: textField(file, 'type'), version };
+  return { file: { id, name, size, type: textField(file, 'type') }, version };
 }
 
 /** 保存の元にした版。省くと新しく作る */
