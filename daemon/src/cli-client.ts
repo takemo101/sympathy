@@ -29,7 +29,7 @@ export function daemonCall(home: string = ensureHome()): Call {
 
 /** 常駐中なら、設定を読み直させる */
 export async function reloadDaemon(home: string): Promise<void> {
-  if (await ipcAlive(socketPath(home))) await daemonCall()('POST', '/reload', {});
+  if (await ipcAlive(socketPath(home))) await daemonCall(home)('POST', '/reload', {});
 }
 
 /** 常駐が受け取った返信。`deadline` まで待って、来なければ null */

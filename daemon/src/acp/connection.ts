@@ -8,6 +8,12 @@ import { type Fields, isFields } from '../../../shared/json.ts';
 import { messageOf, parseJson, textField } from '../json.ts';
 import type { Dialect, Translated } from './dialect.ts';
 
+/** 相手が「ログインが要る」と返すときの code（ACP） */
+export const AUTH_REQUIRED = -32000;
+
+/** 起こしてから会話を開くまでの、要求 1 つの待ち時間 */
+export const START_MS = 60_000;
+
 export interface AcpLaunch {
   readonly command: string;
   readonly args: readonly string[];

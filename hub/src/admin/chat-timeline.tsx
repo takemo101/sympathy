@@ -2,7 +2,7 @@ import { type Activity, OWNER } from '../../../shared/protocol.ts';
 import { clock } from '../format.ts';
 import type { ChatLiveView, Pending, ShownMessage } from '../hub-types.ts';
 import { formatAddress } from '../store-types.ts';
-import { Attachments } from './file-views.tsx';
+import { Attachments } from './attachment-views.tsx';
 import { Icon } from './icons.tsx';
 import { jst, State } from './view-common.tsx';
 
@@ -17,6 +17,16 @@ const excerpt = (body: string): string =>
 
 /** 送り主の印の色。同じ宛先はいつも同じ色にする */
 const hue = (address: string): number => [...address].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 6;
+
+/** 宛先（`端末/プロジェクト`）の、短い呼び名 */
+const projectOf = (address: string): string => address.slice(address.indexOf('/') + 1);
+
+/** 送り主の印。色は `seed`、字は `name` の頭文字 */
+const Avatar = ({ seed, name }: { seed: string; name: string }) => (
+  <span class={`avatar hue${hue(seed)}`} aria-hidden="true">
+    {name.charAt(0).toUpperCase()}
+  </span>
+);
 
 /**
  * 1 つの本文を複数の相手に送ったものを、1 つの発言にまとめる：
@@ -44,7 +54,7 @@ const Entry = ({ messages }: { messages: readonly [ShownMessage, ...ShownMessage
   const to = formatAddress(message.to);
   // 自分の指示は右の吹き出し、ほかの人と端末は左の札、端末どうしは字下げ
   const tone = from === OWNER ? (message.mine ? 'mine' : 'person') : to === OWNER ? 'answer' : 'between';
-  const name = from === OWNER ? message.fromLabel : from.slice(from.indexOf('/') + 1);
+  const name = from === OWNER ? message.fromLabel : projectOf(from);
   const at = jst(message.createdAt);
   // 終わったものは、状態を出さない。持ち主への回答は配らないので、状態がない
   const waiting = (m: ShownMessage) => tone !== 'answer' && m.state !== 'done';
@@ -80,11 +90,7 @@ const Entry = ({ messages }: { messages: readonly [ShownMessage, ...ShownMessage
   );
   return (
     <li class={`msg ${tone}${message.ok ? '' : ' failed'}`} data-id={message.id}>
-      {tone !== 'mine' && (
-        <span class={`avatar hue${hue(message.fromLabel)}`} aria-hidden="true">
-          {name.charAt(0).toUpperCase()}
-        </span>
-      )}
+      {tone !== 'mine' && <Avatar seed={message.fromLabel} name={name} />}
       {tone === 'between' ? (
         <details class="content" open={!message.ok || message.body.length <= FOLD_LENGTH}>
           <summary class="meta">
@@ -160,12 +166,7 @@ export const PendingList = ({ session, items }: { session: string; items: readon
   <ul class="pending" data-part="pending">
     {items.map((item) => (
       <li class={item.phase} data-address={item.address}>
-        <span class={`avatar hue${hue(item.address)}`} aria-hidden="true">
-          {item.address
-            .slice(item.address.indexOf('/') + 1)
-            .charAt(0)
-            .toUpperCase()}
-        </span>
+        <Avatar seed={item.address} name={projectOf(item.address)} />
         <span class="doing">
           <b>{item.address}</b>
           <span class={item.phase === 'interrupted' || item.phase === 'silent' ? 'bad' : undefined}>

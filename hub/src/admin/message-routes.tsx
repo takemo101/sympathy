@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { hubOf } from '../env.ts';
 import { parseMarkdown } from '../fences.ts';
 import { scopeOf } from '../http-common.ts';
-import { type AdminEnv, framed, notFound, shellOf } from './common.tsx';
+import { type AdminEnv, framed, notFound, redirectOr404, shellOf } from './common.tsx';
 import { FRAME_CSP, FRAME_HEAD } from './frame.ts';
 import { InboxPage, MessagePage, MessagesPage } from './message-views.tsx';
 
@@ -29,10 +29,9 @@ messageRoutes.get('/messages/:id/frame/:n', async (c) => {
   return framed(c, FRAME_CSP, `${FRAME_HEAD}${fence.text}`);
 });
 
-messageRoutes.post('/messages/:id/delete', async (c) => {
-  if (!(await hubOf(c.env).deleteMessage(c.req.param('id')))) return notFound(c);
-  return c.redirect('/admin/messages', 303);
-});
+messageRoutes.post('/messages/:id/delete', async (c) =>
+  redirectOr404(c, await hubOf(c.env).deleteMessage(c.req.param('id')), '/admin/messages'),
+);
 
 messageRoutes.get('/inbox', async (c) => {
   const scope = scopeOf(c);
@@ -42,6 +41,7 @@ messageRoutes.get('/inbox', async (c) => {
 });
 
 messageRoutes.post('/inbox/:id/cancel', async (c) => {
-  if (!(await hubOf(c.env).inboxCancel(c.get('person'), c.req.param('id')))) return notFound(c);
-  return c.redirect(`/admin/inbox${new URL(c.req.url).search}`, 303);
+  const done = await hubOf(c.env).inboxCancel(c.get('person'), c.req.param('id'));
+  // 絞り込んでいた一覧に戻る
+  return redirectOr404(c, done, `/admin/inbox${new URL(c.req.url).search}`);
 });

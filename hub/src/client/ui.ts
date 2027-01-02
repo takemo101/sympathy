@@ -1,6 +1,7 @@
-// `data-copy` を付けた `<pre>` に、コピーのボタンを足す（機械を追加した画面）
+// 一覧や設定の画面の小さな操作：すぐ保存する欄、共有ファイルの追加、行を押して開く、コピーのボタン
 import { autosubmit } from './autosubmit.ts';
 import { copyButton } from './copy.ts';
+import { el } from './dom.ts';
 import { sharedUpload } from './shared-upload.ts';
 
 autosubmit();
@@ -16,8 +17,7 @@ for (const row of document.querySelectorAll<HTMLTableRowElement>('tr[data-href]'
 }
 
 for (const pre of document.querySelectorAll('pre[data-copy]')) {
-  const box = document.createElement('div');
-  box.className = 'codebox';
+  const box = el('div', 'codebox');
   pre.replaceWith(box);
   box.append(
     copyButton(() => pre.textContent ?? ''),

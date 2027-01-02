@@ -18,8 +18,14 @@ export async function run(cwd: string, command: string, args: readonly string[])
   return promise;
 }
 
-/** `input` を渡して実行し、標準出力を受け取る */
-export async function capture(cwd: string, command: string, args: readonly string[], input = ''): Promise<Ran> {
+/** `input` を渡して実行し、標準出力を受け取る。`timeoutMs`（0 は無制限）を過ぎたら殺して、code は null */
+export async function capture(
+  cwd: string,
+  command: string,
+  args: readonly string[],
+  input = '',
+  timeoutMs = 0,
+): Promise<Ran> {
   const child = spawn(command, [...args], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
   const stdin = child.stdin;
   const stdout = child.stdout;
@@ -40,5 +46,8 @@ export async function capture(cwd: string, command: string, args: readonly strin
     err += chunk;
   });
   stdin.end(input);
-  return { code: await promise, out, err };
+  const timer = timeoutMs > 0 ? setTimeout(() => child.kill('SIGKILL'), timeoutMs) : undefined;
+  const code = await promise;
+  clearTimeout(timer);
+  return { code, out, err };
 }

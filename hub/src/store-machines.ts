@@ -11,9 +11,9 @@ import type {
 import {
   type ConnectionEvent,
   type ConnectionKind,
-  formatAddress,
   type MachineRow,
   type ProjectRow,
+  projectAddress,
 } from './store-types.ts';
 
 const EVENTS = 100;
@@ -290,8 +290,6 @@ export class MachineStore {
       'SELECT machine, name, options FROM projects WHERE options IS NOT NULL',
     );
     // このハブが検査してから書いた JSON なので、読み直さずに使う
-    return Object.fromEntries(
-      rows.toArray().map((r) => [formatAddress({ machine: r.machine, project: r.name }), JSON.parse(r.options)]),
-    );
+    return Object.fromEntries(rows.toArray().map((r) => [projectAddress(r), JSON.parse(r.options)]));
   }
 }

@@ -40,6 +40,10 @@ function readSessions(home: string): Record<string, unknown> {
   return { ...sessions };
 }
 
+function writeSessions(home: string, sessions: Record<string, unknown>): void {
+  writePrivate(stateFile(home), `${JSON.stringify({ sessions }, null, 2)}\n`);
+}
+
 /** 会話は (プロジェクト, セッション) ごと。名前に `/` は入らないので混ざらない。セッションなしはプロジェクト名だけ */
 export const conversationKey = (project: string, session: string | null): string =>
   session === null ? project : `${project}/${session}`;
@@ -54,13 +58,13 @@ export function savedSession(home: string, key: string, project: Project): strin
 export function saveSession(home: string, key: string, project: Project, id: string): void {
   const sessions = readSessions(home);
   sessions[key] = { agent: project.agent, path: project.path, id };
-  writePrivate(stateFile(home), `${JSON.stringify({ sessions }, null, 2)}\n`);
+  writeSessions(home, sessions);
 }
 
 export function forgetSession(home: string, key: string): void {
   const sessions = readSessions(home);
   delete sessions[key];
-  writePrivate(stateFile(home), `${JSON.stringify({ sessions }, null, 2)}\n`);
+  writeSessions(home, sessions);
 }
 
 export interface RecordEntry {

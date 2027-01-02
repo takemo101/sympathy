@@ -1,9 +1,11 @@
 // 手元の MCP が読むファイル：公開する HTML と、共有ファイルの中身。
 
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
+import { resolve } from 'node:path';
+import { ARTIFACT_SIZE, ARTIFACT_TOO_LARGE } from '../../shared/limit-text.ts';
 import { LIMITS, utf8Length } from '../../shared/protocol.ts';
 import { checkAttachment, readAttachment } from './attachments.ts';
+import { nameFromFile } from './cli-artifact.ts';
 import { projectHere } from './cli-inbox.ts';
 import { ensureHome } from './files.ts';
 import { textField } from './json.ts';
@@ -16,7 +18,7 @@ export function htmlOf(args: unknown): { html: string; name: string } {
   const name = textField(args, 'name');
   if ((path === '') === (inline === '')) throw new Error('path か html の、どちらか一方を渡してください');
   if (path === '') {
-    if (utf8Length(inline) > LIMITS.artifact) throw new Error('HTML は 1MB までです');
+    if (utf8Length(inline) > LIMITS.artifact) throw new Error(ARTIFACT_TOO_LARGE);
     return { html: inline, name };
   }
   // リンクをたどった先の名前で確かめ、開いたものを読む（確かめた後に、別のファイルへのリンクに差し替えさせない）
@@ -25,8 +27,8 @@ export function htmlOf(args: unknown): { html: string; name: string } {
   const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const found = fstatSync(fd);
-    if (!found.isFile() || found.size > LIMITS.artifact) throw new Error('HTML は 1MB までのファイルです');
-    return { html: readFileSync(fd, 'utf8'), name: name || basename(file).replace(/\.html?$/i, '') };
+    if (!found.isFile() || found.size > LIMITS.artifact) throw new Error(`HTML は ${ARTIFACT_SIZE} までのファイルです`);
+    return { html: readFileSync(fd, 'utf8'), name: name || nameFromFile(file) };
   } finally {
     closeSync(fd);
   }

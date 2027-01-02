@@ -17,6 +17,21 @@ function withFileNames(body: string, files: readonly FileRef[]): string {
   return body === '' ? note : `${note}\n${body}`;
 }
 
+const sender = (r: Pick<Row, 'from_machine' | 'from_project'>): Address => ({
+  machine: r.from_machine,
+  project: r.from_project,
+});
+const recipient = (r: Pick<Row, 'to_machine' | 'to_project'>): Address => ({
+  machine: r.to_machine,
+  project: r.to_project,
+});
+
+/** `files` の列は、このハブが書いた JSON なので、読み直さずに使う */
+const parseFiles = (files: string): FileRef[] => JSON.parse(files) as FileRef[];
+
+const fileIds = (rows: readonly Pick<Row, 'files'>[]): Set<string> =>
+  new Set(rows.flatMap((r) => parseFiles(r.files).map((f) => f.id)));
+
 type Row = {
   id: string;
   kind: Message['kind'];
@@ -40,8 +55,8 @@ type Row = {
 const toMessage = (r: Row): StoredMessage => ({
   id: r.id,
   kind: r.kind,
-  from: { machine: r.from_machine, project: r.from_project },
-  to: { machine: r.to_machine, project: r.to_project },
+  from: sender(r),
+  to: recipient(r),
   replyTo: r.reply_to,
   ok: r.ok === 1,
   body: r.body,
@@ -51,8 +66,7 @@ const toMessage = (r: Row): StoredMessage => ({
   createdAt: r.created_at,
   session: r.session,
   cause: r.cause,
-  // このハブが書いた JSON なので、読み直さずに使う
-  files: JSON.parse(r.files) as FileRef[],
+  files: parseFiles(r.files),
   person: r.person,
 });
 
@@ -118,6 +132,11 @@ export class MessageStore {
     return this.sql.exec('SELECT 1 FROM held WHERE id = ?', id).toArray().length > 0;
   }
 
+  /** 受信箱の 1 件。受信箱のものでなければ null */
+  heldMessage(id: string): StoredMessage | null {
+    return this.isHeld(id) ? this.message(id) : null;
+  }
+
   /** その宛先の受信箱の未完了の数 */
   heldCount(to: Address): number {
     return this.sql
@@ -161,13 +180,11 @@ export class MessageStore {
 
   /** そのセッションの発言に添えられたファイルの ID */
   fileIdsIn(sessions: readonly string[]): Set<string> {
-    const rows = this.sql
-      .exec<{ files: string }>(
-        "SELECT files FROM messages WHERE session IN (SELECT value FROM json_each(?)) AND files != '[]'",
-        JSON.stringify(sessions),
-      )
-      .toArray();
-    return new Set(rows.flatMap((r) => (JSON.parse(r.files) as FileRef[]).map((f) => f.id)));
+    const rows = this.sql.exec<{ files: string }>(
+      "SELECT files FROM messages WHERE session IN (SELECT value FROM json_each(?)) AND files != '[]'",
+      JSON.stringify(sessions),
+    );
+    return fileIds(rows.toArray());
   }
 
   /** セッションの新しい方から `limit` 件を、古い順で返す */
@@ -189,7 +206,7 @@ export class MessageStore {
         OWNER_ADDRESS.machine,
       )
       .toArray()
-      .map((r) => formatAddress({ machine: r.to_machine, project: r.to_project }));
+      .map((r) => formatAddress(recipient(r)));
   }
 
   /** `id` より前の同じセッションの発言のうち、`to` が送っても受けてもいないもの（新しい順） */
@@ -214,9 +231,9 @@ export class MessageStore {
       )
       .toArray()
       .map((r) => ({
-        from: formatAddress({ machine: r.from_machine, project: r.from_project }),
-        to: formatAddress({ machine: r.to_machine, project: r.to_project }),
-        body: withFileNames(r.body, JSON.parse(r.files) as FileRef[]),
+        from: formatAddress(sender(r)),
+        to: formatAddress(recipient(r)),
+        body: withFileNames(r.body, parseFiles(r.files)),
       }));
   }
 
@@ -266,28 +283,27 @@ export class MessageStore {
   /** `sessions` を渡すと、そのセッションの発言だけ */
   latest(limit: number, sessions: readonly string[] | null): MessageSummary[] {
     return this.sql
-      .exec<Omit<Row, 'body' | 'root' | 'files' | 'person'>>(
+      .exec<Omit<Row, 'body' | 'root' | 'cause' | 'files' | 'person'>>(
         `SELECT id, kind, from_machine, from_project, to_machine, to_project, reply_to, ok, hop, state, created_at,
-           session, cause
+           session
          FROM messages WHERE ? IS NULL OR session IN (SELECT value FROM json_each(?)) ORDER BY rowid DESC LIMIT ?`,
         sessions === null ? null : '',
         JSON.stringify(sessions ?? []),
         limit,
       )
       .toArray()
-      .map((r) => {
-        const {
-          body: _,
-          root: __,
-          files: ___,
-          cause: ____,
-          person: _____,
-          from,
-          to,
-          ...rest
-        } = toMessage({ ...r, body: '', root: '', files: '[]', person: '' });
-        return { ...rest, from: formatAddress(from), to: formatAddress(to) };
-      });
+      .map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        replyTo: r.reply_to,
+        ok: r.ok === 1,
+        hop: r.hop,
+        state: r.state,
+        createdAt: r.created_at,
+        session: r.session,
+        from: formatAddress(sender(r)),
+        to: formatAddress(recipient(r)),
+      }));
   }
 
   /** この宛先への依頼。新しい順 */
@@ -316,7 +332,7 @@ export class MessageStore {
       .toArray()
       .map((r) => ({
         id: r.id,
-        from: formatAddress({ machine: r.from_machine, project: r.from_project }),
+        from: formatAddress(sender(r)),
         excerpt: r.excerpt,
         state: r.state,
         ok: r.ok === null ? null : r.ok === 1,
@@ -362,7 +378,7 @@ export class MessageStore {
       'SELECT to_machine, to_project FROM messages WHERE cause = ?',
       cause,
     );
-    return new Set(rows.toArray().map((r) => formatAddress({ machine: r.to_machine, project: r.to_project })));
+    return new Set(rows.toArray().map((r) => formatAddress(recipient(r))));
   }
 
   /** セッションの、まだ終わっていないもの（古い順） */
@@ -376,7 +392,7 @@ export class MessageStore {
       .toArray()
       .map((r) => ({
         id: r.id,
-        to: { machine: r.to_machine, project: r.to_project },
+        to: recipient(r),
         running: r.state === 'running',
         startedAt: r.started_at,
       }));
@@ -397,8 +413,7 @@ export class MessageStore {
 
   /** どれかの発言に添えてあるファイルの ID */
   referencedFileIds(): Set<string> {
-    const rows = this.sql.exec<{ files: string }>("SELECT files FROM messages WHERE files != '[]'").toArray();
-    return new Set(rows.flatMap((r) => (JSON.parse(r.files) as FileRef[]).map((f) => f.id)));
+    return fileIds(this.sql.exec<{ files: string }>("SELECT files FROM messages WHERE files != '[]'").toArray());
   }
 
   deleteMessage(id: string): void {

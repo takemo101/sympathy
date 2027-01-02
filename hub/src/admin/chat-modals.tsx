@@ -3,7 +3,7 @@ import { NAME_MAX, UNTITLED } from '../chat.ts';
 import type { ChatForm, Current } from './chat-common.tsx';
 import { MemberModal, RulesModal } from './chat-members.tsx';
 import { Icon } from './icons.tsx';
-import { Cancel, Modal } from './modal.tsx';
+import { ConfirmForm, Modal } from './modal.tsx';
 import { chatPath } from './paths.ts';
 
 type Kind = 'ワークスペース' | 'セッション';
@@ -34,14 +34,7 @@ const DeleteModal = ({
       {kind === 'ワークスペース' && <li>共有ファイルも削除されます。</li>}
       <li>端末とプロジェクトの登録は残ります。</li>
     </ul>
-    <form method="post" action={action}>
-      <div class="modal-actions">
-        <Cancel target="delete" />
-        <button type="submit" class="danger">
-          削除する
-        </button>
-      </div>
-    </form>
+    <ConfirmForm action={action} cancel={{ target: 'delete' }} label="削除する" />
   </Modal>
 );
 

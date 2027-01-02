@@ -3,7 +3,7 @@
 import type { Fields } from '../../shared/json.ts';
 import { LIMITS } from '../../shared/protocol.ts';
 import { checkAttachment, readAttachment } from './attachments.ts';
-import type { Config } from './config.ts';
+import { type Config, findProject } from './config.ts';
 import type { Turn } from './daemon-turn.ts';
 import { type HubLogin, hubLogin, uploadFile } from './hub-http.ts';
 import { IpcError } from './ipc.ts';
@@ -71,8 +71,8 @@ export function createUploads({ home, config, currentTurn }: UploadsDeps): Uploa
     attachFrom(body) {
       const paths = filePaths(body.files);
       if (paths.length === 0) return null;
-      const project = config().projects.find((p) => p.name === textField(body, 'project'));
-      if (project === undefined) {
+      const project = findProject(config(), textField(body, 'project'));
+      if (project === null) {
         throw new IpcError(400, 'ファイルを添えられるのは、登録したプロジェクトのフォルダの中からだけです');
       }
       return () => upload(project.name, project.path, paths);

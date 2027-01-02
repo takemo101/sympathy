@@ -5,6 +5,13 @@ import type { Scope } from '../hub-types.ts';
 export const chatPath = (workspace: string, session?: string | null): string =>
   `/admin/chat/${encodeURIComponent(workspace)}${session ? `/${encodeURIComponent(session)}` : ''}`;
 
+export const machinePath = (name: string): string => `/admin/machines/${encodeURIComponent(name)}`;
+
+export const artifactPath = (id: string): string => `/admin/artifacts/${encodeURIComponent(id)}`;
+/** ワークスペースのアーティファクトの一覧。セッションでは分けない */
+export const artifactsPath = (workspace: string): string =>
+  `/admin/artifacts${scopeQuery({ workspace, session: null })}`;
+
 export const filePath = (id: string): string => `/admin/files/${encodeURIComponent(id)}`;
 export const viewPath = (id: string): string => `${filePath(id)}/view`;
 export const framePath = (id: string): string => `${filePath(id)}/frame`;

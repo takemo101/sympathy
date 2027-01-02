@@ -8,7 +8,7 @@ import { Page, type Shell } from './layout.tsx';
 import { AddMachine, MachineSettings, MachineTable, Revoke } from './machine-views.tsx';
 import { Modal } from './modal.tsx';
 import { chatPath } from './paths.ts';
-import { duration, party, Short, STATE, State } from './view-common.tsx';
+import { ACCESS, duration, party, Short, STATE, State } from './view-common.tsx';
 
 const CONNECTION: Record<ConnectionKind, string> = {
   connected: '接続',
@@ -27,6 +27,10 @@ const Work = ({ status, now }: { status: ProjectView['status']; now: number }) =
   );
 };
 
+const AccessBadge = ({ access }: { access: ProjectView['access'] }) => (
+  <span class={`badge ${access === 'write' ? 'warn' : 'off'}`}>{ACCESS[access]}</span>
+);
+
 const ProjectTable = ({ projects, now }: { projects: ProjectView[]; now: number }) => (
   <DataTable heads={['宛先', '役割', 'エージェント', '権限', '状態', '待ち', '直近のエラー']}>
     {projects.map((p) => (
@@ -39,9 +43,7 @@ const ProjectTable = ({ projects, now }: { projects: ProjectView[]; now: number 
         <td data-label="役割">{p.description === '' ? <span class="muted">—</span> : p.description}</td>
         <td data-label="エージェント">{p.agent}</td>
         <td data-label="権限">
-          <span class={`badge ${p.access === 'write' ? 'warn' : 'off'}`}>
-            {p.access === 'write' ? '読み書き' : '読み取り'}
-          </span>
+          <AccessBadge access={p.access} />
         </td>
         <td data-label="状態">
           <Work status={p.status} now={now} />
@@ -65,10 +67,7 @@ const ProjectDetail = ({ project: p, usage, now }: { project: ProjectView; usage
       <dd>{p.description === '' ? <span class="muted">—</span> : p.description}</dd>
       <dt>エージェント</dt>
       <dd>
-        {p.agent}{' '}
-        <span class={`badge ${p.access === 'write' ? 'warn' : 'off'}`}>
-          {p.access === 'write' ? '読み書き' : '読み取り'}
-        </span>
+        {p.agent} <AccessBadge access={p.access} />
       </dd>
       <dt>状態</dt>
       <dd>

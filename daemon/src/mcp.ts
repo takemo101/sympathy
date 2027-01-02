@@ -2,6 +2,7 @@
 // config.json は読まない（制限の中では読めない）。
 
 import type { Fields } from '../../shared/json.ts';
+import { BODY_SIZE, FILE_SIZE } from '../../shared/limit-text.ts';
 import { LIMITS } from '../../shared/protocol.ts';
 import { ipcCall } from './ipc.ts';
 import { field, listField, textField } from './json.ts';
@@ -36,14 +37,13 @@ const TOOLS: readonly Tool[] = [
         to: { type: 'string', description: '宛先（<機械>/<プロジェクト>。list_peers の値）' },
         body: {
           type: 'string',
-          description: '依頼の本文（相手はこの会話を知らないので、必要な前提も書く。16KB まで）',
+          description: `依頼の本文（相手はこの会話を知らないので、必要な前提も書く。${BODY_SIZE} まで）`,
         },
         files: {
           type: 'array',
           items: { type: 'string' },
           maxItems: LIMITS.files,
-          description:
-            '依頼に添えるファイル（このプロジェクトの中のパス。1 つ 90MB まで）。相手の PC に取り寄せられる。コードは git で渡す',
+          description: `依頼に添えるファイル（このプロジェクトの中のパス。1 つ ${FILE_SIZE} まで）。相手の PC に取り寄せられる。コードは git で渡す`,
         },
         later: {
           type: 'boolean',
@@ -69,8 +69,7 @@ const TOOLS: readonly Tool[] = [
   },
   {
     name: 'attach_file',
-    description:
-      'いま処理しているメッセージへの回答に、このプロジェクトの中のファイルを添える（映像・画像・音声・文書などを渡すとき。5 個まで、1 つ 90MB まで）。回答の文はいつもどおり書く。',
+    description: `いま処理しているメッセージへの回答に、このプロジェクトの中のファイルを添える（映像・画像・音声・文書などを渡すとき。${String(LIMITS.files)} 個まで、1 つ ${FILE_SIZE} まで）。回答の文はいつもどおり書く。`,
     inputSchema: {
       type: 'object',
       properties: { path: { type: 'string', description: '添えるファイル（このプロジェクトの中のパス）' } },
@@ -274,6 +273,7 @@ const TOOLS: readonly Tool[] = [
     },
     run: async (args) => {
       const value = field(args, 'value');
+      // 文字でない値は、大きくても要求の上限に数えないように、ここで null にする
       const body = {
         id: textField(args, 'id'),
         key: textField(args, 'key'),

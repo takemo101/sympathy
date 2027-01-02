@@ -1,5 +1,6 @@
 // 手元の対話エージェント向けの道具（F23）：`sympathy mcp --user`。権限は CLI と同じ（持ち主の端末のもの）。
 // 常駐が起こすエージェントの道具（mcp.ts）と違い、config.json を読む。OS の制限の中では読めないので使えない
+import { BODY_SIZE, BODY_TOO_LARGE } from '../../shared/limit-text.ts';
 import { LIMITS, utf8Length } from '../../shared/protocol.ts';
 import {
   artifactDb,
@@ -54,6 +55,8 @@ const tool = (
   run,
 });
 
+const json = (from: string, value: unknown): string => data(from, JSON.stringify(value));
+
 const REQUEST_ID = text('受信箱の依頼の id（inbox の値）');
 const FILES = {
   type: 'array',
@@ -93,7 +96,7 @@ const TOOLS: readonly Tool[] = [
     '取り出した依頼を終えて、結果を送り主に返信する。秘密や個人の情報を入れない。',
     {
       id: REQUEST_ID,
-      result: text('やったことと結果（できなかったときは、その理由。16KB まで）'),
+      result: text(`やったことと結果（できなかったときは、その理由。${BODY_SIZE} まで）`),
       failed: { type: 'boolean', description: 'できなかったら true' },
       files: FILES,
     },
@@ -145,7 +148,7 @@ const TOOLS: readonly Tool[] = [
     '別の端末のエージェントに依頼を送り、返信を待つ。相手はこの会話を知らないので、必要な前提も本文に書く。時間内に返らなければ id を返すので、送り直さずに get_reply で待つ。',
     {
       to: text('宛先（<機械>/<プロジェクト>。list_peers の値）'),
-      body: text('依頼の本文（16KB まで）'),
+      body: text(`依頼の本文（${BODY_SIZE} まで）`),
       session: text('ワークスペースのセッションへ投稿するときの、セッション ID（list_workspaces の値）'),
       files: FILES,
       later: {
@@ -157,7 +160,7 @@ const TOOLS: readonly Tool[] = [
     ['to', 'body'],
     async (args) => {
       const body = textField(args, 'body');
-      if (utf8Length(body) > LIMITS.body) throw new Error('本文は 16KB までです');
+      if (utf8Length(body) > LIMITS.body) throw new Error(BODY_TOO_LARGE);
       const later = field(args, 'later') === true;
       const attached = attachmentsOf(strings(args, 'files'));
       const request = { to: textField(args, 'to'), body, session: textField(args, 'session'), later, ...attached };
@@ -310,8 +313,6 @@ const TOOLS: readonly Tool[] = [
     async (args) => data('表の結果', await artifactDb(textField(args, 'id'), textField(args, 'request'))),
   ),
 ];
-
-const json = (from: string, value: unknown): string => data(from, JSON.stringify(value));
 
 /** 返信か、まだ来ていないことを、文にする。失敗の返信は投げる */
 async function answer(id: string, args: unknown): Promise<string> {

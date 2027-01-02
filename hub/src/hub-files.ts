@@ -1,16 +1,13 @@
 // ファイルの使用量の予約・見える範囲・期限（本体は R2、記録は FileStore）
 import { type Address, type FileRef, LIMITS } from '../../shared/protocol.ts';
-import { type FileList, type FileStore, fileType, type StoredFile } from './files.ts';
+import { DELETE_BATCH, type FileList, type FileStore, fileType, type StoredFile } from './files.ts';
 import type { Scope } from './hub-types.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import { ADMIN, type Person } from './people.ts';
 import type { SharedStore } from './shared-files.ts';
 import type { MachineStore } from './store-machines.ts';
 import type { MessageStore } from './store-messages.ts';
-import { OWNER_ADDRESS } from './store-types.ts';
-
-/** R2 が 1 回で消せる数 */
-const DELETE_BATCH = 1000;
+import { isScreen } from './store-types.ts';
 
 interface Deps {
   readonly storage: DurableObjectStorage;
@@ -50,7 +47,7 @@ export class HubFiles {
     if (this.messageStore.fileIdsIn(this.visibility.visibleSessions(person)).has(id)) return true;
     const file = this.fileStore.find(id, Date.now());
     if (file === null) return false;
-    if (file.uploader.machine !== OWNER_ADDRESS.machine) return this.visibility.owns(person, file.uploader.machine);
+    if (!isScreen(file.uploader.machine)) return this.visibility.owns(person, file.uploader.machine);
     // 画面から上げて、まだ送っていないものは、上げた人だけ
     return file.person === person && !this.messageStore.referencedFileIds().has(id);
   }
@@ -68,7 +65,7 @@ export class HubFiles {
     size: number,
     person: Person,
   ): Promise<FileRef | 'unknown_project' | 'storage_full'> {
-    if (uploader.machine !== OWNER_ADDRESS.machine && !this.visibility.isRegistered(uploader)) return 'unknown_project';
+    if (!isScreen(uploader.machine) && !this.visibility.isRegistered(uploader)) return 'unknown_project';
     // 確かめと予約の間に await を挟まない（並行する送信で上限を超えさせない）
     if (this.fileStore.used() + size > LIMITS.storage) return 'storage_full';
     const file: FileRef = { id: crypto.randomUUID(), name, size, type: fileType(name) };
@@ -139,7 +136,7 @@ export class HubFiles {
     for (const id of ids) {
       const file = this.fileStore.find(id, now);
       if (file === null || file.uploader.machine !== machine || this.sharedStore.workspaceOf(id) !== null) continue;
-      if (machine === OWNER_ADDRESS.machine && file.person !== person) continue;
+      if (isScreen(machine) && file.person !== person) continue;
       files.push({ id, name: file.name, size: file.size, type: file.type });
     }
     return files;

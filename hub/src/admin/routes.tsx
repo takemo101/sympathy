@@ -21,27 +21,33 @@ function contentPolicy(
   nonce: string,
   origin: string,
   embedded: boolean,
-) {
+): string {
   // スクリプトは、同じサーバーの静的ファイルだけ。インラインと eval は許さない
   const base = `default-src 'none'; script-src 'self'; form-action 'self'; frame-ancestors ${embedded ? "'self'" : "'none'"}; base-uri 'none'`;
-  // アーティファクトの画面は、状態の読み書きと、自分の枠だけ。枠が別の場所へ移るのも止める
-  if (page === 'artifact') {
-    return `${base}; style-src 'nonce-${nonce}'; connect-src 'self'; frame-src ${origin}/admin/artifacts/`;
-  }
+  const style = `style-src 'nonce-${nonce}'`;
   const stored = `${origin}/admin/files/`;
-  // 共有ファイルは、スクリプトが上げる。`frame-src` は、ファイルを見るモーダル
-  if (page === 'files') return `${base}; style-src 'nonce-${nonce}'; connect-src 'self'; frame-src ${stored}`;
-  // ファイルを見る画面（F35）。読むのは保管したファイルだけで、枠はその HTML を動かすもの。
-  // Markdown は、会話の本文と同じく Mermaid のために style だけ緩め、外の読み込みは止めたまま
-  if (page === 'view') {
-    return `${base}; style-src 'nonce-${nonce}'; img-src ${stored}; media-src ${stored}; frame-src ${stored}`;
+  const artifacts = `${origin}/admin/artifacts/`;
+  switch (page) {
+    // アーティファクトの画面は、状態の読み書きと、自分の枠だけ。枠が別の場所へ移るのも止める
+    case 'artifact':
+      return `${base}; ${style}; connect-src 'self'; frame-src ${artifacts}`;
+    // 共有ファイルは、スクリプトが上げる。`frame-src` は、ファイルを見るモーダル
+    case 'files':
+      return `${base}; ${style}; connect-src 'self'; frame-src ${stored}`;
+    // ファイルを見る画面（F35）。読むのは保管したファイルだけで、枠はその HTML を動かすもの
+    case 'view':
+      return `${base}; ${style}; img-src ${stored}; media-src ${stored}; frame-src ${stored}`;
+    // Markdown は、会話の本文と同じく Mermaid のために style だけ緩め、外の読み込みは止めたまま
+    case 'markdown':
+      return `${base}; style-src 'unsafe-inline'; img-src data:`;
+    // Mermaid は、図の中に `<style>` と `style` 属性を作るので、style だけ緩める。
+    // 本文の `style` は無害化で落とし、外への読み込みは `default-src 'none'` が止める。
+    // `frame-src` は、枠が自分で別の場所へ移るのも止める。画像と映像・音声は、添えたファイルだけを読む
+    case 'chat':
+      return `${base}; style-src 'unsafe-inline'; connect-src 'self'; img-src data: ${stored}; media-src ${stored}; frame-src ${origin}/admin/messages/ ${stored} ${artifacts}`;
+    case undefined:
+      return `${base}; ${style}; frame-src ${stored}`;
   }
-  if (page === 'markdown') return `${base}; style-src 'unsafe-inline'; img-src data:`;
-  if (page !== 'chat') return `${base}; style-src 'nonce-${nonce}'; frame-src ${stored}`;
-  // Mermaid は、図の中に `<style>` と `style` 属性を作るので、style だけ緩める。
-  // 本文の `style` は無害化で落とし、外への読み込みは `default-src 'none'` が止める。
-  // `frame-src` は、枠が自分で別の場所へ移るのも止める。画像と映像・音声は、添えたファイルだけを読む
-  return `${base}; style-src 'unsafe-inline'; connect-src 'self'; img-src data: ${stored}; media-src ${stored}; frame-src ${origin}/admin/messages/ ${stored} ${origin}/admin/artifacts/`;
 }
 
 admin.use('*', async (c, next) => {

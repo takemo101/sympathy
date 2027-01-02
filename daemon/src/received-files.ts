@@ -11,8 +11,10 @@ import { messageOf, textField } from './json.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const inboxRoot = (home: string): string => join(home, 'inbox');
+
 /** プロジェクトの受け取ったファイルの置き場。エージェントは読めるが書けない */
-export const inboxDir = (home: string, project: string): string => join(home, 'inbox', project);
+export const inboxDir = (home: string, project: string): string => join(inboxRoot(home), project);
 
 /** 取り寄せた結果。path が null なら、why が理由 */
 export interface Received {
@@ -63,7 +65,7 @@ export async function saveAttachments(id: string, files: readonly unknown[]): Pr
   if (files.length === 0) return [];
   const home = ensureHome();
   const login = hubLogin(loadConfig(home));
-  const dir = join(home, 'inbox', basename(id));
+  const dir = join(inboxRoot(home), basename(id));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const saved: string[] = [];
   for (const [i, file] of files.entries()) {
@@ -91,7 +93,7 @@ function entries(dir: string): string[] {
 
 /** 保管の日数を過ぎた受け取りを消す */
 export function pruneInbox(home: string, now: number): void {
-  const inbox = join(home, 'inbox');
+  const inbox = inboxRoot(home);
   for (const project of entries(inbox)) {
     for (const message of entries(join(inbox, project))) {
       const dir = join(inbox, project, message);

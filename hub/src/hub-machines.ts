@@ -1,14 +1,14 @@
 // 端末の登録・キー・許可・失効と、端末から見える宛先
 import { CLOSE_REVOKED, type Peer } from '../../shared/protocol.ts';
 import type { ChatStore } from './chat.ts';
-import { attachmentOf, drop, emit, type HubConnections } from './hub-connections.ts';
+import { drop, emit, type HubConnections } from './hub-connections.ts';
 import type { HubDelivery } from './hub-delivery.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import { ADMIN, type Person } from './people.ts';
 import { generateKey, sha256Hex } from './secret.ts';
 import type { MachineStore } from './store-machines.ts';
 import type { MessageStore } from './store-messages.ts';
-import { formatAddress } from './store-types.ts';
+import { peerOf, projectAddress } from './store-types.ts';
 
 const REVOKED = '宛先の端末が失効したため、処理できませんでした。';
 
@@ -117,30 +117,13 @@ export class HubMachines {
       this.connections.cancel(request.to_machine, request.id);
   }
 
-  /** その端末の持ち主に見える宛先：自分の端末と、一緒のワークスペースにいるもの */
+  /** その端末の持ち主に見える宛先 */
   peers(machine: string): Peer[] {
-    const person = this.machineStore.ownerOf(machine) ?? ADMIN;
-    const shared = new Set(
-      this.visibility.visibleWorkspaces(person).flatMap((w) => this.chatStore.members(w.id).map(formatAddress)),
-    );
-    const online = new Set(
-      this.connections
-        .sockets()
-        .map(attachmentOf)
-        .filter((a) => a.state === 'ready')
-        .map((a) => a.machine),
-    );
+    const sight = this.visibility.peerSight(this.machineStore.ownerOf(machine) ?? ADMIN);
+    const online = this.connections.readyMachines();
     return this.machineStore
       .projects()
-      .filter(
-        (p) => person === ADMIN || this.visibility.owns(person, p.machine) || shared.has(`${p.machine}/${p.name}`),
-      )
-      .map((p) => ({
-        address: formatAddress({ machine: p.machine, project: p.name }),
-        agent: p.agent,
-        access: p.access,
-        description: p.description,
-        online: online.has(p.machine),
-      }));
+      .filter((p) => sight.address(projectAddress(p), p.machine))
+      .map((p) => ({ ...peerOf(p), online: online.has(p.machine) }));
   }
 }

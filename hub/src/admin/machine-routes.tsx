@@ -5,9 +5,10 @@ import { accessRequired } from '../access.ts';
 import { hubOf } from '../env.ts';
 import { NAME_ERROR, nameOf } from '../http-common.ts';
 import type { Overview } from '../hub-types.ts';
-import { type AdminEnv, notFound, shellOf } from './common.tsx';
+import { type AdminEnv, notFound, redirectOr404, shellOf } from './common.tsx';
 import { AdminKeyPage, KeyPage } from './key-views.tsx';
 import { type OverviewDialog, OverviewPage } from './overview-views.tsx';
+import { machinePath } from './paths.ts';
 
 export const machines = new Hono<AdminEnv>();
 
@@ -26,6 +27,18 @@ const overview = async (
     status,
   );
 
+/** キーを URL に残さないよう、移動せずにこの応答で一度だけ見せる */
+const keyPage = async (c: Context<AdminEnv>, name: string, key: string, rekeyed?: boolean) =>
+  c.html(
+    <KeyPage
+      shell={await shellOf(c)}
+      name={name}
+      machineKey={key}
+      origin={new URL(c.req.url).origin}
+      rekeyed={rekeyed}
+    />,
+  );
+
 machines.get('/', (c) => overview(c));
 
 machines.get('/machines', (c) => overview(c, { dialog: { kind: 'add', error: null } }));
@@ -41,8 +54,7 @@ machines.post('/machines', async (c) => {
     const error = `名前 ${name} は使えません。別の名前にしてください。`;
     return overview(c, { dialog: { kind: 'add', error }, status: 409 });
   }
-  // キーを URL に残さないよう、移動せずにこの応答で一度だけ見せる
-  return c.html(<KeyPage shell={await shellOf(c)} name={name} machineKey={key} origin={new URL(c.req.url).origin} />);
+  return keyPage(c, name, key);
 });
 
 /** プロジェクトの詳細を開いた一覧 */
@@ -67,32 +79,26 @@ machines.get('/machines/:name', async (c) => {
 machines.post('/machines/:name/rekey', async (c) => {
   const name = c.req.param('name');
   const key = await hubOf(c.env).reissueKey(c.get('person'), name);
-  if (key === null) return notFound(c);
-  // 追加のときと同じく、この応答で一度だけ見せる
-  const origin = new URL(c.req.url).origin;
-  return c.html(<KeyPage shell={await shellOf(c)} name={name} machineKey={key} origin={origin} rekeyed />);
+  return key === null ? notFound(c) : keyPage(c, name, key, true);
 });
 
 machines.post('/machines/:name/rotation', async (c) => {
   const days = Number((await c.req.parseBody()).days);
   if (!isRotateDays(days)) return c.text('間隔が正しくありません', 400);
   const name = c.req.param('name');
-  if (!(await hubOf(c.env).setRotateDays(c.get('person'), name, days))) return notFound(c);
-  return c.redirect(`/admin/machines/${name}`, 303);
+  return redirectOr404(c, await hubOf(c.env).setRotateDays(c.get('person'), name, days), machinePath(name));
 });
 
 machines.post('/machines/:name/manage', async (c) => {
   const manage = (await c.req.parseBody()).manage === 'on';
   const name = c.req.param('name');
-  if (!(await hubOf(c.env).setManage(c.get('person'), name, manage))) return notFound(c);
-  return c.redirect(`/admin/machines/${name}`, 303);
+  return redirectOr404(c, await hubOf(c.env).setManage(c.get('person'), name, manage), machinePath(name));
 });
 
 machines.post('/machines/:name/reach', async (c) => {
   const reach = (await c.req.parseBody()).reach === 'on';
   const name = c.req.param('name');
-  if (!(await hubOf(c.env).setReach(c.get('person'), name, reach))) return notFound(c);
-  return c.redirect(`/admin/machines/${name}`, 303);
+  return redirectOr404(c, await hubOf(c.env).setReach(c.get('person'), name, reach), machinePath(name));
 });
 
 machines.get('/machines/:name/revoke', async (c) => {
@@ -101,10 +107,9 @@ machines.get('/machines/:name/revoke', async (c) => {
   return overview(c, { dialog: { kind: 'revoke', name } });
 });
 
-machines.post('/machines/:name/revoke', async (c) => {
-  if (!(await hubOf(c.env).revokeMachine(c.get('person'), c.req.param('name')))) return notFound(c);
-  return c.redirect('/admin', 303);
-});
+machines.post('/machines/:name/revoke', async (c) =>
+  redirectOr404(c, await hubOf(c.env).revokeMachine(c.get('person'), c.req.param('name')), '/admin'),
+);
 
 // 管理者の鍵（F24）。管理者だけ（auth.tsx の一覧にない）
 machines.get('/admin-keys', (c) => overview(c, { dialog: { kind: 'add-key', error: null } }));

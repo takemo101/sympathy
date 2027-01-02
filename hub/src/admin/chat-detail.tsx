@@ -9,7 +9,7 @@ import { MemberActions, Members, ModelChoices } from './chat-members.tsx';
 import { FileLink } from './file-link.tsx';
 import { Icon } from './icons.tsx';
 import { PeekClose } from './layout.tsx';
-import { chatPath, filePath, scopeQuery } from './paths.ts';
+import { artifactPath, artifactsPath, chatPath, filePath, scopeQuery } from './paths.ts';
 import { Switch } from './view-common.tsx';
 
 /** ワークスペースの共有ファイル（F31）。「添える」は、入力欄に `#名前` を足す */
@@ -139,7 +139,7 @@ export const Detail = ({
             {current.artifacts.slice(0, 5).map((a) => (
               <li>
                 {/* 会話を離れずに開く（client/viewer-modal.ts） */}
-                <a href={`/admin/artifacts/${a.id}`} data-app={a.name}>
+                <a href={artifactPath(a.id)} data-app={a.name}>
                   {a.name}
                 </a>
                 <span class="muted">版 {a.version}</span>
@@ -147,10 +147,7 @@ export const Detail = ({
             ))}
           </ul>
         )}
-        <a
-          class="button ghost sm"
-          href={`/admin/artifacts${scopeQuery({ workspace: current.workspace.id, session: null })}`}
-        >
+        <a class="button ghost sm" href={artifactsPath(current.workspace.id)}>
           すべて見る
           <Icon name="chevron" />
         </a>

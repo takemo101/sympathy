@@ -4,6 +4,7 @@ import {
   type FileRef,
   type Message,
   OWNER,
+  type Peer,
   type ProjectInfo,
   type ProjectStatus,
 } from '../../shared/protocol.ts';
@@ -87,6 +88,20 @@ export type LoginResult = 'ok' | 'denied' | 'blocked';
 export const OWNER_ADDRESS: Address = { machine: '', project: OWNER };
 
 export const formatAddress = (a: Address): string => (a.project === OWNER ? OWNER : `${a.machine}/${a.project}`);
+
+/** その機械名は画面（`@owner`）のものか */
+export const isScreen = (machine: string): boolean => machine === OWNER_ADDRESS.machine;
+
+export const projectAddress = (p: Pick<ProjectRow, 'machine' | 'name'>): string =>
+  formatAddress({ machine: p.machine, project: p.name });
+
+/** 宛先の一覧に出す分（接続の状態は、呼び出し元が足す） */
+export const peerOf = (p: ProjectRow): Omit<Peer, 'online'> => ({
+  address: projectAddress(p),
+  agent: p.agent,
+  access: p.access,
+  description: p.description,
+});
 
 export const toWire = (m: StoredMessage, person: string | null): Message => ({
   id: m.id,

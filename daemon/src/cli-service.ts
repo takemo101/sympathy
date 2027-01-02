@@ -18,8 +18,8 @@ async function assertIdle(home: string, force: boolean): Promise<void> {
 }
 
 async function report(home: string): Promise<void> {
-  if (await waitDaemon(home)) console.log('常駐が動いています（sympathy status で接続を確かめられます）');
-  else throw new Error(`常駐が応えません。${home}/daemon.log を見てください`);
+  await waitDaemon(home);
+  console.log('常駐が動いています（sympathy status で接続を確かめられます）');
 }
 
 /** 自動起動が起こすものと 2 つになると、後の方が起こし直しを繰り返す */

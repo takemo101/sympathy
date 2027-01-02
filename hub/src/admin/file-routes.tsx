@@ -6,7 +6,7 @@ import { receiveFile, serveFile } from '../file-http.ts';
 import { scopeOf } from '../http-common.ts';
 import type { Scope } from '../hub-types.ts';
 import { OWNER_ADDRESS } from '../store-types.ts';
-import { type AdminEnv, notFound, shellOf } from './common.tsx';
+import { type AdminEnv, notFound, redirectOr404, shellOf } from './common.tsx';
 import { FilesPage } from './file-views.tsx';
 import { scopeQuery } from './paths.ts';
 
@@ -65,8 +65,8 @@ fileRoutes.post('/shared/delete', async (c) => {
   const scope = scopeOf(c);
   const { name } = await c.req.parseBody();
   if (scope === null || typeof name !== 'string') return notFound(c);
-  if (!(await hubOf(c.env).deleteShared(c.get('person'), scope.workspace, name))) return notFound(c);
-  return c.redirect(`/admin/files${scopeQuery(scope)}`, 303);
+  const done = await hubOf(c.env).deleteShared(c.get('person'), scope.workspace, name);
+  return redirectOr404(c, done, `/admin/files${scopeQuery(scope)}`);
 });
 
 // 本文がファイルそのもの（multipart にすると、Worker が全部を溜める）。ログインと Origin の確認は手前で済んでいる
@@ -79,7 +79,7 @@ fileRoutes.get('/files/:id', async (c) => {
 });
 
 fileRoutes.post('/files/:id/delete', async (c) => {
-  if (!(await hubOf(c.env).deleteFile(c.req.param('id')))) return notFound(c);
+  const done = await hubOf(c.env).deleteFile(c.req.param('id'));
   // 絞り込んでいた一覧に戻る
-  return c.redirect(`/admin/files${new URL(c.req.url).search}`, 303);
+  return redirectOr404(c, done, `/admin/files${new URL(c.req.url).search}`);
 });

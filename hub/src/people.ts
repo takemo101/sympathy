@@ -5,6 +5,9 @@
 export type Person = string;
 export const ADMIN: Person = '';
 
+/** 招待された人が名乗る名前の文字数の上限 */
+export const JOIN_NAME_MAX = 40;
+
 export interface Member {
   readonly email: string;
   readonly name: string;
@@ -70,13 +73,15 @@ export class PeopleStore {
   /** 人を足し、ワークスペースを足す。すでにいれば、名前はそのまま */
   add(email: string, name: string, workspaces: readonly string[]): void {
     this.sql.exec('INSERT OR IGNORE INTO people (email, name) VALUES (?, ?)', email, name);
-    for (const workspace of workspaces) {
-      this.sql.exec('INSERT OR IGNORE INTO workspace_people (workspace, email) VALUES (?, ?)', workspace, email);
-    }
+    this.grant(email, workspaces);
   }
 
   setWorkspaces(email: string, workspaces: readonly string[]): void {
     this.sql.exec('DELETE FROM workspace_people WHERE email = ?', email);
+    this.grant(email, workspaces);
+  }
+
+  private grant(email: string, workspaces: readonly string[]): void {
     for (const workspace of workspaces) {
       this.sql.exec('INSERT OR IGNORE INTO workspace_people (workspace, email) VALUES (?, ?)', workspace, email);
     }

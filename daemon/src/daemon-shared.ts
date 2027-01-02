@@ -1,25 +1,16 @@
 // 共有ファイル（F31）のエージェントの要求。セッションと送り主は、ここで決める（道具の引数は信じない）。
 
 import type { Fields } from '../../shared/json.ts';
-import { isFileName, LIMITS, utf8Length } from '../../shared/protocol.ts';
+import { LIMITS, utf8Length } from '../../shared/protocol.ts';
 import { checkAttachment, readAttachment } from './attachments.ts';
 import { assertAttachable, deposit } from './daemon-attachments.ts';
-import { type SessionApiDeps, sessionApi } from './daemon-session-api.ts';
+import { checked, type SessionApiDeps, sessionApi } from './daemon-session-api.ts';
 import type { Turn } from './daemon-turn.ts';
 import { hubLogin } from './hub-http.ts';
 import { IpcError } from './ipc.ts';
-import { field, messageOf, textField } from './json.ts';
+import { field, textField } from './json.ts';
 import { receiveFiles } from './received-files.ts';
-import { baseOf, sharedRef, sourceOf } from './shared-files.ts';
-
-/** 引数の誤りは、400 にする */
-function checked<T>(read: () => T): T {
-  try {
-    return read();
-  } catch (e) {
-    throw new IpcError(400, messageOf(e));
-  }
-}
+import { baseOf, sharedName, sharedRef, sourceOf } from './shared-files.ts';
 
 export async function sharedCall(
   deps: SessionApiDeps,
@@ -32,8 +23,7 @@ export async function sharedCall(
   if (action === 'list') return api('GET', `/v1/shared?${context}`, null);
   if (action !== 'get' && action !== 'save') throw new IpcError(404, `知らない要求です：${action}`);
   if (action === 'save') assertAttachable(turn);
-  const name = textField(request, 'name');
-  if (!isFileName(name)) throw new IpcError(400, `共有ファイルの名前にできません：${name}`);
+  const name = checked(() => sharedName(textField(request, 'name')));
   if (action === 'get') {
     const answer = await api('GET', `/v1/shared/file?name=${encodeURIComponent(name)}&${context}`, null);
     const ref = sharedRef(answer);

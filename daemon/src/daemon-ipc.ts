@@ -1,6 +1,7 @@
 // UNIX ソケットの要求の振り分け：先に合言葉で CLI かエージェントかを決め、それぞれの道だけを通す。
 
 import type { Fields } from '../../shared/json.ts';
+import { BODY_TOO_LARGE } from '../../shared/limit-text.ts';
 import { CLI_PROJECT, LIMITS, parseAddress, utf8Length } from '../../shared/protocol.ts';
 import type { Config } from './config.ts';
 import { artifactCall } from './daemon-artifacts.ts';
@@ -36,7 +37,7 @@ function outgoingOf(
   const body = textField(request, 'body');
   if (parseAddress(to) === null) throw new IpcError(400, `宛先は <端末>/<プロジェクト> の形にしてください：${to}`);
   if (body === '') throw new IpcError(400, '本文が空です');
-  if (utf8Length(body) > LIMITS.body) throw new IpcError(413, '本文は 16KB までです（too_large）');
+  if (utf8Length(body) > LIMITS.body) throw new IpcError(413, `${BODY_TOO_LARGE}（too_large）`);
   return { to, body, later: request.later === true, ...rest };
 }
 

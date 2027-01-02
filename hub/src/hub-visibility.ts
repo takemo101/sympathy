@@ -5,7 +5,7 @@ import type { DeviceScope, Scope, ScopeRequest } from './hub-types.ts';
 import { ADMIN, type PeopleStore, type Person } from './people.ts';
 import type { MachineStore } from './store-machines.ts';
 import type { MessageStore } from './store-messages.ts';
-import { formatAddress, OWNER_ADDRESS, type StoredMessage } from './store-types.ts';
+import { formatAddress, isScreen, type StoredMessage } from './store-types.ts';
 
 interface Deps {
   readonly machineStore: MachineStore;
@@ -63,6 +63,29 @@ export class HubVisibility {
     return all.filter((w) => mine.has(w.id));
   }
 
+  /** 見えるワークスペース。見えないか、なければ null */
+  visibleWorkspace(person: Person, id: string): Workspace | null {
+    return this.sees(person, id) ? this.chatStore.workspace(id) : null;
+  }
+
+  /**
+   * 見える端末と宛先。管理者にはすべて。ほかの人には、自分の端末と、一緒のワークスペースにいるもの。
+   * `workspaces` は、呼び出し元が読んでいれば渡す
+   */
+  peerSight(person: Person, workspaces?: readonly Workspace[]) {
+    const members =
+      person === ADMIN
+        ? []
+        : (workspaces ?? this.visibleWorkspaces(person)).flatMap((w) => this.chatStore.members(w.id));
+    const machines = new Set(members.map((m) => m.machine));
+    const addresses = new Set(members.map(formatAddress));
+    const mine = (machine: string) => person === ADMIN || this.owns(person, machine);
+    return {
+      machine: (name: string): boolean => machines.has(name) || mine(name),
+      address: (address: string, machine: string): boolean => addresses.has(address) || mine(machine),
+    };
+  }
+
   visibleSessions(person: Person): string[] {
     return this.visibleWorkspaces(person).flatMap((w) => this.sessionIds(w.id));
   }
@@ -114,7 +137,7 @@ export class HubVisibility {
   /** 受ける端末の持ち主と違う人が、画面か CLI から頼んだときの、その人の名前 */
   requester(message: StoredMessage): string | null {
     if (message.kind !== 'request') return null;
-    const fromScreen = message.from.machine === OWNER_ADDRESS.machine;
+    const fromScreen = isScreen(message.from.machine);
     if (!fromScreen && message.from.project !== CLI_PROJECT) return null;
     const person = fromScreen ? message.person : this.machineStore.ownerOf(message.from.machine);
     return person === null || person === this.machineStore.ownerOf(message.to.machine) ? null : this.nameOf(person);
@@ -122,8 +145,7 @@ export class HubVisibility {
 
   /** 画面の人は「あなた」か名前、端末の CLI は持ち主を添える */
   labelOf(viewer: Person, message: StoredMessage, address: Address): string {
-    if (address.machine === OWNER_ADDRESS.machine)
-      return message.person === viewer ? 'あなた' : this.nameOf(message.person);
+    if (isScreen(address.machine)) return message.person === viewer ? 'あなた' : this.nameOf(message.person);
     const text = formatAddress(address);
     if (address.project !== CLI_PROJECT) return text;
     const owner = this.machineStore.ownerOf(address.machine);

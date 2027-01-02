@@ -1,9 +1,9 @@
 // 手元の MCP が CLI をそのまま実行する道具：呼ばせないコマンドと、子プロセスでの実行。
 
-import { spawn } from 'node:child_process';
 import { selfCommand } from './files.ts';
 import { visible } from './lines.ts';
 import { data } from './mcp-user-data.ts';
+import { capture } from './process.ts';
 
 /** 常駐の実行と、鍵を標準入力から読むものは、道具から呼ばない */
 const LOCAL_ONLY = ['login', 'daemon', 'deploy', 'access', 'mcp', 'access-token', 'claude-token', 'service', 'update'];
@@ -31,30 +31,14 @@ export function commandArgs(args: readonly string[]): readonly string[] {
 /** 自分をもう一度起こして CLI を実行する。出力は、他の人が書いた文字を含むデータ */
 export async function runCliTool(args: readonly string[]): Promise<string> {
   const [program = '', ...prefix] = selfCommand();
-  const child = spawn(program, [...prefix, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
-  let out = '';
-  let errors = '';
-  // 塊の境目で、日本語の文字を壊さない
-  child.stdout.setEncoding('utf8');
-  child.stderr.setEncoding('utf8');
-  child.stdout.on('data', (d) => {
-    out += String(d);
-  });
-  child.stderr.on('data', (d) => {
-    errors += String(d);
-  });
-  const timer = setTimeout(() => child.kill('SIGKILL'), CLI_MS);
-  const { promise, resolve: exited } = Promise.withResolvers<number | null>();
-  child.on('error', () => exited(null));
-  child.on('close', (code: number | null) => exited(code));
-  const code = await promise;
-  clearTimeout(timer);
+  // いまのフォルダのまま起こす（受信箱と添付は、フォルダでプロジェクトを決める）
+  const { code, out, err } = await capture('.', program, [...prefix, ...args], '', CLI_MS);
   // 途中で打ち切ったら、ハブには届いているかもしれない
   if (code === null) {
     throw new Error(
       '時間内に終わりませんでした。実行されたかは分かりません。やり直す前に、log・workspaces・admin status で確かめてください',
     );
   }
-  if (code !== 0) throw new Error(visible(errors.trim() || '失敗しました'));
+  if (code !== 0) throw new Error(visible(err.trim() || '失敗しました'));
   return out.trim() === '' ? '完了しました' : data('CLI の出力', out.trim());
 }

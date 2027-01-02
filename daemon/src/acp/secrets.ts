@@ -25,10 +25,10 @@ export const SECRET_GLOBS: readonly string[] = [
 /** 中のファイルがすべて秘密らしいフォルダ */
 export const SECRET_DIR_NAMES: readonly string[] = ['.ssh', '.aws', '.gnupg'];
 
-const SECRET_NAME = new RegExp(
-  `^(?:${SECRET_GLOBS.map((g) => g.replace(/\./g, '\\.').replace(/\*/g, '.*')).join('|')})$`,
-  'i',
-);
+/** 上の書き方を正規表現の型にする。`*` が当たる文字は、当て先で違う（名前だけか、パスの中か） */
+export const globPattern = (glob: string, star: string): string => glob.replace(/\./g, '\\.').replace(/\*/g, star);
+
+const SECRET_NAME = new RegExp(`^(?:${SECRET_GLOBS.map((g) => globPattern(g, '.*')).join('|')})$`, 'i');
 
 /** 名前と、途中のフォルダ名だけを見る */
 export function isSecretPath(file: string): boolean {

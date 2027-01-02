@@ -1,23 +1,13 @@
 // 人の管理（管理者）と、招待の申し込み（F20）
 
 import type { Workspace } from '../chat.ts';
-import type { Invite, Member } from '../people.ts';
+import type { PeopleList } from '../hub-types.ts';
+import { JOIN_NAME_MAX, type Member } from '../people.ts';
 import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
 import { Document, Page, type Shell } from './layout.tsx';
-import { Cancel, Modal } from './modal.tsx';
+import { Cancel, ConfirmForm, Modal } from './modal.tsx';
 import { shortTime } from './view-common.tsx';
-
-/** 招待された人が名乗る名前の文字数の上限 */
-export const JOIN_NAME_MAX = 40;
-
-/** 招待の画面と案内に、必ず出す */
-const Warning = () => (
-  <p class="warning">
-    <b>信頼できる人だけを招待してください。</b>
-    招待した人は端末のエージェントに依頼できます。エージェントはプロジェクト外のファイルも読めます。
-  </p>
-);
 
 const WorkspaceChecks = ({ workspaces, chosen }: { workspaces: Workspace[]; chosen: readonly string[] }) => (
   <fieldset class="picks">
@@ -52,7 +42,10 @@ const InviteModal = ({ workspaces, error }: { workspaces: Workspace[]; error: st
     ) : (
       <form method="post" action="/admin/people/invite">
         <WorkspaceChecks workspaces={workspaces} chosen={[]} />
-        <Warning />
+        <p class="warning">
+          <b>信頼できる人だけを招待してください。</b>
+          招待した人は端末のエージェントに依頼できます。エージェントはプロジェクト外のファイルも読めます。
+        </p>
         <p class="muted">リンクは 1 回限り、7 日間有効です。承認するまで相手は入れません。</p>
         <div class="modal-actions">
           <Cancel target="invite" />
@@ -90,22 +83,12 @@ const PersonModal = ({ person, workspaces }: { person: Member; workspaces: Works
     </div>
     <Modal id="remove" title={`${person.name} さんの招待を外しますか`}>
       <p>ログインできなくなり、この人の端末は失効します。処理中の依頼は中止され、発言は残ります。</p>
-      <form class="modal-actions" method="post" action="/admin/people/remove">
+      <ConfirmForm action="/admin/people/remove" cancel={{ target: 'remove' }} label="外す">
         <input type="hidden" name="email" value={person.email} />
-        <Cancel target="remove" />
-        <button type="submit" class="danger">
-          外す
-        </button>
-      </form>
+      </ConfirmForm>
     </Modal>
   </Modal>
 );
-
-export interface People {
-  readonly people: Member[];
-  readonly invites: Invite[];
-  readonly workspaces: Workspace[];
-}
 
 export const PeoplePage = ({
   shell,
@@ -114,7 +97,7 @@ export const PeoplePage = ({
   inviteError,
 }: {
   shell: Shell;
-  data: People;
+  data: PeopleList;
   /** 設定を開いている人 */
   selected?: Member | undefined;
   inviteError?: string | undefined;

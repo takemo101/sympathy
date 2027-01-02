@@ -1,9 +1,10 @@
 // ファイルの受け取りと配信（docs/protocol.md「ファイル（HTTP）」）。本文は溜めずに、R2 との間で流す。
 // 呼び出し元が、送り手（機械のキーか、管理画面のログイン）を確かめてから呼ぶ
+import { FILE_SIZE, STORAGE_SIZE } from '../../shared/limit-text.ts';
 import { type Address, CLI_PROJECT, isFileName, isName, LIMITS } from '../../shared/protocol.ts';
 import { type Env, hubOf } from './env.ts';
 import { previewKind } from './files.ts';
-import { machineOf, unauthorized } from './http-common.ts';
+import { FILE_NAME_ERROR, machineOf, unauthorized } from './http-common.ts';
 
 /**
  * 配るファイルは何も実行させない（スクリプトは許さない）。画像・映像・音声を、直に開いて見られる分だけ許す。
@@ -27,15 +28,13 @@ const notFound = () => fail(404, 'not_found', 'ファイルは削除されたか
 export async function receiveFile(env: Env, request: Request, uploader: Address, person = ''): Promise<Response> {
   // macOS のファイル名は、濁点が分かれた形（NFD）で届くことがある。打った名前と一致するように揃える
   const name = new URL(request.url).searchParams.get('name')?.normalize('NFC') ?? null;
-  if (!isFileName(name)) {
-    return fail(400, 'bad_frame', '使えないファイル名です（区切り・制御文字・先頭の . を含められません）');
-  }
+  if (!isFileName(name)) return fail(400, 'bad_frame', FILE_NAME_ERROR);
   const length = request.headers.get('Content-Length');
   if (length === null) return fail(411, 'length_required', 'Content-Length が必要です');
   const size = Number(length);
   if (!Number.isSafeInteger(size) || size < 0) return fail(400, 'bad_frame', 'Content-Length が正しくありません');
   if (size > LIMITS.file) {
-    return fail(413, 'too_large', `ファイルが大きすぎます（1 つ ${LIMITS.file / 1024 / 1024}MB まで）`);
+    return fail(413, 'too_large', `ファイルが大きすぎます（1 つ ${FILE_SIZE} まで）`);
   }
 
   const hub = hubOf(env);
@@ -47,7 +46,7 @@ export async function receiveFile(env: Env, request: Request, uploader: Address,
     return fail(
       507,
       'storage_full',
-      `保管の上限（${LIMITS.storage / 1e9}GB）を超えるため、保存できません。ハブの画面でファイルを消してください`,
+      `保管の上限（${STORAGE_SIZE}）を超えるため、保存できません。ハブの画面でファイルを消してください`,
     );
   }
   let stored = false;

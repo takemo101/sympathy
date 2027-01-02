@@ -2,16 +2,17 @@ import { NAME_PATTERN } from '../../../shared/protocol.ts';
 import { LINK } from '../format.ts';
 import type { MachineView } from '../hub-types.ts';
 import { DataTable } from './data-table.tsx';
-import { Cancel, Modal } from './modal.tsx';
+import { Cancel, ConfirmForm, Modal } from './modal.tsx';
+import { machinePath } from './paths.ts';
 import { duration, jst, Short, Switch } from './view-common.tsx';
 
 export const MachineTable = ({ machines, now, owners }: { machines: MachineView[]; now: number; owners: boolean }) => (
   <DataTable heads={['名前', owners && '持ち主', '状態', '最終応答', '接続・切断', 'バージョン', '他の端末への依頼']}>
     {machines.map((m) => (
       // 行のどこを押しても、設定を開く（`client/ui.ts`）。スクリプトがなくても、名前のリンクで開ける
-      <tr data-href={`/admin/machines/${m.name}`}>
+      <tr data-href={machinePath(m.name)}>
         <td data-label="名前">
-          <a href={`/admin/machines/${m.name}`} title={`${m.name} の設定`}>
+          <a href={machinePath(m.name)} title={`${m.name} の設定`}>
             {m.name}
           </a>
         </td>
@@ -70,7 +71,7 @@ export const MachineSettings = ({ machine: m, now }: { machine: MachineView; now
     </dl>
     {m.mine && <OwnSettings machine={m} />}
     <div class="modal-actions">
-      <a class="button quiet remove" href={`/admin/machines/${m.name}/revoke`}>
+      <a class="button quiet remove" href={`${machinePath(m.name)}/revoke`}>
         失効…
       </a>
       <a class="button quiet" href="/admin">
@@ -86,7 +87,7 @@ const OwnSettings = ({ machine: m }: { machine: MachineView }) => (
     <section class="setting">
       <h3>端末のキー</h3>
       <p class="muted">発行日 {jst(m.keyAt).slice(0, 10)}</p>
-      <form method="post" action={`/admin/machines/${m.name}/rotation`} data-autosubmit>
+      <form method="post" action={`${machinePath(m.name)}/rotation`} data-autosubmit>
         <label for="days">自動更新</label>
         <div class="button-row">
           <select id="days" name="days">
@@ -107,7 +108,7 @@ const OwnSettings = ({ machine: m }: { machine: MachineView }) => (
     </section>
     <section class="setting">
       <h3>他の端末への依頼</h3>
-      <form method="post" action={`/admin/machines/${m.name}/reach`}>
+      <form method="post" action={`${machinePath(m.name)}/reach`}>
         <input type="hidden" name="reach" value={m.reach ? 'off' : 'on'} />
         <Switch on={m.reach} text={m.reach ? '許可' : '不可'} aria-label={`${m.name} から他の端末への依頼を許可する`} />
       </form>
@@ -115,7 +116,7 @@ const OwnSettings = ({ machine: m }: { machine: MachineView }) => (
     </section>
     <section class="setting">
       <h3>ワークスペースの操作</h3>
-      <form method="post" action={`/admin/machines/${m.name}/manage`}>
+      <form method="post" action={`${machinePath(m.name)}/manage`}>
         <input type="hidden" name="manage" value={m.manage ? 'off' : 'on'} />
         <Switch
           on={m.manage}
@@ -129,12 +130,7 @@ const OwnSettings = ({ machine: m }: { machine: MachineView }) => (
       <p>
         いまのキーはすぐ無効になり、新しいキーでログインするまで接続できません。この端末が送った未完了の依頼は取り消されます。
       </p>
-      <form class="modal-actions" method="post" action={`/admin/machines/${m.name}/rekey`}>
-        <Cancel target="rekey" />
-        <button type="submit" class="danger">
-          再発行する
-        </button>
-      </form>
+      <ConfirmForm action={`${machinePath(m.name)}/rekey`} cancel={{ target: 'rekey' }} label="再発行する" />
     </Modal>
   </>
 );
@@ -157,9 +153,7 @@ export const AddMachine = ({ error }: { error: string | null }) => (
       />
       <p class="muted">半角の英小文字・数字・_・-（32 文字まで）</p>
       <div class="modal-actions">
-        <a class="button quiet" href="/admin">
-          やめる
-        </a>
+        <Cancel href="/admin" />
         <button type="submit">端末を追加</button>
       </div>
     </form>
@@ -167,15 +161,8 @@ export const AddMachine = ({ error }: { error: string | null }) => (
 );
 
 export const Revoke = ({ name }: { name: string }) => (
-  <Modal id="revoke" title={`端末 ${name} を失効しますか`} open back={`/admin/machines/${name}`}>
+  <Modal id="revoke" title={`端末 ${name} を失効しますか`} open back={machinePath(name)}>
     <p>接続を切り、キーを無効にします。{name} の未完了の依頼は取り消されます。元に戻せません。</p>
-    <form class="modal-actions" method="post" action={`/admin/machines/${name}/revoke`}>
-      <a class="button quiet" href={`/admin/machines/${name}`}>
-        やめる
-      </a>
-      <button class="danger" type="submit">
-        失効する
-      </button>
-    </form>
+    <ConfirmForm action={`${machinePath(name)}/revoke`} cancel={{ href: machinePath(name) }} label="失効する" />
   </Modal>
 );

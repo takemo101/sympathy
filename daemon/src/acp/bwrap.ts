@@ -5,12 +5,10 @@
 import {
   closeSync,
   constants,
-  type Dirent,
   fstatSync,
   lstatSync,
   mkdirSync,
   openSync,
-  readdirSync,
   readSync,
   realpathSync,
   statSync,
@@ -18,7 +16,7 @@ import {
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { errorCode } from '../files.ts';
 import { isWithin } from '../paths.ts';
-import { AGENT_FILES, AGENT_HOMES, CREDENTIAL_DIRS, DAEMON_DIRS, PROTECTED_NAME } from './places.ts';
+import { AGENT_PATHS, CREDENTIAL_DIRS, DAEMON_DIRS, entriesOf, PROTECTED_NAME } from './places.ts';
 import { isSecretPath } from './secrets.ts';
 import type { SandboxSpec } from './spec.ts';
 
@@ -52,16 +50,6 @@ function real(path: string): string | null {
     return realpathSync(path);
   } catch (e) {
     if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(errorCode(e))) return null;
-    throw e;
-  }
-}
-
-function entriesOf(dir: string): Dirent[] {
-  try {
-    return readdirSync(dir, { withFileTypes: true });
-  } catch (e) {
-    // 読めないものは、制限の中のエージェントも読めない
-    if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(errorCode(e))) return [];
     throw e;
   }
 }
@@ -255,7 +243,7 @@ export function unusableRoot(root: string, userHome: string): string | null {
     return '/tmp・/var/tmp・/run・/proc・/dev・/sys の中や、それを含むフォルダは、Linux では使えません';
   const home = real(userHome) ?? userHome;
   // 中の置き場を読み取り専用にすると、エージェント自身の記録が書けない。まだ無い置き場も、後から作られる
-  const places = [...AGENT_HOMES, ...AGENT_FILES].map((place) => real(join(home, place)) ?? join(home, place));
+  const places = AGENT_PATHS.map((place) => real(join(home, place)) ?? join(home, place));
   if (places.some((place) => isWithin(root, place)))
     return 'エージェントの置き場を含むフォルダは、Linux では使えません';
   return null;
@@ -283,7 +271,7 @@ export function bwrapArgs(spec: SandboxSpec, programs: readonly string[]): strin
   }
   const state = stateMounts(spec, home);
   // エージェントの置き場の中のプロジェクトは、write でも書かせない
-  const places = [...AGENT_HOMES, ...AGENT_FILES].flatMap((place) => real(join(home, place)) ?? []);
+  const places = AGENT_PATHS.flatMap((place) => real(join(home, place)) ?? []);
   const writableRoot = write && !places.some((path) => isWithin(path, root));
   args.push(writableRoot ? '--bind' : '--ro-bind', root, root, ...state);
   // 記録の場所と重なっていても、書けないプロジェクトは書かせない

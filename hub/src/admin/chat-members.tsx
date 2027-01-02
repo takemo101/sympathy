@@ -5,6 +5,7 @@ import type { Current } from './chat-common.tsx';
 import { Icon } from './icons.tsx';
 import { Cancel, Modal } from './modal.tsx';
 import { chatPath } from './paths.ts';
+import { ACCESS } from './view-common.tsx';
 
 const Member = ({ member }: { member: ChatMember }) => {
   const link = LINK[member.link];
@@ -86,7 +87,7 @@ export const MemberModal = ({
               const theirs = project === undefined && member !== undefined && !member.mine;
               const note =
                 project !== undefined
-                  ? `${project.agent}・${project.access === 'write' ? '読み書き' : '読み取り'}${project.description === '' ? '' : `・${project.description}`}`
+                  ? `${project.agent}・${ACCESS[project.access]}${project.description === '' ? '' : `・${project.description}`}`
                   : theirs
                     ? `${member.ownerName}の端末${member.link === 'unregistered' ? '・未登録' : ''}`
                     : '（未登録）';

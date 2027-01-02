@@ -31,14 +31,14 @@ export async function daemonState(home: string): Promise<DaemonState | null> {
 
 const START_MS = 10_000;
 
-/** 起こした常駐が応えるまで待つ。応えなければ false */
-export async function waitDaemon(home: string): Promise<boolean> {
+/** 起こした常駐が応えるまで待つ。応えなければ投げる */
+export async function waitDaemon(home: string): Promise<void> {
   const deadline = Date.now() + START_MS;
   for (;;) {
     const pause = Promise.withResolvers<void>();
     setTimeout(pause.resolve, 300);
     await pause.promise;
-    if (await ipcAlive(socketPath(home))) return true;
-    if (Date.now() >= deadline) return false;
+    if (await ipcAlive(socketPath(home))) return;
+    if (Date.now() >= deadline) throw new Error(`常駐が応えません。${home}/daemon.log を見てください`);
   }
 }

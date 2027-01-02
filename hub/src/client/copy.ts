@@ -1,7 +1,8 @@
+// 押すと `text()` をクリップボードに写すボタン
+import { el } from './dom.ts';
+
 export function copyButton(text: () => string): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.className = 'copy';
-  button.textContent = 'コピー';
+  const button = el('button', 'copy', 'コピー');
   button.type = 'button';
   button.addEventListener('click', async () => {
     try {

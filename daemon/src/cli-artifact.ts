@@ -2,6 +2,7 @@
 
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { ARTIFACT_TOO_LARGE } from '../../shared/limit-text.ts';
 import { LIMITS, utf8Length } from '../../shared/protocol.ts';
 import { parseArgs } from './cli-args.ts';
 import { hubRequest } from './cli-client.ts';
@@ -10,6 +11,9 @@ import { USAGE } from './cli-usage.ts';
 import { field, listField, textField } from './json.ts';
 
 const of = (id: string): string => `/v1/artifacts/${encodeURIComponent(id)}`;
+
+/** 名前を省いて公開するときは、ファイル名 */
+export const nameFromFile = (path: string): string => basename(path).replace(/\.html?$/i, '');
 
 /** ワークスペースの一覧の応え（`artifacts`） */
 export function artifactList(workspace: string): Promise<unknown> {
@@ -51,8 +55,8 @@ export async function artifact(args: readonly string[]): Promise<void> {
   if (action === 'list') printJson(listField(await artifactList(first), 'artifacts'));
   else if (action === 'publish') {
     const html = readFileSync(second, 'utf8');
-    if (utf8Length(html) > LIMITS.artifact) throw new Error('HTML は 1MB までです');
-    const name = options.values.get('--name') ?? basename(second).replace(/\.html?$/i, '');
+    if (utf8Length(html) > LIMITS.artifact) throw new Error(ARTIFACT_TOO_LARGE);
+    const name = options.values.get('--name') ?? nameFromFile(second);
     const id = options.values.get('--id') ?? '';
     console.log(textField(await saveArtifact({ workspace: first, id, name, html }), 'id'));
   } else if (action === 'get') process.stdout.write(forTerminal(textField(await artifactSource(first), 'html')));

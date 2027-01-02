@@ -1,9 +1,9 @@
 // ターンの失敗の理由：エージェントの終わり方と、投げられた例外を、状態に出す文と返信の本文にする。
 
-import { AcpClosed, AcpRemote } from './acp/connection.ts';
+import { AcpClosed, AcpRemote, AUTH_REQUIRED } from './acp/connection.ts';
 import { AgentProblem } from './acp/launch.ts';
 import { profileOf } from './acp/profiles.ts';
-import { AUTH_REQUIRED, type TurnResult } from './acp/session.ts';
+import type { TurnResult } from './acp/session.ts';
 import type { Project } from './config.ts';
 import { messageOf } from './json.ts';
 

@@ -1,17 +1,18 @@
 // 招待と、人の管理（F20）。招待した人も使うハブでだけ開く。`/people` は管理者だけ（auth.tsx の一覧にない）
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { multiUser } from '../access.ts';
 import { hubOf } from '../env.ts';
-import { ADMIN } from '../people.ts';
+import { ADMIN, JOIN_NAME_MAX } from '../people.ts';
 import { NoticePage } from './auth-views.tsx';
-import { type AdminEnv, notFound, shellOf } from './common.tsx';
-import { field } from './form.ts';
-import { InvitePage, JOIN_NAME_MAX, JoinPage, PeoplePage } from './people-views.tsx';
+import { type AdminEnv, notFound, redirectOr404, shellOf } from './common.tsx';
+import { field, fieldList } from './form.ts';
+import { InvitePage, JoinPage, PeoplePage } from './people-views.tsx';
 
 export const people = new Hono<AdminEnv>();
 
-people.use('/people/*', async (c, next) => (multiUser(c.env) ? next() : notFound(c)));
-people.use('/invite/*', async (c, next) => (multiUser(c.env) ? next() : notFound(c)));
+const teamOnly: MiddlewareHandler<AdminEnv> = async (c, next) => (multiUser(c.env) ? next() : notFound(c));
+people.use('/people/*', teamOnly);
+people.use('/invite/*', teamOnly);
 
 /** 一覧。`?person=` があれば、その人の設定を開く */
 people.get('/people', async (c) => {
@@ -23,7 +24,7 @@ people.get('/people', async (c) => {
 });
 
 people.post('/people/invite', async (c) => {
-  const workspaces = (await c.req.formData()).getAll('workspace').map(String);
+  const workspaces = fieldList(await c.req.formData(), 'workspace');
   if (workspaces.length === 0) {
     const data = await hubOf(c.env).peopleList();
     const error = 'ワークスペースを 1 つ以上選んでください。';
@@ -35,8 +36,8 @@ people.post('/people/invite', async (c) => {
 });
 
 people.post('/people/approve', async (c) => {
-  if (!(await hubOf(c.env).approveInvite(field(await c.req.parseBody(), 'invite')))) return notFound(c);
-  return c.redirect('/admin/people', 303);
+  const done = await hubOf(c.env).approveInvite(field(await c.req.parseBody(), 'invite'));
+  return redirectOr404(c, done, '/admin/people');
 });
 
 people.post('/people/reject', async (c) => {
@@ -47,13 +48,13 @@ people.post('/people/reject', async (c) => {
 people.post('/people/workspaces', async (c) => {
   const data = await c.req.formData();
   const email = String(data.get('email') ?? '');
-  const done = await hubOf(c.env).setPersonWorkspaces(email, data.getAll('workspace').map(String));
-  return done ? c.redirect('/admin/people', 303) : notFound(c);
+  const done = await hubOf(c.env).setPersonWorkspaces(email, fieldList(data, 'workspace'));
+  return redirectOr404(c, done, '/admin/people');
 });
 
 people.post('/people/remove', async (c) => {
-  if (!(await hubOf(c.env).removePerson(field(await c.req.parseBody(), 'email')))) return notFound(c);
-  return c.redirect('/admin/people', 303);
+  const done = await hubOf(c.env).removePerson(field(await c.req.parseBody(), 'email'));
+  return redirectOr404(c, done, '/admin/people');
 });
 
 /** 招待リンク。使えるのは、まだ誰も申し込んでいない間だけ */

@@ -5,15 +5,12 @@
 import { homedir } from 'node:os';
 import { ACTIVITIES, type Activity } from '../../../shared/protocol.ts';
 import { VERSION } from '../files.ts';
-import { field, listField, textField } from '../json.ts';
-import { AcpClosed, type AcpConnection, AcpRemote, connectAcp } from './connection.ts';
+import { field, textField } from '../json.ts';
+import { AcpClosed, type AcpConnection, AcpRemote, AUTH_REQUIRED, connectAcp, START_MS } from './connection.ts';
 import { AgentProblem, type LaunchSpec, prepareLaunch } from './launch.ts';
-import { type ModelOptions, type Option, readOptions } from './options.ts';
-import { allows, kindLabel, outcomeOf, readToolCall, type ToolCall } from './permission.ts';
+import { chooseOptions, type ModelOptions, setMode } from './options.ts';
+import { allows, cancelledOutcome, kindLabel, outcomeOf, readToolCall, type ToolCall } from './permission.ts';
 import { type AgentProfile, hasStaleLogin, MCP_NAME } from './profiles.ts';
-
-const START_MS = 60_000;
-export const AUTH_REQUIRED = -32000;
 
 /** 続きから始めようとして、エージェントが落ちた・応えなかった。本文はまだ渡していない */
 export class ResumeFailed extends Error {}
@@ -104,7 +101,7 @@ export function openSession(spec: SessionSpec): AgentSession {
     if (method !== 'session/request_permission') return undefined;
     const call = noteCall(field(params, 'toolCall'));
     // 処理中のターンが無いときの確認は、許さない
-    if (call === null || collecting === null || cancelled) return { outcome: { outcome: 'cancelled' } };
+    if (call === null || collecting === null || cancelled) return cancelledOutcome();
     const allow = allows(call, {
       access: spec.access,
       isSympathy: profile.isSympathy,
@@ -141,64 +138,6 @@ export function openSession(spec: SessionSpec): AgentSession {
     }
   };
 
-  /** 書く前に聞いてくるモードにする。できなければ動かさない（モードの無いものは、そのまま） */
-  const setMode = async (opened: unknown): Promise<void> => {
-    const mode = profile.mode;
-    if (mode === null) return;
-    const modes = listField(field(opened, 'modes'), 'availableModes').map((m) => textField(m, 'id'));
-    const config = listField(opened, 'configOptions').find(
-      (o) => textField(o, 'category') === 'mode' || textField(o, 'id') === 'mode',
-    );
-    if (modes.includes(mode) || config === undefined) {
-      try {
-        await connection.request('session/set_mode', { sessionId, modeId: mode }, START_MS);
-        return;
-      } catch (e) {
-        if (!(e instanceof AcpRemote)) throw e;
-        // 設定の形で試す
-      }
-    }
-    if (config !== undefined) {
-      try {
-        const params = { sessionId, configId: textField(config, 'id'), value: mode };
-        await connection.request('session/set_config_option', params, START_MS);
-        return;
-      } catch (e) {
-        if (!(e instanceof AcpRemote)) throw e;
-      }
-    }
-    throw new AgentProblem(`${profile.label} を、確認を求めるモード（${mode}）にできないので、動かしません`);
-  };
-
-  /** モデル、次に思考の深さの順（モデルで、選べる深さが変わる） */
-  const choose = async (opened: unknown, resumed: boolean): Promise<void> => {
-    let options = readOptions(opened);
-    if (options !== null) spec.onOptions(options, !resumed);
-    const set = async (kind: 'model' | 'effort', label: string): Promise<void> => {
-      const chosen = spec[kind];
-      // 指定をやめたら、続きの会話は既定に戻す
-      const wanted = chosen || (resumed ? spec.defaults[kind] : '');
-      if (wanted === '') return;
-      const option: Option | null = options?.[kind] ?? null;
-      if (option === null || !option.choices.some((c) => c.value === wanted)) {
-        if (chosen === '') return;
-        throw new AgentProblem(`指定の${label}（${chosen}）は、${profile.label} で選べません。設定を直してください`);
-      }
-      if (option.current === wanted) return;
-      let result: unknown;
-      try {
-        const params = { sessionId, configId: option.id, value: wanted };
-        result = await connection.request('session/set_config_option', params, START_MS);
-      } catch (e) {
-        if (!(e instanceof AcpRemote)) throw e;
-        throw new AgentProblem(`${profile.label} が${label}（${wanted}）の指定を受け付けません`);
-      }
-      options = readOptions(result) ?? options;
-    };
-    await set('model', 'モデル');
-    await set('effort', '思考の深さ');
-  };
-
   const start = async (): Promise<void> => {
     const init = await connection.request(
       'initialize',
@@ -222,8 +161,8 @@ export function openSession(spec: SessionSpec): AgentSession {
     if (id === '') throw new AgentProblem(`${profile.label} が会話を始められませんでした`);
     sessionId = id;
     spec.onSession(id);
-    await setMode(opened);
-    await choose(opened, resumed !== null);
+    await setMode(connection, profile, sessionId, opened);
+    await chooseOptions(connection, spec, sessionId, opened, resumed !== null);
   };
   const ready = start();
   // 失敗は prompt で受け取る

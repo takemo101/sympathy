@@ -11,6 +11,15 @@ export interface SessionApiDeps {
   readonly config: () => Config;
 }
 
+/** 引数の誤りは、400 にする */
+export function checked<T>(read: () => T): T {
+  try {
+    return read();
+  } catch (e) {
+    throw new IpcError(400, messageOf(e));
+  }
+}
+
 /** `label` は、断るときの文に出す道具の名前 */
 export function sessionApi({ config }: SessionApiDeps, project: string, turn: Turn, label: string) {
   const session = turn.message.session;

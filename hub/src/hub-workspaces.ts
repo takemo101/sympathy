@@ -14,6 +14,8 @@ import type { MachineStore } from './store-machines.ts';
 import type { MessageStore } from './store-messages.ts';
 import { formatAddress } from './store-types.ts';
 
+const NOT_MINE = '参加させられるのは、自分の端末のプロジェクトだけです';
+
 interface Deps {
   readonly machineStore: MachineStore;
   readonly messageStore: MessageStore;
@@ -75,9 +77,7 @@ export class HubWorkspaces {
   ): { error: string | null } | null {
     if (!this.visibility.sees(person, workspaceId)) return null;
     const mine = (value: string) => this.visibility.owns(person, parseAddress(value)?.machine ?? '');
-    if (!add.every(mine) || !(person === ADMIN || remove.every(mine))) {
-      return { error: '参加させられるのは、自分の端末のプロジェクトだけです' };
-    }
+    if (!add.every(mine) || !(person === ADMIN || remove.every(mine))) return { error: NOT_MINE };
     const gone = new Set(remove);
     const current = this.chatStore.members(workspaceId).map(formatAddress);
     return this.setMembers(
@@ -89,8 +89,7 @@ export class HubWorkspaces {
 
   /** 指定した項目だけを変える。管理者だけ */
   updateWorkspace(person: Person, workspaceId: string, change: { name?: string; instructions?: string }): boolean {
-    const found = this.chatStore.workspaces().find((w) => w.id === workspaceId);
-    if (person !== ADMIN || found === undefined) return false;
+    if (person !== ADMIN || !this.chatStore.hasWorkspace(workspaceId)) return false;
     if (change.name !== undefined) this.chatStore.renameWorkspace(workspaceId, change.name);
     if (change.instructions !== undefined) this.chatStore.setRules(workspaceId, change.instructions, []);
     return true;
@@ -98,9 +97,9 @@ export class HubWorkspaces {
 
   /** 自分の端末の参加者 1 人の振る舞いの、指定した項目だけを変える */
   updateMember(person: Person, workspaceId: string, address: string, change: Partial<MemberRules>): boolean {
-    const workspace = this.visibility.visibleWorkspaces(person).find((w) => w.id === workspaceId);
+    const workspace = this.visibility.visibleWorkspace(person, workspaceId);
     const member = this.chatStore.members(workspaceId).find((m) => formatAddress(m) === address);
-    if (workspace === undefined || member === undefined || !this.visibility.owns(person, member.machine)) return false;
+    if (workspace === null || member === undefined || !this.visibility.owns(person, member.machine)) return false;
     this.chatStore.setRules(workspaceId, workspace.instructions, [{ ...member, ...change }]);
     return true;
   }
@@ -156,8 +155,8 @@ export class HubWorkspaces {
    * ワークスペースがなければ false
    */
   setRules(person: Person, workspaceId: string, instructions: string, rules: Record<string, MemberRules>): boolean {
-    const workspace = this.visibility.visibleWorkspaces(person).find((w) => w.id === workspaceId);
-    if (workspace === undefined) return false;
+    const workspace = this.visibility.visibleWorkspace(person, workspaceId);
+    if (workspace === null) return false;
     const members = this.chatStore.members(workspaceId).flatMap((member) => {
       const given = this.visibility.owns(person, member.machine) ? rules[formatAddress(member)] : undefined;
       return given === undefined ? [] : [{ ...member, ...given }];
@@ -200,7 +199,7 @@ export class HubWorkspaces {
       const address = parseAddress(value);
       if (address !== null && !this.visibility.owns(person, address.machine)) {
         if (members.some((m) => formatAddress(m) === value)) continue;
-        return { error: '参加させられるのは、自分の端末のプロジェクトだけです' };
+        return { error: NOT_MINE };
       }
       if (
         address === null ||

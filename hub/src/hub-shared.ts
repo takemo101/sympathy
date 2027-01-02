@@ -6,12 +6,12 @@ import { type FileRef, LIMITS } from '../../shared/protocol.ts';
 import type { ChatStore } from './chat.ts';
 import type { FileStore, StoredFile } from './files.ts';
 import type { HubFiles } from './hub-files.ts';
-import type { DeviceScope, SharedFile, SharedVersion } from './hub-types.ts';
+import type { DeviceScope, ScopeRequest, SharedFile, SharedVersion } from './hub-types.ts';
 import type { HubVisibility } from './hub-visibility.ts';
 import { ADMIN, type Person } from './people.ts';
 import type { SharedStore } from './shared-files.ts';
 import type { MessageStore } from './store-messages.ts';
-import { formatAddress, OWNER_ADDRESS } from './store-types.ts';
+import { formatAddress, isScreen } from './store-types.ts';
 
 /** `conflict` は、`base` がいまの版と違う（読み直せば保存できる） */
 export type SharedSaved = { version: number } | { error: string; conflict: boolean };
@@ -68,18 +68,20 @@ export class HubShared {
     const target = this.visibility.canUse(person, workspace)
       ? { person, workspace, by: this.visibility.nameOf(person) }
       : null;
-    const mine = (file: StoredFile) => file.uploader.machine === OWNER_ADDRESS.machine && file.person === person;
+    const mine = (file: StoredFile) => isScreen(file.uploader.machine) && file.person === person;
     return this.save(target, mine, name, fileId, base);
   }
 
-  /** `fileId` は、`target.by` の宛先が上げたもの。`target` が null なら、使えないワークスペース */
+  /** `fileId` は、端末の要求 `ask` が指す宛先が上げたもの */
   saveByMachine(
     machine: string,
-    target: DeviceScope | null,
+    ask: ScopeRequest,
     name: string,
     fileId: string,
     base: number | null,
   ): Promise<SharedSaved | null> {
+    // null なら、使えないワークスペース
+    const target = this.visibility.deviceScope(machine, ask);
     const mine = (file: StoredFile) =>
       file.uploader.machine === machine && (target === null || formatAddress(file.uploader) === target.by);
     return this.save(
