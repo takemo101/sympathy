@@ -47,6 +47,20 @@ async function teamDomain(token: string, accountId: string): Promise<string> {
   return `https://${domain}`;
 }
 
+/**
+ * 招待した人がログインできる方法があるか。新しい Zero Trust の既定は、Cloudflare アカウントのメンバーだけ
+ * （One-time PIN は自動で追加されない）
+ */
+async function guestsCanSignIn(token: string, accountId: string): Promise<boolean> {
+  const answer = await api(token, 'GET', `/accounts/${accountId}/access/identity_providers`, null);
+  return listField(answer, 'result').some(
+    (p) => textField(p, 'type') !== 'cloudflare' || field(field(p, 'config'), 'restrict_to_account_members') !== true,
+  );
+}
+
+const GUEST_LOGIN = `招待した人は、いまのログイン方法では入れません（Cloudflare アカウントのメンバーだけです）。
+招待するなら、Cloudflare の画面の Zero Trust → Integrations（統合）→ Identity providers で One-time PIN を追加してください`;
+
 /** そのパスを守るアプリ。なければ null（作り直して 2 つにしない） */
 async function findApp(token: string, accountId: string, target: string): Promise<unknown> {
   for (let page = 1; ; page += 1) {
@@ -120,6 +134,7 @@ async function setup(args: readonly string[]): Promise<void> {
   if (!/^[A-Za-z0-9_-]{20,}$/.test(token)) throw new Error('API トークンの形が違います');
   const team = await teamDomain(token, chosen.id);
   const existing = await findApp(token, chosen.id, target);
+  const guests = await guestsCanSignIn(token, chosen.id);
   if (existing !== null) {
     const fix = 'Cloudflare の画面でそのアプリを直すか削除してから、やり直してください';
     if (!reusable(existing)) {
@@ -147,6 +162,7 @@ async function setup(args: readonly string[]): Promise<void> {
   const done = await capture(source, 'pnpm', put, JSON.stringify(secrets));
   if (done.code !== 0) throw failed('ハブへの設定（もう一度実行できます）', done.err);
 
+  if (!guests) console.log(GUEST_LOGIN);
   console.log(`設定しました。https://${host}/admin を開くと、Access のログインになります（反映に少しかかることがあります）。
 発行した API トークンは、Cloudflare の画面で削除してください。
 元に戻すには：pnpm exec wrangler secret delete ACCESS_USER_AUD と ADMIN_EMAIL（-c ${CONFIG}）のあと、Access アプリを削除`);

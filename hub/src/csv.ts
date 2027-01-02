@@ -1,0 +1,45 @@
+// CSV・TSV の読み取り（RFC 4180）。引用の中の区切り・改行・`""` を扱う。
+// 壊れた入力も表示はしたいので、断らずに読めるだけ読む
+
+export function parseTable(text: string, delimiter: ',' | '\t'): string[][] {
+  const rows: string[][] = [];
+  // 引用の外で、値の終わりになる文字
+  const end = delimiter === ',' ? /[,\r\n]/g : /[\t\r\n]/g;
+  let row: string[] = [];
+  let at = 0;
+  while (at < text.length) {
+    let value = '';
+    // 引用は、値の先頭にあるときだけ。途中の `"` はただの文字
+    if (text[at] === '"') {
+      at += 1;
+      for (;;) {
+        const quote = text.indexOf('"', at);
+        if (quote < 0) {
+          value += text.slice(at);
+          at = text.length;
+          break;
+        }
+        value += text.slice(at, quote);
+        at = quote + 1;
+        if (text[at] !== '"') break;
+        value += '"';
+        at += 1;
+      }
+    }
+    end.lastIndex = at;
+    const stop = end.exec(text)?.index ?? text.length;
+    row.push(value + text.slice(at, stop));
+    at = stop + 1;
+    if (text[stop] === delimiter) {
+      // 区切りで終わる入力は、最後に空の値がある
+      if (at === text.length) row.push('');
+      else continue;
+    }
+    if (text[stop] === '\r' && text[at] === '\n') at += 1;
+    rows.push(row);
+    row = [];
+  }
+  // 引用を閉じた直後に入力が終わった場合などの、書きかけの行
+  if (row.length > 0) rows.push(row);
+  return rows;
+}

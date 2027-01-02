@@ -13,7 +13,7 @@ const QUIET_MS = 3000;
 let busy = false;
 let quietUntil = 0;
 
-function part<T extends Element>(root: Element, selector: string): T {
+export function part<T extends Element>(root: Element, selector: string): T {
   const found = root.querySelector<T>(selector);
   if (found === null) throw new Error('この画面では使えません');
   return found;
@@ -23,7 +23,7 @@ function part<T extends Element>(root: Element, selector: string): T {
  * 確認の画面を開き、本人が押して `run` が終われば true。取り消されたら false。
  * 押せるのは、開いてから手を止めて少し経ち、`read` の欄があれば末尾まで見た後だけ
  */
-function confirm(
+export function confirm(
   id: string,
   fill: (dialog: HTMLElement) => void,
   run: (dialog: HTMLElement) => Promise<void>,

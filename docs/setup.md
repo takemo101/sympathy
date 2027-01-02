@@ -116,7 +116,8 @@ sympathy access setup --email you@example.com
 
 `<ハブ>/admin` だけを守るアプリを作り、値を設定する。`/admin` が Access のログインで開き、管理トークンは聞かれなくなる。招待は、画面の「メンバー」でリンクを作り、申し込みを承認する。
 
-- ログイン方法は、Zero Trust → Settings → Authentication で GitHub か Google を足せる。既定のメールのワンタイム PIN でも試せる。
+- **招待するなら、ログイン方法を足す。** 新しい Zero Trust の既定は「Cloudflare アカウントのメンバーだけ」で、招待した人は入れない。Zero Trust → Integrations（統合）→ Identity providers で **One-time PIN**（メールに届くコード。追加の料金はない）か Google などを足す。Access のアプリは、足した方法をそのまま使える。**招待する人を、Cloudflare アカウントのメンバーにはしない**（管理画面に入れる権限になる）。
+- Zero Trust の Free プランは 50 人まで（ログインした人数で数える）。
 - 既定では、ログインできた人がハブに届き、使えるかはハブが決める。
 - 管理トークンの方式に戻すには、`pnpm exec wrangler secret delete ACCESS_USER_AUD -c hub/wrangler.jsonc` と `ADMIN_EMAIL` の削除のあと、Access のアプリを消す。
 

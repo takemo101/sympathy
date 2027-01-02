@@ -74,6 +74,7 @@ ACP の `session/new` で、標準入出力の MCP サーバー（`sympathy mcp`
 - **入口**：`sympathy access setup --email <管理者のメール>`。画面（`/admin`）のログインを Cloudflare Access にする（[招待と権限](team.md)）。
 - **すること**：`<ハブ>/admin` だけを守る Self-hosted の Access アプリを作り、`ACCESS_TEAM_DOMAIN`・`ACCESS_USER_AUD`・`ADMIN_EMAIL` をまとめて設定する。実行の前に、内容を出して確かめる。
 - **通す人**：既定はログインできた人（使えるかはハブが決める）。`--only` でメールに絞れる（管理者は必ず入る）。既にアプリがあれば、作り直さず、ポリシーも変えない。ログインで通れる形でないか、`--only` を指定した場合は止める。
+- **招待した人のログイン**：ログイン方法が Cloudflare アカウントのメンバーだけなら、One-time PIN の追加を案内する（設定は変えない）。
 - **API トークン**：利用者が Cloudflare の画面で発行して貼る。この 1 回に使い、保存しない。入力は画面に出さない。
 - **MCP からは呼べない**。
 

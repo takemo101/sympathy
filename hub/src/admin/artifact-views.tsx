@@ -169,6 +169,22 @@ const ActionDialogs = ({
         </button>
       </div>
     </Modal>
+    <Modal id="artifact-file" title="共有ファイルに保存しますか">
+      <p class="muted">このアプリが用意した内容を、あなたの保存として、このワークスペースの共有ファイルに置きます。</p>
+      <p>
+        <b data-name /> <span data-size />
+      </p>
+      <p data-version />
+      <p class="muted" data-note />
+      <pre class="link-target" data-preview />
+      <p class="bad" data-failed role="alert" />
+      <div class="modal-actions">
+        <Cancel target="artifact-file" />
+        <button type="button" data-confirm>
+          保存
+        </button>
+      </div>
+    </Modal>
     <Modal id="artifact-open" title="このリンクを開きますか">
       <p class="muted">このアプリが指定した先です。新しいタブで開きます。</p>
       <p>
@@ -280,7 +296,7 @@ export const ArtifactPage = ({
         <Modal id="network" title={`版 ${version} に外部通信を許可しますか`}>
           <p class="warning">
             <b>この版は、どの HTTPS の相手にも通信できるようになります。</b>
-            共有の値や表の内容も、外へ送れます。中身を確かめてから許可してください。
+            共有の値や表の内容、このワークスペースの共有ファイルの中身も、外へ送れます。中身を確かめてから許可してください。
           </p>
           <p class="muted">許可はこの版だけです。新しい版には引き継ぎません。</p>
           <p>

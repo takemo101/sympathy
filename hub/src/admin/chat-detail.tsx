@@ -6,6 +6,7 @@ import type { ChatLiveView, SharedFile } from '../hub-types.ts';
 import { formatAddress } from '../store-types.ts';
 import type { Current } from './chat-common.tsx';
 import { MemberActions, Members, ModelChoices } from './chat-members.tsx';
+import { FileLink } from './file-link.tsx';
 import { Icon } from './icons.tsx';
 import { PeekClose } from './layout.tsx';
 import { chatPath, filePath, scopeQuery } from './paths.ts';
@@ -19,10 +20,10 @@ export const SharedList = ({ files, insertable }: { files: readonly SharedFile[]
     ) : (
       files.map((file) => (
         <li>
-          <a class="file-name" href={filePath(file.fileId)} download={file.name}>
+          <FileLink id={file.fileId} name={file.name} size={file.size} class="file-name">
             <i aria-hidden="true">#</i>
             {file.name}
-          </a>
+          </FileLink>
           <small class="muted">
             版 {file.version}・{formatSize(file.size)}
           </small>
@@ -49,9 +50,9 @@ export const SessionFiles = ({ files }: { files: ChatLiveView['thread']['files']
         return (
           <li>
             {previewKind(file.type) === 'image' && <img src={href} alt="" loading="lazy" />}
-            <a href={href} download={file.name}>
+            <FileLink id={file.id} name={file.name} size={file.size}>
               {file.name}
-            </a>
+            </FileLink>
             <small class="muted">
               {formatSize(file.size)}・{from === OWNER ? 'あなた' : from}
             </small>

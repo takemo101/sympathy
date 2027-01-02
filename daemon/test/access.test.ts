@@ -27,6 +27,7 @@ describe('sympathy access setup', () => {
   let apps: object[];
   let posted: { policies: { include: object[] }[]; domain: string }[];
   let forbidden: boolean;
+  let providers: object[];
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'sy-access-'));
@@ -36,6 +37,7 @@ describe('sympathy access setup', () => {
     apps = [];
     posted = [];
     forbidden = false;
+    providers = [{ type: 'onetimepin', config: {} }];
     server = createServer((req, res) => {
       let body = '';
       req.on('data', (d) => {
@@ -47,6 +49,8 @@ describe('sympathy access setup', () => {
           send(403, { success: false, errors: [{ message: 'Authentication error' }] });
         } else if (req.url?.includes('/access/organizations')) {
           send(200, { success: true, result: { auth_domain: 'team.cloudflareaccess.com' } });
+        } else if (req.url?.includes('/access/identity_providers')) {
+          send(200, { success: true, result: providers });
         } else if (req.method === 'POST') {
           posted.push(JSON.parse(body));
           send(200, { success: true, result: { aud: 'new-aud' } });
@@ -157,5 +161,13 @@ describe('sympathy access setup', () => {
     expect(refused.out).toContain('Authentication error');
     expect(posted).toHaveLength(0);
     expect(secrets()).toBeNull();
+  });
+
+  it('ログイン方法がアカウントのメンバーだけなら、One-time PIN の追加を案内する', async () => {
+    providers = [{ type: 'cloudflare', config: { restrict_to_account_members: true } }];
+    expect((await setup()).out).toContain('One-time PIN');
+
+    providers = [...providers, { type: 'onetimepin', config: {} }];
+    expect((await setup()).out).not.toContain('One-time PIN');
   });
 });

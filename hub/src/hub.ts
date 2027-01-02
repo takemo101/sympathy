@@ -316,6 +316,10 @@ export class Hub extends DurableObject<Env> {
     return this.artifacts.artifactPage(person, id);
   }
 
+  artifactWorkspace(person: Person, id: string) {
+    return this.artifacts.artifactWorkspace(person, id);
+  }
+
   artifactSource(person: Person, id: string) {
     return this.artifacts.artifactSource(person, id);
   }

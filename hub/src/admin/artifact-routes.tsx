@@ -5,12 +5,14 @@ import { LIMITS } from '../../../shared/protocol.ts';
 import { artifactName, stateJson } from '../artifacts.ts';
 import { hubOf } from '../env.ts';
 import { jsonBody } from '../http-common.ts';
+import { artifactFileRoutes } from './artifact-file-routes.ts';
 import { ArtifactPage, ArtifactsPage, SaveArtifactPage } from './artifact-views.tsx';
 import { type AdminEnv, framed, notFound, shellOf } from './common.tsx';
 import { field } from './form.ts';
 import { ARTIFACT_CSP, ARTIFACT_HEAD, NETWORK_CSP } from './frame.ts';
 
 export const artifactPages = new Hono<AdminEnv>({ strict: false });
+artifactPages.route('/', artifactFileRoutes);
 
 /** 版の指定。なければ最新 */
 const versionOf = (value: string | undefined): number | null =>

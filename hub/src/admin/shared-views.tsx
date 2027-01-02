@@ -4,10 +4,11 @@ import { LIMITS } from '../../../shared/protocol.ts';
 import { formatSize } from '../format.ts';
 import type { SharedFile, SharedVersion } from '../hub-types.ts';
 import { DataTable, NoRows } from './data-table.tsx';
+import { FileLink } from './file-link.tsx';
 import { Icon } from './icons.tsx';
 import type { Shell } from './layout.tsx';
 import { Cancel, Modal } from './modal.tsx';
-import { filePath, scopeQuery } from './paths.ts';
+import { scopeQuery } from './paths.ts';
 import { Alert, shortTime } from './view-common.tsx';
 
 export interface SharedView {
@@ -79,10 +80,10 @@ export const SharedSection = ({
           {shared.files.map((file, i) => (
             <tr>
               <td data-label="名前">
-                <a class="file-name" href={filePath(file.fileId)} download={file.name}>
+                <FileLink id={file.fileId} name={file.name} size={file.size} class="file-name">
                   <i aria-hidden="true">#</i>
                   {file.name}
-                </a>
+                </FileLink>
               </td>
               <td data-label="最新の版">
                 <span class="badge">版 {file.version}</span>{' '}
@@ -143,9 +144,9 @@ export const SharedSection = ({
             <ul class="plain">
               {history.versions.map((v) => (
                 <li>
-                  <a href={filePath(v.fileId)} download={history.name}>
+                  <FileLink id={v.fileId} name={history.name} size={v.size}>
                     版 {v.version}
-                  </a>
+                  </FileLink>
                   <span class="muted">
                     {v.by}・{shortTime(v.at)}・{formatSize(v.size)}
                   </span>

@@ -12,6 +12,12 @@ import { machineOf, unauthorized } from './http-common.ts';
 const FILE_CSP =
   "default-src 'none'; img-src 'self'; media-src 'self'; sandbox allow-same-origin; frame-ancestors 'none'";
 
+/**
+ * PDF をブラウザの表示で開くときだけの守り。`sandbox` を付けると、内蔵の PDF の表示が動かない。
+ * 種類は `application/pdf` のまま `nosniff` で配るので、HTML としては実行されない
+ */
+const PDF_CSP = "default-src 'none'; frame-ancestors 'none'";
+
 const fail = (status: number, error: string, message: string): Response =>
   Response.json({ error, message }, { status });
 
@@ -91,21 +97,22 @@ function byteRange(header: string | null, size: number): { start: number; end: n
   return { start, end: last === '' ? size - 1 : Math.min(Number(last), size - 1) };
 }
 
-function disposition(name: string, type: string): string {
+function disposition(name: string, type: string, inline: boolean): string {
   const ascii = name.replace(/[^\x20-\x7e]|["\\%]/g, '_');
   const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
-  const kind = previewKind(type) === null ? 'attachment' : 'inline';
+  const kind = inline || previewKind(type) !== null ? 'inline' : 'attachment';
   return `${kind}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
-/** 中身を返す。Safari の映像のために、区間の指定（Range）に応じる */
-export async function serveFile(env: Env, request: Request, id: string): Promise<Response> {
+/** 中身を返す。Safari の映像のために、区間の指定（Range）に応じる。`openPdf` は、PDF を画面で開く */
+export async function serveFile(env: Env, request: Request, id: string, openPdf = false): Promise<Response> {
   const file = await hubOf(env).file(id);
   if (file === null) return notFound();
+  const pdf = openPdf && file.type === 'application/pdf';
   const headers = new Headers({
     'Content-Type': file.type,
-    'Content-Disposition': disposition(file.name, file.type),
-    'Content-Security-Policy': FILE_CSP,
+    'Content-Disposition': disposition(file.name, file.type, pdf),
+    'Content-Security-Policy': pdf ? PDF_CSP : FILE_CSP,
     'X-Content-Type-Options': 'nosniff',
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'private, no-store',

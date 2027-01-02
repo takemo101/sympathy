@@ -8,6 +8,7 @@ import { LoginPage, NoticePage } from './auth-views.tsx';
 import { chat } from './chat-routes.tsx';
 import { type AdminEnv, notFound } from './common.tsx';
 import { fileRoutes } from './file-routes.tsx';
+import { fileViewRoutes } from './file-view-routes.tsx';
 import { machines } from './machine-routes.tsx';
 import { messageRoutes } from './message-routes.tsx';
 import { people } from './people-routes.tsx';
@@ -15,7 +16,7 @@ import { endSession, startSession } from './session.ts';
 
 export const admin = new Hono<AdminEnv>();
 
-function contentPolicy(page: 'chat' | 'files' | 'artifact' | undefined, nonce: string, origin: string): string {
+function contentPolicy(page: Exclude<AdminEnv['Variables']['page'], 'frame' | 'file'>, nonce: string, origin: string) {
   // スクリプトは、同じサーバーの静的ファイルだけ。インラインと eval は許さない
   const base = "default-src 'none'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
   // アーティファクトの画面は、状態の読み書きと、自分の枠だけ。枠が別の場所へ移るのも止める
@@ -24,12 +25,18 @@ function contentPolicy(page: 'chat' | 'files' | 'artifact' | undefined, nonce: s
   }
   // 共有ファイルは、スクリプトが上げる
   if (page === 'files') return `${base}; style-src 'nonce-${nonce}'; connect-src 'self'`;
+  // ファイルを見る画面（F35）。読むのは保管したファイルだけで、枠はその HTML を動かすもの。
+  // Markdown は、会話の本文と同じく Mermaid のために style だけ緩め、外の読み込みは止めたまま
+  const stored = `${origin}/admin/files/`;
+  if (page === 'view') {
+    return `${base}; style-src 'nonce-${nonce}'; img-src ${stored}; media-src ${stored}; frame-src ${stored}`;
+  }
+  if (page === 'markdown') return `${base}; style-src 'unsafe-inline'; img-src data:`;
   if (page !== 'chat') return `${base}; style-src 'nonce-${nonce}'`;
   // Mermaid は、図の中に `<style>` と `style` 属性を作るので、style だけ緩める。
   // 本文の `style` は無害化で落とし、外への読み込みは `default-src 'none'` が止める。
   // `frame-src` は、枠が自分で別の場所へ移るのも止める。画像と映像・音声は、添えたファイルだけを読む
-  const files = `${origin}/admin/files/`;
-  return `${base}; style-src 'unsafe-inline'; connect-src 'self'; img-src data: ${files}; media-src ${files}; frame-src ${origin}/admin/messages/`;
+  return `${base}; style-src 'unsafe-inline'; connect-src 'self'; img-src data: ${stored}; media-src ${stored}; frame-src ${origin}/admin/messages/`;
 }
 
 admin.use('*', async (c, next) => {
@@ -86,6 +93,7 @@ admin.post('/logout', (c) => {
 admin.route('/', machines);
 admin.route('/', messageRoutes);
 admin.route('/', fileRoutes);
+admin.route('/', fileViewRoutes);
 admin.route('/chat', chat);
 admin.route('/', people);
 admin.route('/artifacts', artifactPages);

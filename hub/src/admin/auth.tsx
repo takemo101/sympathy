@@ -23,9 +23,9 @@ const MEMBER_ROUTES: Readonly<Record<string, readonly RegExp[]>> = {
     `/machines(?:/${NAME_PATTERN}(?:/revoke)?)?`,
     `/projects/${NAME_PATTERN}/${NAME_PATTERN}`,
     `/messages(?:/${ID}(?:/frame/\\d+)?)?`,
-    `/files(?:/${ID})?`,
+    `/files(?:/${ID}(?:/(?:view|frame|pdf))?)?`,
     '/inbox',
-    `/artifacts(?:/new|/${ID}(?:/(?:frame|state))?)?`,
+    `/artifacts(?:/new|/${ID}(?:/(?:frame|state|files(?:/content)?))?)?`,
     `/invite/[A-Za-z0-9_-]+`,
   ].map((p) => new RegExp(`^/admin${p}$`)),
   POST: [
@@ -35,7 +35,7 @@ const MEMBER_ROUTES: Readonly<Record<string, readonly RegExp[]>> = {
     // 削除（`/shared/delete`）は、管理者だけ
     '/shared',
     `/inbox/${ID}/cancel`,
-    `/artifacts(?:/from-message|/${ID}/(?:state|db|errors|presence|send))?`,
+    `/artifacts(?:/from-message|/${ID}/(?:state|db|errors|presence|send|files))?`,
     `/invite/[A-Za-z0-9_-]+`,
   ].map((p) => new RegExp(`^/admin${p}$`)),
 };

@@ -205,13 +205,13 @@ function htmlFrame(messageId: string, index: number, source: string): HTMLElemen
   return box;
 }
 
-/** `target`（文字のままの本文）を、整形した本文に置き換える */
-export function renderBody(target: HTMLElement, messageId: string): void {
+/** `target`（文字のままの本文）を、整形した本文に置き換える。`messageId` がなければ、HTML はコードとして出す */
+export function renderBody(target: HTMLElement, messageId: string | null): void {
   const markdown = target.textContent ?? '';
   const { tokens, html } = parseMarkdown(markdown);
   renderer.code = (token: Tokens.Code) => {
     const index = html.indexOf(token);
-    if (index < 0) return plainCode(token);
+    if (index < 0 || messageId === null) return plainCode(token);
     return plainCode(token).replace('<pre>', `<pre data-frame="${FRAME_MARK}${index}">`);
   };
   const parser = new Parser({ gfm: true, breaks: true, renderer });
@@ -230,7 +230,7 @@ export function renderBody(target: HTMLElement, messageId: string): void {
     const language = /language-([\w-]+)/.exec(code?.className ?? '')?.[1]?.toLowerCase();
     const mark = pre.getAttribute('data-frame');
     pre.removeAttribute('data-frame');
-    if (mark?.startsWith(FRAME_MARK)) {
+    if (messageId !== null && mark?.startsWith(FRAME_MARK)) {
       pre.replaceWith(htmlFrame(messageId, Number(mark.slice(FRAME_MARK.length)), source));
     } else if (language === 'mermaid') {
       const box = el('div', 'diagram', '図を描いています…');

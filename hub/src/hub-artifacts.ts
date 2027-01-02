@@ -65,6 +65,11 @@ export class HubArtifacts {
     return this.visibility.canUse(person, workspace) ? this.artifactStore.list(workspace) : null;
   }
 
+  /** アプリが読み書きする共有ファイルのワークスペース。見えなければ null */
+  artifactWorkspace(person: Person, id: string): string | null {
+    return this.artifactFor(person, id)?.workspace ?? null;
+  }
+
   artifactPage(person: Person, id: string): ArtifactPageData | null {
     const artifact = this.artifactFor(person, id);
     if (artifact === null) return null;
