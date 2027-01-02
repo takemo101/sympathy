@@ -1,6 +1,7 @@
 // アーティファクトの枠の橋渡し（F21・F22）。枠はハブと直接は話せないので、この画面が代わりに読み書きする。
 // 扱うのは、この画面が持つアーティファクトだけ（どれを対象にするかを、枠は選べない）
 import { download, open, send } from './artifact-actions.ts';
+import { appFiles } from './artifact-files.ts';
 import { presenceBeacon } from './artifact-presence.ts';
 import { autosubmit } from './autosubmit.ts';
 import { loginExpired } from './dom.ts';
@@ -24,6 +25,8 @@ interface FrameMessage {
   readonly name?: unknown;
   readonly blob?: unknown;
   readonly url?: unknown;
+  readonly op?: unknown;
+  readonly base?: unknown;
 }
 
 autosubmit();
@@ -132,6 +135,8 @@ function bridge(box: HTMLElement): void {
     closed: () => closed,
   });
 
+  const files = appFiles(url.replace(/state$/, 'files'));
+
   /** 本人の確認が要る操作。返すのは、行ったかどうか */
   const act = (data: FrameMessage) => {
     if (data.sympathy === 'send') {
@@ -158,7 +163,7 @@ function bridge(box: HTMLElement): void {
       void answer(id, () => act(data));
       return;
     }
-    if (sympathy !== 'set' && sympathy !== 'db') return;
+    if (sympathy !== 'set' && sympathy !== 'db' && sympathy !== 'files') return;
     if (pending + running >= PENDING_MAX) {
       post({ sympathy: 'result', id, error: '要求が多すぎます' });
       return;
@@ -170,6 +175,12 @@ function bridge(box: HTMLElement): void {
       return;
     }
     running += 1;
+    if (sympathy === 'files') {
+      void answer(id, () => files(data)).then(() => {
+        running -= 1;
+      });
+      return;
+    }
     const body = JSON.stringify(request ?? null);
     void answer(id, () => ask('db', body)).then(async () => {
       running -= 1;

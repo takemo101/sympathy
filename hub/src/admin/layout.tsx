@@ -4,6 +4,7 @@ import type { Child, PropsWithChildren } from 'hono/jsx';
 import { NAME_MAX } from '../chat.ts';
 import { LINK } from '../format.ts';
 import type { MachineState, Nav } from '../hub-types.ts';
+import { FAVICON } from './favicon.ts';
 import { Icon } from './icons.tsx';
 import { Cancel, Modal } from './modal.tsx';
 import { chatPath } from './paths.ts';
@@ -41,10 +42,12 @@ export const Document = ({
         <meta name="color-scheme" content="light dark" />
         {refresh !== undefined && <meta http-equiv="refresh" content={String(refresh)} />}
         <title>{`${title} - sympathy`}</title>
+        <link rel="icon" href={FAVICON} />
         <style nonce={nonce}>{raw(STYLE)}</style>
         {/* 描く前に配色と幅を当てるので、module にしない */}
         <script src="/static/theme.js" />
         {side && <script src="/static/side.js" />}
+        <script type="module" src="/static/viewer-modal.js" />
         {script !== undefined && <script type="module" src={`/static/${script}.js`} />}
       </head>
       <body>{children}</body>

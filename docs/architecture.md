@@ -23,6 +23,7 @@ graph TD
 | `hub/src/hub-*.ts` | 配達の規則：`delivery`（配る・終える・転送）・`sending`（受け付け）・`connections`。画面と端末の操作：`artifacts`・`files`・`shared`・`inbox`・`machines`・`people`・`workspaces`・`screens`。誰に何が見えるか・端末がどのワークスペースを使えるかは `visibility` だけが決め、依頼の連鎖と受信の上限は `limits` だけが持つ |
 | `hub/src/store-*.ts`・`chat.ts` ほか | 保管（表のまとまりごと。表の定義は、そのクラスが持つ）、ワークスペースと履歴 |
 | `hub/src/index.ts`・`*-http.ts`・`access.ts` | Worker の入口、端末の HTTP の口（機械のキーの認証と、値の読み取りは `http-common.ts`） |
+| `hub/src/view-kind.ts`・`csv.ts` | ファイルをどう見せるかの判定と、CSV の読み取り（F35）。画面は `admin/file-view-routes`・`file-viewer`、アプリからの共有ファイルは `admin/artifact-file-routes` と `client/artifact-files` |
 | `hub/src/format.ts` | サーバーの画面とブラウザで同じ表記（大きさ・経過・接続の状態） |
 | `hub/src/admin/` | 管理画面。`routes.tsx` は CSP・Origin の確認・ログインと経路の組み付けだけ。経路は `*-routes.tsx`、画面は `*-views.tsx`（チャットは `chat-*`：画面・右の欄・ダイアログ）。外枠は `layout`・`modal`・`scope`、部品は `view-common`・`data-table`、URL は `paths`、フォームの値は `form`。CSS は `styles/`（`style.ts` が順に連結する。順番に意味がある） |
 | `hub/src/client/` | ブラウザで動くスクリプト（`hub/build.mjs` で `hub/public/` にまとめる）。チャットは `chat`（組み立てと読み直し）・`chat-log`（表示と末尾の追従）・`chat-form`（書きかけと送信）・`compose`（宛先）・`suggest`（候補）・`shared-chips` |

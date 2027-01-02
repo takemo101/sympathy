@@ -4,6 +4,7 @@ import { formatSize } from '../format.ts';
 import type { Scope, ShownFile } from '../hub-types.ts';
 import { formatAddress } from '../store-types.ts';
 import { DataTable, NoRows } from './data-table.tsx';
+import { FileLink, ViewLink } from './file-link.tsx';
 import { Icon } from './icons.tsx';
 import type { Shell } from './layout.tsx';
 import { Cancel, Modal } from './modal.tsx';
@@ -16,9 +17,9 @@ const Preview = ({ file }: { file: ShownFile }) => {
   const kind = previewKind(file.type);
   if (kind === 'image') {
     return (
-      <a href={filePath(file.id)} target="_blank" rel="noopener">
+      <ViewLink id={file.id} name={file.name}>
         <img src={filePath(file.id)} alt={file.name} loading="lazy" />
-      </a>
+      </ViewLink>
     );
   }
   if (kind === 'video') {
@@ -30,7 +31,7 @@ const Preview = ({ file }: { file: ShownFile }) => {
   return null;
 };
 
-/** 名前・版・大きさを 1 つにまとめた札。入力欄の添付と同じ見た目で、押すと保存する */
+/** 名前・版・大きさを 1 つにまとめた札。入力欄の添付と同じ見た目で、押すと開く（見られないものは保存） */
 const Chip = ({ file }: { file: ShownFile }) => {
   const shared = file.version !== undefined;
   const label = (
@@ -47,9 +48,9 @@ const Chip = ({ file }: { file: ShownFile }) => {
   return file.deleted ? (
     <span class={`${kind} gone`}>{label}</span>
   ) : (
-    <a class={kind} href={filePath(file.id)} download={file.name}>
+    <FileLink id={file.id} name={file.name} size={file.size} class={kind}>
       {label}
-    </a>
+    </FileLink>
   );
 };
 
@@ -134,10 +135,10 @@ export const FilesPage = ({
             return (
               <tr>
                 <td data-label="名前">
-                  <a class="file-name" href={filePath(file.id)} download={file.name}>
+                  <FileLink id={file.id} name={file.name} size={file.size} class="file-name">
                     <Icon name="clip" />
                     {file.name}
-                  </a>
+                  </FileLink>
                 </td>
                 <td class="nowrap" data-label="大きさ">
                   {formatSize(file.size)}

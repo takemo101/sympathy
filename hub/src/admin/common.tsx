@@ -7,6 +7,7 @@ import { NoticePage } from './auth-views.tsx';
 /**
  * CSP は応答の種類で変える。`copy`：コピーのボタンだけ。`chat`：本文の描画と読み直し。
  * `files`：共有ファイルを上げる、
+ * `view`・`markdown`：ファイルを見る画面（F35）、
  * `frame`：本文の HTML を動かす枠の文書、`file`：添えたファイル（どちらも画面の CSP は付けない）
  */
 export type AdminEnv = {
@@ -17,7 +18,9 @@ export type AdminEnv = {
     /** 誰として操作するか（`ADMIN` は管理者）と、招待した人も使うハブでのログインのメールアドレス */
     person: Person;
     email: string | null;
-    page?: 'chat' | 'files' | 'frame' | 'file' | 'artifact';
+    page?: 'chat' | 'files' | 'view' | 'markdown' | 'frame' | 'file' | 'artifact';
+    /** モーダルの枠の中に出す画面（同じ画面の中でだけ枠に入れられる） */
+    embedded?: boolean;
   };
 };
 

@@ -4,6 +4,7 @@ CREATE TABLE artifact_errors (
     artifact TEXT NOT NULL, text TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (artifact, text)
   );
 CREATE TABLE artifact_network (artifact TEXT PRIMARY KEY, version INTEGER NOT NULL);
+CREATE TABLE artifact_allowed (artifact TEXT PRIMARY KEY, version INTEGER NOT NULL);
 CREATE TABLE artifact_records (
     artifact TEXT NOT NULL, collection TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL,
     PRIMARY KEY (artifact, collection, id)

@@ -6,7 +6,7 @@ import { UNTITLED } from '../chat.ts';
 import type { ArtifactPageData } from '../hub-types.ts';
 import { DataTable, NoRows } from './data-table.tsx';
 import { Icon } from './icons.tsx';
-import { Page, type Shell } from './layout.tsx';
+import { Document, Page, type Shell } from './layout.tsx';
 import { Cancel, Modal } from './modal.tsx';
 import { scopeName, Tabs } from './scope.tsx';
 import { Alert, shortTime } from './view-common.tsx';
@@ -169,6 +169,22 @@ const ActionDialogs = ({
         </button>
       </div>
     </Modal>
+    <Modal id="artifact-file" title="共有ファイルに保存しますか">
+      <p class="muted">このアプリが用意した内容を、あなたの保存として、このワークスペースの共有ファイルに置きます。</p>
+      <p>
+        <b data-name /> <span data-size />
+      </p>
+      <p data-version />
+      <p class="muted" data-note />
+      <pre class="link-target" data-preview />
+      <p class="bad" data-failed role="alert" />
+      <div class="modal-actions">
+        <Cancel target="artifact-file" />
+        <button type="button" data-confirm>
+          保存
+        </button>
+      </div>
+    </Modal>
     <Modal id="artifact-open" title="このリンクを開きますか">
       <p class="muted">このアプリが指定した先です。新しいタブで開きます。</p>
       <p>
@@ -183,6 +199,68 @@ const ActionDialogs = ({
       </div>
     </Modal>
   </>
+);
+
+/** 通信を止めた知らせと、アプリの枠。`admin` は、この画面から許可できるか（モーダルの中では、できない） */
+const AppFrame = ({
+  artifact,
+  version,
+  admin,
+  embedded = false,
+}: {
+  artifact: Artifact;
+  version: number;
+  admin: boolean;
+  embedded?: boolean;
+}) => {
+  const path = `/admin/artifacts/${artifact.id}`;
+  return (
+    <>
+      {artifact.network !== version && (
+        // 枠が通信を止められたら、スクリプトが出す
+        <div class="blocked-notice" role="alert" data-blocked hidden>
+          <p>
+            <b>このアプリの外部通信を止めています。</b>
+            <span data-hosts />
+            {!admin && ' 使うには、管理者に許可を依頼してください。'}
+            {admin && embedded && ' 許可は「ページで開く」から行えます。'}
+          </p>
+          {admin && !embedded && (
+            <button type="button" class="sm" popovertarget="network">
+              許可する…
+            </button>
+          )}
+        </div>
+      )}
+      {/* 枠はスクリプトが作る：状態の橋渡しを、読み込みより先に用意する */}
+      <div
+        class="artifact"
+        data-artifact
+        data-version={version}
+        data-frame={`${path}/frame?v=${version}`}
+        data-state={`${path}/state`}
+      >
+        <noscript>表示には JavaScript が必要です。</noscript>
+      </div>
+    </>
+  );
+};
+
+/** 会話の画面のモーダルに出す、アプリだけの文書。版の切り替えや管理は、ページにある */
+export const ArtifactEmbed = ({
+  nonce,
+  admin,
+  artifact,
+  members,
+  sessions,
+  session,
+}: Pick<ArtifactPageData, 'artifact' | 'members' | 'sessions' | 'session'> & { nonce: string; admin: boolean }) => (
+  <Document nonce={nonce} title={artifact.name} script="artifact">
+    <div class="embed fill">
+      <AppFrame artifact={artifact} version={artifact.version} admin={admin} embedded />
+      <ActionDialogs made={artifact.name} members={members} sessions={sessions} session={session} />
+    </div>
+  </Document>
 );
 
 export const ArtifactPage = ({
@@ -249,38 +327,14 @@ export const ArtifactPage = ({
           </button>
         )}
       </div>
-      {artifact.network !== version && (
-        // 枠が通信を止められたら、スクリプトが出す
-        <div class="blocked-notice" role="alert" data-blocked hidden>
-          <p>
-            <b>このアプリの外部通信を止めています。</b>
-            <span data-hosts />
-            {!shell.viewer.admin && ' 使うには、管理者に許可を依頼してください。'}
-          </p>
-          {shell.viewer.admin && (
-            <button type="button" class="sm" popovertarget="network">
-              許可する…
-            </button>
-          )}
-        </div>
-      )}
-      {/* 枠はスクリプトが作る：状態の橋渡しを、読み込みより先に用意する */}
-      <div
-        class="artifact"
-        data-artifact
-        data-version={version}
-        data-frame={`${path}/frame?v=${version}`}
-        data-state={`${path}/state`}
-      >
-        <noscript>表示には JavaScript が必要です。</noscript>
-      </div>
+      <AppFrame artifact={artifact} version={version} admin={shell.viewer.admin} />
       <Upload id="add-version" workspace={artifact.workspace} artifact={artifact} />
       <ActionDialogs made={artifact.name} members={members} sessions={sessions} session={session} />
       {shell.viewer.admin && (
         <Modal id="network" title={`版 ${version} に外部通信を許可しますか`}>
           <p class="warning">
             <b>この版は、どの HTTPS の相手にも通信できるようになります。</b>
-            共有の値や表の内容も、外へ送れます。中身を確かめてから許可してください。
+            共有の値や表の内容、このワークスペースの共有ファイルの中身も、外へ送れます。中身を確かめてから許可してください。
           </p>
           <p class="muted">許可はこの版だけです。新しい版には引き継ぎません。</p>
           <p>

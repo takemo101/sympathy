@@ -43,6 +43,7 @@ export const FRAME_HEAD = `<!doctype html><meta charset="utf-8"><script>addEvent
  * - `state`：皆で共有する値。書いた値は、すぐ自分の画面に反映する
  * - `db.collection(名前)`：記録の表。`watch` は、誰かが変えるたびに取り直す
  * - `send`・`download`・`open`：親の画面が内容を見せて、本人が確かめてから行う
+ * - `files`：このワークスペースの共有ファイル（F31）の一覧・読み取り・保存。保存は、本人が確かめてから行う
  * - `presence`：いま開いている人と、その場だけの値
  * - リンクを押したら `open` に回す。エラーと、CSP で止められた通信は、親に知らせる
  */
@@ -77,6 +78,10 @@ db:{collection},
 presence:{watch:(f)=>{here.add(f);f(people);up({sympathy:'presence'});return()=>here.delete(f)},set:(value)=>up({sympathy:'presence',value:value??null})},
 send:(value,options)=>ask({sympathy:'send',value,to:options?.to}),
 download:(name,data)=>ask({sympathy:'download',name:String(name),blob:data instanceof Blob?data:new Blob([data])}),
+files:{
+list:()=>ask({sympathy:'files',op:'list'}),
+read:(name)=>ask({sympathy:'files',op:'read',name:String(name)}),
+save:(name,content,options)=>ask({sympathy:'files',op:'save',name:String(name),blob:content instanceof Blob?content:new Blob([content]),base:options?.base})},
 open};
 addEventListener('click',(e)=>{const link=e.target.closest?.('a[href]');if(link&&/^https?:/i.test(link.getAttribute('href'))){e.preventDefault();open(link.href).catch(()=>{})}},true);
 up({sympathy:'ready'})})()</script>`;

@@ -48,6 +48,14 @@ describe('保存データの表', () => {
     expect(shape(upgraded)).toEqual(shape(fresh));
   });
 
+  it('共有ファイルを読める前に出した通信の許可は、引き継がない', () => {
+    const upgraded = new DatabaseSync(':memory:');
+    upgraded.exec(DEPLOYED);
+    upgraded.exec("INSERT INTO artifact_network (artifact, version) VALUES ('a1', 1)");
+    prepare(upgraded);
+    expect(upgraded.prepare('SELECT * FROM artifact_allowed').all()).toEqual([]);
+  });
+
   it('新しい表は、schema-v1.sql にも足してある（次の更新で確かめられるように）', () => {
     const deployed = new DatabaseSync(':memory:');
     deployed.exec(DEPLOYED);

@@ -58,6 +58,7 @@
 | F32 | そろっているかの診断 | [daemon](docs/features/daemon.md#f32-そろっているかの診断) |
 | F33 | ログイン時の自動起動 | [daemon](docs/features/daemon.md#f33-ログイン時の自動起動) |
 | F34 | CLI の更新 | [daemon](docs/features/daemon.md#f34-cli-の更新) |
+| F35 | ファイルを見る画面 | [files](docs/features/files.md#f35-ファイルを見る画面) |
 
 ## 4. 非機能要件
 

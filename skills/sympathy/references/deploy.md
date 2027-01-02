@@ -54,7 +54,7 @@ sympathy access setup --email admin@example.com --only admin@example.com,guest@e
    - `--only` は Access のログインを通す人を絞る。招待する人のメールも入れないと、招待しても入れない。省くと、ログインできた人がハブまで届き、使えるかはハブ（招待と承認）が決める。
 3. 終わったら、発行した API トークンを削除してもらう。
 
-ログイン方法（GitHub・Google）は Zero Trust → Settings → Authentication で足す。招待は [admin.md](admin.md#人を招待する)。
+**招待するなら、ログイン方法を足してもらう。** 新しい Zero Trust の既定は Cloudflare アカウントのメンバーだけで、招待した人は `Cloudflare sign-in is restricted to members of the account` で弾かれる。Zero Trust → Integrations → Identity providers で One-time PIN（か Google）を追加する。招待する人をアカウントのメンバーにはしない。招待は [admin.md](admin.md#人を招待する)。
 
 管理トークンに戻す（利用者が実行）：`pnpm exec wrangler secret delete ACCESS_USER_AUD -c hub/wrangler.jsonc` と `ADMIN_EMAIL` の削除のあと、Access のアプリを消す。
 

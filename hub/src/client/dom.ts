@@ -17,6 +17,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
  */
 export function loginExpired(response: Response): boolean {
   if (response.type !== 'opaqueredirect') return false;
-  location.assign('/admin/login');
+  // モーダルの枠の中では、画面ごと移る（ログインの画面は、枠に入らない）
+  (window.top === null || window.top === window ? location : window.top.location).assign('/admin/login');
   return true;
 }

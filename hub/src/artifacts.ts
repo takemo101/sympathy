@@ -51,7 +51,9 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS artifact_state (
     artifact TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (artifact, key)
   );
-  CREATE TABLE IF NOT EXISTS artifact_network (artifact TEXT PRIMARY KEY, version INTEGER NOT NULL);
+  -- 外部との通信を許可した版。旧い表（artifact_network）の許可は、共有ファイルを読める前に出したものなので引き継がない
+  DROP TABLE IF EXISTS artifact_network;
+  CREATE TABLE IF NOT EXISTS artifact_allowed (artifact TEXT PRIMARY KEY, version INTEGER NOT NULL);
   -- アプリからの送信先の初期値：作ったセッションか、前回送ったセッション
   CREATE TABLE IF NOT EXISTS artifact_session (artifact TEXT PRIMARY KEY, session TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS artifact_errors (
@@ -63,7 +65,7 @@ type Row = { id: string; workspace: string; name: string; updated_at: number; ve
 
 const SELECT = `SELECT a.id, a.workspace, a.name, a.updated_at,
     (SELECT MAX(version) FROM artifact_versions v WHERE v.artifact = a.id) AS version,
-    (SELECT version FROM artifact_network n WHERE n.artifact = a.id) AS network
+    (SELECT version FROM artifact_allowed n WHERE n.artifact = a.id) AS network
   FROM artifacts a`;
 
 const toArtifact = (r: Row): Artifact => ({
@@ -160,7 +162,7 @@ export class ArtifactStore {
   remove(id: string): void {
     this.records.remove(id);
     this.sql.exec('DELETE FROM artifact_state WHERE artifact = ?', id);
-    this.sql.exec('DELETE FROM artifact_network WHERE artifact = ?', id);
+    this.sql.exec('DELETE FROM artifact_allowed WHERE artifact = ?', id);
     this.sql.exec('DELETE FROM artifact_errors WHERE artifact = ?', id);
     this.sql.exec('DELETE FROM artifact_session WHERE artifact = ?', id);
     this.sql.exec('DELETE FROM artifact_versions WHERE artifact = ?', id);
@@ -173,8 +175,8 @@ export class ArtifactStore {
 
   /** 許可する版は 1 つだけ。null で取り消す */
   setNetwork(id: string, version: number | null): void {
-    this.sql.exec('DELETE FROM artifact_network WHERE artifact = ?', id);
-    if (version !== null) this.sql.exec('INSERT INTO artifact_network (artifact, version) VALUES (?, ?)', id, version);
+    this.sql.exec('DELETE FROM artifact_allowed WHERE artifact = ?', id);
+    if (version !== null) this.sql.exec('INSERT INTO artifact_allowed (artifact, version) VALUES (?, ?)', id, version);
   }
 
   setSession(id: string, session: string): void {
