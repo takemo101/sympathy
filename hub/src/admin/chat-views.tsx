@@ -181,11 +181,17 @@ const SessionPage = ({
         <a class="muted" href={chatPath(workspace.id)}>
           {workspace.name}
         </a>
-        <Tabs scope={{ workspace: workspace.id, session: thread.session.id }} view="chat" />
-        <button id="fold" class="ghost sm" type="button" hidden>
+        <button
+          id="fold"
+          class="ghost square"
+          type="button"
+          aria-label="やりとりを畳む・開く"
+          title="やりとりを畳む・開く"
+          hidden
+        >
           <Icon name="fold" />
-          やりとりを畳む・開く
         </button>
+        <Tabs scope={{ workspace: workspace.id, session: thread.session.id }} view="chat" />
         <button
           type="button"
           class="ghost square detail-toggle"
