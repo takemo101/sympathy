@@ -18,12 +18,11 @@ function open(link: HTMLAnchorElement): void {
   close.type = 'button';
   close.setAttribute('aria-label', '閉じる');
   close.addEventListener('click', () => dialog.close());
-  header.append(
-    el('h2', '', name),
-    button('ダウンロード', { href: view.replace(/\/view$/, ''), download: name }),
-    button('新しいタブで開く', { href: view, target: '_blank', rel: 'noopener' }),
-    close,
-  );
+  header.append(el('h2', '', name), button('ダウンロード', { href: view.replace(/\/view$/, ''), download: name }));
+  // 枠の中の PDF は、1 ページ目しか出ないブラウザがある（iPhone の Safari）
+  if (/\.pdf$/i.test(name))
+    header.append(button('新しいタブで開く', { href: view, target: '_blank', rel: 'noopener' }));
+  header.append(close);
   const frame = el('iframe', '');
   frame.title = name;
   frame.src = `${view}?embed=1`;

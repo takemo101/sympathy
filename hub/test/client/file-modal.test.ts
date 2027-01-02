@@ -31,6 +31,15 @@ describe('ファイルを見るモーダル', () => {
     expect(document.querySelector('dialog')).toBeNull();
   });
 
+  it('新しいタブのボタンは、PDF のときだけ出す', () => {
+    click();
+    expect(document.querySelector('dialog a[target="_blank"]')).toBeNull();
+    document.querySelector('dialog')?.close();
+    (document.querySelector('a[data-view]') as HTMLElement).dataset.view = '資料.PDF';
+    click();
+    expect(document.querySelector('dialog a[target="_blank"]')?.getAttribute('href')).toBe('/admin/files/f1/view');
+  });
+
   it('修飾キーを押した場合は、ブラウザに任せる', () => {
     expect(click({ metaKey: true })).toBe(false);
     expect(document.querySelector('dialog')).toBeNull();
