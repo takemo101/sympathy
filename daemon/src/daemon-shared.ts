@@ -28,7 +28,7 @@ export async function sharedCall(
     const answer = await api('GET', `/v1/shared/file?name=${encodeURIComponent(name)}&${context}`, null);
     const ref = sharedRef(answer);
     // このメッセージの添付と同じ、エージェントが読める置き場に取り寄せる
-    const message = { ...turn.message, files: [ref] };
+    const message = { ...turn.message, files: [ref.file] };
     const [received] = await receiveFiles(hubLogin(deps.config()), deps.home, project, message);
     if (received === undefined || received.path === null)
       throw new IpcError(502, `取り寄せられません（${name}）：${received?.why ?? ''}`);
