@@ -13,7 +13,10 @@ export interface Column<T> {
 }
 
 export const NoRows = ({ children }: { children: ReactNode }) => (
-  <Card className="p-4 text-sm text-muted-foreground">{children}</Card>
+  <Card className="p-4 text-sm text-muted-foreground">
+    {/* Card は縦の並びなので、文の中のリンクで改行しないように包む */}
+    <p>{children}</p>
+  </Card>
 );
 
 export function DataTable<T>({
@@ -59,7 +62,7 @@ export function DataTable<T>({
               {columns.map((column) => (
                 <TableCell
                   key={column.head}
-                  data-label={column.head}
+                  data-label={column.head === '操作' ? undefined : column.head}
                   className={cn(
                     'whitespace-normal [overflow-wrap:anywhere]',
                     'max-md:flex max-md:gap-3 max-md:px-0 max-md:py-0.5',

@@ -8,26 +8,33 @@ import type { ChatThread } from '../../hub-types.ts';
 import { chatPath } from '../../paths.ts';
 import type { AdminEnv } from '../common.tsx';
 import { field, fieldList, textField } from '../form.ts';
-import { done, doneOr404, missing, refused } from './respond.ts';
+import { done, doneOr404, missing, refused, withoutLogin } from './respond.ts';
 
 /** 画面の文。CLI の口の `NAME_ERROR` とは言い回しが違う */
 const FORM_NAME_ERROR = `名前は 1〜${NAME_MAX} 文字で入力してください。`;
 
 export const chat = new Hono<AdminEnv>();
 
-/** 画面に要らない、人のログインの名前（メールアドレス）は返さない。呼び方はハブが組んだ `fromLabel` などにある */
 const publicThread = (thread: ChatThread): ChatThread => ({
   ...thread,
-  messages: thread.messages.map((m) => ({ ...m, person: '' })),
-  files: thread.files.map((f) => ({ ...f, person: '' })),
+  messages: thread.messages.map(withoutLogin),
+  files: thread.files.map(withoutLogin),
 });
 
 async function view(c: Context<AdminEnv>, workspace: string | null, session: string | null) {
   const found = await hubOf(c.env).chat(c.get('person'), workspace, session);
   if (found === null) return missing(c);
   const { current } = found;
-  if (current === null || current.thread === null) return c.json(found);
-  return c.json({ ...found, current: { ...current, thread: publicThread(current.thread) } });
+  if (current === null) return c.json(found);
+  // 選択肢はハブ全体のものなので、参加者の分だけを返す（ほかの人の端末のプロジェクト名を出さない）
+  const options = Object.fromEntries(
+    current.members.flatMap((m) => {
+      const choices = current.options[m.address];
+      return choices === undefined ? [] : [[m.address, choices]];
+    }),
+  );
+  const thread = current.thread === null ? null : publicThread(current.thread);
+  return c.json({ ...found, current: { ...current, options, thread } });
 }
 
 chat.get('/chat', (c) => view(c, null, null));

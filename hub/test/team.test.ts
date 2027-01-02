@@ -141,6 +141,14 @@ describe('招待した人も使うハブ', () => {
       member: 'owner-mac/shared',
       'role:owner-mac/shared': '乗っ取り',
     });
+    // 参加していないプロジェクトの選択肢は返さない
+    const choices = { models: [{ value: 'm1', name: 'm1' }], efforts: [] };
+    mine.client.send({ type: 'options', project: 'secret', options: choices });
+    mine.client.send({ type: 'options', project: 'shared', options: choices });
+    await mine.client.peers();
+    expect(Object.keys((await json<ChatView>(guest(api(joined)))).current?.options ?? {})).toEqual([
+      'owner-mac/shared',
+    ]);
     const rules = await text(admin(api(joined)));
     expect(rules).toContain('全員への指示');
     expect(rules).not.toContain('書き換え');
@@ -167,6 +175,8 @@ describe('招待した人も使うハブ', () => {
     await guest(session, { to: 'owner-mac/shared', body: '画面からの依頼' });
     const fromScreen = await mine.client.delivered();
     expect(fromScreen).toMatchObject({ from: '@owner', person: 'ゲスト', body: '画面からの依頼' });
+    // 画面の値には、人のログインの名前（メールアドレス）を出さない
+    expect(await text(admin(`/admin/api/messages/${fromScreen.id}`))).not.toContain(GUEST);
     theirs.client.send({
       type: 'send',
       ref: 'r2',

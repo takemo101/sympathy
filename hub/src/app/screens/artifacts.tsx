@@ -95,7 +95,14 @@ function ArtifactsScreen() {
             rowKey={(a) => a.id}
             href={(a) => artifactPath(a.id)}
             columns={[
-              { head: '名前', cell: (a) => <Link to={artifactPath(a.id)}>{a.name}</Link> },
+              {
+                head: '名前',
+                cell: (a) => (
+                  <Link to={artifactPath(a.id)} className="text-primary underline underline-offset-2">
+                    {a.name}
+                  </Link>
+                ),
+              },
               { head: '版', cell: (a) => <ToneBadge tone="off">版 {a.version}</ToneBadge> },
               { head: '更新', cell: (a) => <Short at={a.updatedAt} /> },
             ]}

@@ -68,6 +68,7 @@ export function bridge(box: HTMLElement, { id, version, confirm, target, onBlock
   };
   // 枠が別の文書へ移ったら、その先には状態を渡さない
   let closed = false;
+  let disposed = false;
 
   const post = (message: Record<string, unknown>): void => {
     if (!closed) frame.contentWindow?.postMessage(message, '*');
@@ -107,6 +108,8 @@ export function bridge(box: HTMLElement, { id, version, confirm, target, onBlock
   };
 
   const write = async (id: number, key: string, value: unknown): Promise<void> => {
+    // 枠を片付けた後は、待っていた書き込みを始めない（閉じた・切り替えた前のアプリを書き換えない）
+    if (disposed) return;
     // 直列化できない値（BigInt・循環）は、依頼の中で投げさせて、枠に理由を返す（後の書き込みを止めない）
     await answer(id, () => {
       const text = value === null || value === undefined ? null : JSON.stringify(value);
@@ -196,6 +199,7 @@ export function bridge(box: HTMLElement, { id, version, confirm, target, onBlock
     if (!document.hidden && !closed) tick();
   }, POLL_MS);
   return () => {
+    disposed = true;
     closed = true;
     window.removeEventListener('message', receive);
     clearInterval(poll);

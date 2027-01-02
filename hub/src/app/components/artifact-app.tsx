@@ -41,7 +41,8 @@ export function ArtifactFrame({ data, onAllow }: { data: ArtifactView; onAllow?:
   const abandon = useRef(() => {});
   const confirm = useCallback<Confirm>((ask) => {
     const started = startConfirm(box.current, ask, setAsking);
-    abandon.current = started.abandon;
+    // 断られた要求が、出している確認の後始末を上書きしないように
+    if (started.abandon !== null) abandon.current = started.abandon;
     return started.done;
   }, []);
   // 送信先の初期値は、送るたびに進む。読み直しても、枠は作り直さない

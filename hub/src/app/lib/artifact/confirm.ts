@@ -30,21 +30,24 @@ export interface Asking {
 let busy = false;
 let quietUntil = 0;
 
-/** このアプリの枠を含まない画面（許可や削除の確認など）が開いている */
+/**
+ * このアプリの枠を含まない画面（許可や削除の確認など）が開いている。この画面の部品の印（`data-slot`）だけを見る：
+ * 本文の HTML は `data-*` を持てないので、偽って止められない。右のパネル（sheet）は、開いていてもよい
+ */
 const otherDialog = (host: Element): boolean =>
-  [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog[open]')].some(
+  [...document.querySelectorAll('[data-slot="dialog-content"], [data-slot="alert-dialog-content"], dialog[open]')].some(
     (dialog) => !dialog.contains(host),
   );
 
 /**
- * 確認を 1 つ始める。`show` が画面に出す（null で消す）。`abandon` は、画面ごと離れた時の後始末
+ * 確認を 1 つ始める。`show` が画面に出す（null で消す）。`abandon` は、画面ごと離れた時の後始末（断ったら null）
  */
 export function startConfirm(
   host: Element | null,
   ask: Ask,
   show: (asking: Asking | null) => void,
-): { done: Promise<boolean>; abandon: () => void } {
-  const refused = (reason: string) => ({ done: Promise.reject(new Error(reason)), abandon: () => {} });
+): { done: Promise<boolean>; abandon: (() => void) | null } {
+  const refused = (reason: string) => ({ done: Promise.reject(new Error(reason)), abandon: null });
   if (host === null || !host.isConnected) return refused(UNAVAILABLE);
   // 開いている画面を、アプリが差し替えない
   if (busy || otherDialog(host)) return refused('別の確認を表示中です');

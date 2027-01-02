@@ -4,7 +4,7 @@ import type { InboxData, MessageData, MessagesData } from '../../api/messages.ts
 import { hubOf } from '../../env.ts';
 import { scopeOf } from '../../http-common.ts';
 import type { AdminEnv } from '../common.tsx';
-import { doneOr404, missing } from './respond.ts';
+import { doneOr404, missing, withoutLogin } from './respond.ts';
 
 export const messages = new Hono<AdminEnv>();
 
@@ -15,7 +15,7 @@ messages.get('/messages', async (c) => {
 
 messages.get('/messages/:id', async (c) => {
   const message = await hubOf(c.env).shownMessage(c.get('person'), c.req.param('id'));
-  return message === null ? missing(c) : c.json({ message } satisfies MessageData);
+  return message === null ? missing(c) : c.json({ message: withoutLogin(message) } satisfies MessageData);
 });
 
 messages.post('/messages/:id/delete', async (c) =>

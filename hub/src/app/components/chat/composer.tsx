@@ -592,7 +592,7 @@ export function Composer({
               />
               <span>あとで</span>
             </label>
-            <small className="ml-auto min-w-0 truncate text-xs text-muted-foreground">
+            <small className="ml-auto min-w-0 truncate text-xs text-muted-foreground max-md:invisible">
               ⌘ / Ctrl + Enter で送信・Markdown 可
             </small>
             <Button type="submit" size="sm" disabled={sending}>

@@ -166,7 +166,7 @@ describe('アプリが頼む操作の確認', () => {
   it('このアプリの別の画面が開いている間は、出さない', async () => {
     const app = await mount();
     const other = document.body.appendChild(document.createElement('div'));
-    other.setAttribute('role', 'alertdialog');
+    other.dataset.slot = 'alert-dialog-content';
     await app.ask(send(1));
     expect(app.result(1)?.error).toBe('別の確認を表示中です');
     expect(app.dialog()).toBeNull();
@@ -199,5 +199,42 @@ describe('アプリが頼む操作の確認', () => {
     await tick(800);
     await app.press('開く');
     expect(opened).toHaveBeenCalledWith('https://example.com/a', '_blank', 'noopener,noreferrer');
+  });
+
+  it('右のパネルや、本文が書ける role では、止めない', async () => {
+    const app = await mount();
+    const panel = document.body.appendChild(document.createElement('div'));
+    panel.dataset.slot = 'sheet-content';
+    panel.setAttribute('role', 'dialog');
+    await app.ask(send(1));
+    expect(app.dialog()?.open).toBe(true);
+  });
+
+  it('断った要求があっても、画面を離れると次の確認を出せる', async () => {
+    const app = await mount();
+    await app.ask(send(1));
+    await app.ask(send(2));
+    app.unmount();
+    const next = await mount();
+    await next.ask(send(3));
+    expect(next.dialog()?.open).toBe(true);
+  });
+});
+
+describe('アプリの枠を片付けたとき', () => {
+  it('待っていた書き込みは、始めない', async () => {
+    const first = Promise.withResolvers<Response>();
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return Response.json({ revision: 0 });
+      posts.push({ url, body: JSON.parse(String(init.body)) });
+      return first.promise;
+    });
+    const app = await mount();
+    await app.ask({ sympathy: 'set', id: 1, key: 'a', value: 1 });
+    await app.ask({ sympathy: 'set', id: 2, key: 'b', value: 2 });
+    app.unmount();
+    first.resolve(Response.json({ revision: 1 }));
+    await tick();
+    expect(posts).toHaveLength(1);
   });
 });

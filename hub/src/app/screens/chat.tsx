@@ -166,7 +166,7 @@ const SessionPage = ({ view, current, loaded }: { view: ChatView; current: Curre
           <RenameButton onClick={() => show('rename')} />
           <Link
             to={chatPath(workspace.id)}
-            className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere] hover:underline"
+            className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere] hover:underline max-md:hidden"
           >
             {workspace.name}
           </Link>

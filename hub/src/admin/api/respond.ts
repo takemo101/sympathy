@@ -5,6 +5,9 @@ import type { AdminEnv } from '../common.tsx';
 
 export const MISSING = '対象は削除されたか、存在しません。';
 
+/** 画面に要らない、人のログインの名前（メールアドレス）は返さない。呼び方はハブが組んだ `fromLabel` などにある */
+export const withoutLogin = <T extends { readonly person: string }>(item: T): T => ({ ...item, person: '' });
+
 export const done = (c: Context<AdminEnv>, to?: string) =>
   c.json((to === undefined ? { ok: true } : { ok: true, to }) satisfies Done);
 
