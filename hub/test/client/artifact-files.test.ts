@@ -83,6 +83,7 @@ describe('アプリからの共有ファイルの保存', () => {
     modal.className = 'viewer';
     const outer = modal.appendChild(document.createElement('iframe'));
     Object.defineProperty(window, 'frameElement', { value: outer, configurable: true });
+    document.body.classList.add('embed');
     let markedWhenShown = false;
     HTMLElement.prototype.showPopover = () => {
       markedWhenShown = modal.classList.contains('confirming');
@@ -94,6 +95,17 @@ describe('アプリからの共有ファイルの保存', () => {
       expect(modal.classList.contains('confirming')).toBe(false);
     } finally {
       Object.defineProperty(window, 'frameElement', { value: null, configurable: true });
+      document.body.classList.remove('embed');
+    }
+  });
+
+  it('モーダル用の表示を直に開いたときは、確認を出さない', async () => {
+    document.body.classList.add('embed');
+    try {
+      await ask(request());
+      expect(results()).toEqual([{ sympathy: 'result', id: 1, value: null, error: 'この画面では使えません' }]);
+    } finally {
+      document.body.classList.remove('embed');
     }
   });
 

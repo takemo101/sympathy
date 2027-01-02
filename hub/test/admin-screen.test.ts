@@ -50,6 +50,15 @@ describe('アーティファクトの画面', () => {
     expect(html).not.toContain('class="side"');
   });
 
+  it('モーダル用の表示を直に開くと、いつものページへ移す', async () => {
+    const { id, cookie } = await published();
+    const res = await fetch(`${hub.origin}/admin/artifacts/${id}?embed=1`, {
+      redirect: 'manual',
+      headers: { Cookie: cookie, 'Sec-Fetch-Dest': 'document' },
+    });
+    expect([res.status, res.headers.get('Location')]).toEqual([303, `/admin/artifacts/${id}`]);
+  });
+
   it('状態の書き込みは、大きすぎる本文を受け取らない', async () => {
     const { id, cookie } = await published();
     const res = await fetch(`${hub.origin}/admin/artifacts/${id}/state`, {

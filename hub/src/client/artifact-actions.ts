@@ -23,8 +23,9 @@ export function part<T extends Element>(root: Element, selector: string): T {
  * 会話の画面のモーダル（client/viewer-modal.ts）の中では、確認がアプリの枠に重なるので、アプリが描けない
  * 外の見出しを変える。開く側で付ける：外が読み込みを待って見張ると、その前に開いた確認に印が付かない
  */
+const outerModal = (): Element | null => window.frameElement?.closest('dialog.viewer') ?? null;
 const outside = (confirming: boolean): void => {
-  window.frameElement?.closest('dialog.viewer')?.classList.toggle('confirming', confirming);
+  outerModal()?.classList.toggle('confirming', confirming);
 };
 
 /**
@@ -38,6 +39,10 @@ export function confirm(
 ): Promise<boolean> {
   const dialog = document.getElementById(id);
   if (dialog === null) return Promise.reject(new Error('この画面では使えません'));
+  // モーダル用の表示は、外に印を付けられないなら確認を出さない（直に開くと、アプリの偽物と区別できない）
+  if (document.querySelector('.embed') !== null && outerModal() === null) {
+    return Promise.reject(new Error('この画面では使えません'));
+  }
   // 開いている画面（許可や削除の確認など）を、アプリが差し替えない
   if (busy || document.querySelector(':popover-open') !== null) {
     return Promise.reject(new Error('別の確認を表示中です'));

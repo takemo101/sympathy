@@ -96,6 +96,9 @@ artifactPages.get('/:id', async (c) => {
   c.set('page', 'artifact');
   // 会話の画面のモーダルの中に出す。この画面の中でだけ、枠に入れられる
   if (c.req.query('embed') === '1') {
+    // 直に開いたら、いつものページへ。アプリの枠が全面になると、本物の確認を見分けられない
+    const dest = c.req.header('Sec-Fetch-Dest');
+    if (dest !== undefined && dest !== 'iframe') return c.redirect(`/admin/artifacts/${page.artifact.id}`, 303);
     c.set('embedded', true);
     return c.html(<ArtifactEmbed nonce={c.get('nonce')} admin={c.get('person') === ADMIN} {...page} />);
   }
