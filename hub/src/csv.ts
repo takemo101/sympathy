@@ -47,7 +47,8 @@ export function parseTable(text: string, delimiter: ',' | '\t'): ParsedTable {
     at = stop + 1;
     if (text[stop] === delimiter) {
       // 区切りで終わる入力は、最後に空の値がある
-      if (at === text.length) row.push('');
+      // 上限ちょうどなら、足さない
+      if (at === text.length && cells < CELLS_MAX) row.push('');
       else continue;
     }
     if (text[stop] === '\r' && text[at] === '\n') at += 1;

@@ -49,7 +49,8 @@ fileViewRoutes.get('/files/:id/frame', async (c) => {
   const file = await allowed(c);
   if (file === null || viewKind(file.name)?.kind !== 'html' || file.size > VIEW_LIMIT) return notFound(c);
   // 直に開くと、画面の `frame-src` が効かず、HTML が自分でよそへ移れる。枠の中でだけ動かす
-  if (c.req.header('Sec-Fetch-Dest') === 'document') return c.redirect(`/admin/files/${file.id}/view`, 303);
+  const dest = c.req.header('Sec-Fetch-Dest');
+  if (dest !== undefined && dest !== 'iframe') return c.redirect(`/admin/files/${file.id}/view`, 303);
   const content = await readText(c, file.id);
   return content === null ? notFound(c) : framed(c, FRAME_CSP, content.text);
 });
