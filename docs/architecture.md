@@ -27,7 +27,7 @@ graph TD
 | `hub/src/view-kind.ts`・`csv.ts` | ファイルをどう見せるかの判定と、CSV の読み取り（F35）。画面は `admin/file-view-routes`・`file-viewer`・`attachment-views`、アプリからの共有ファイルは `admin/artifact-file-routes` と `client/artifact-files` |
 | `hub/src/format.ts` | サーバーの画面とブラウザで同じ表記（大きさ・経過・接続の状態） |
 | `hub/src/admin/` | 管理画面。`routes.tsx` は CSP・Origin の確認・ログインと経路の組み付けだけ。経路は `*-routes.tsx`（経路に共通の部品は `common`）、画面は `*-views.tsx`（チャットは `chat-*`：画面・右の欄・ダイアログ。アプリの枠と確認の画面は `artifact-app-views`）。外枠は `layout`・`modal`・`scope`、部品は `view-common`・`data-table`、URL は `paths`、フォームの値は `form`。CSS は `styles/`（`style.ts` が順に連結する。順番に意味がある） |
-| `hub/src/client/` | ブラウザで動くスクリプト（`hub/build.mjs` で `hub/public/` にまとめる）。チャットは `chat`（組み立てと読み直し）・`chat-log`（表示と末尾の追従）・`chat-form`（書きかけと送信）・`compose`（宛先）・`suggest`（候補）・`shared-chips`。管理画面への要求とログイン切れは `admin-fetch`、アプリの操作の確認は `artifact-confirm`（操作そのものは `artifact-actions`・`artifact-files`）、モーダルでの表示は `viewer-modal` |
+| `hub/src/client/` | ブラウザで動くスクリプト（`hub/build.mjs` で `hub/public/` にまとめる）。チャットは `chat`（組み立てと読み直し）・`chat-log`（表示と末尾の追従）・`chat-form`（書きかけと送信）・`compose`（宛先）・`suggest`（候補）・`shared-chips`。管理画面への要求とログイン切れは `admin-fetch`、アプリの操作の確認は `artifact-confirm`（操作そのものは `artifact-actions`・`artifact-files`）、モーダルでの表示は `viewer-modal`、読み直しの前後のスクロールの位置は `keep-scroll` |
 | `daemon/src/daemon.ts` | 常駐の組み立て：設定、ハブとの接続、停止 |
 | `daemon/src/daemon-*.ts` | 状態の持ち主ごと：`delivery`（待ちの列・二度実行しない記録）・`turn`（1 回の処理。失敗の理由は `turn-failure.ts`）・`session-api`（エージェントのセッションの依頼をハブへ）・`sessions`（エージェントの会話）・`requests`（ハブへの問い合わせと返信待ち）・`ipc`（合言葉と経路）・`attachments`・`artifacts`・`shared`（共有ファイル）・`rotation`（キー） |
 | `daemon/src/cli.ts`・`cli-*.ts` | `cli.ts` は振り分けだけ。コマンドは `cli-<分野>.ts`、共通の部品は `cli-args`・`cli-io`・`cli-client`・`cli-usage`。受信箱・アーティファクト・共有ファイルの操作は `cli-*` が持ち、手元の MCP も使う |

@@ -47,8 +47,10 @@ export const Document = ({
         {/* 描く前に配色と幅を当てるので、module にしない */}
         <script src="/static/theme.js" />
         {side && <script src="/static/side.js" />}
-        <script type="module" src="/static/viewer-modal.js" />
-        {script !== undefined && <script type="module" src={`/static/${script}.js`} />}
+        {/* 画面を整え終わるまで描かない（`blocking="render"`）。読み直すたびに、整える前の画面がちらつく */}
+        <script type="module" blocking="render" src="/static/viewer-modal.js" />
+        <script type="module" blocking="render" src="/static/keep-scroll.js" />
+        {script !== undefined && <script type="module" blocking="render" src={`/static/${script}.js`} />}
       </head>
       <body>{children}</body>
     </html>

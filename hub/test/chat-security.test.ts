@@ -59,7 +59,7 @@ describe('画面の保護', () => {
     expect(csp).toContain("script-src 'self';");
     expect(csp).not.toContain('unsafe-eval');
     expect(csp).toContain(`frame-src ${hub.origin}/admin/messages/`);
-    expect(await res.text()).toContain('<script type="module" src="/static/chat.js">');
+    expect(await res.text()).toContain('src="/static/chat.js"');
     for (const page of ['/admin/chat', ws, `${path}/live`, '/admin']) {
       const other = await hub.admin(page);
       expect(other.headers.get('Content-Security-Policy')).not.toContain("script-src 'unsafe");
