@@ -15,6 +15,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Access } from '../../shared/protocol.ts';
 import { sandboxed, sandboxedReader } from '../src/acp/sandbox.ts';
+import type { SandboxSpec } from '../src/acp/spec.ts';
+import { readAttachment } from '../src/attachments.ts';
 
 describe.skipIf(process.platform !== 'linux')('bubblewrap sandbox', () => {
   let base: string;
@@ -53,22 +55,22 @@ describe.skipIf(process.platform !== 'linux')('bubblewrap sandbox', () => {
   });
   afterEach(() => rmSync(base, { recursive: true, force: true }));
 
+  const spec = (access: Access): SandboxSpec => ({
+    root,
+    access,
+    userHome: home,
+    privateDir: state,
+    readable: [join(state, 'inbox/api')],
+    writable: [join(state, 'db')],
+    stateDirs: ['.records'],
+    stateFiles: [],
+    statePrefixes: [],
+  });
   const run = (access: Access, script: string): { ok: boolean; output: string } => {
-    const { command, args } = sandboxed(
-      {
-        root,
-        access,
-        userHome: home,
-        privateDir: state,
-        readable: [join(state, 'inbox/api')],
-        writable: [join(state, 'db')],
-        stateDirs: ['.records'],
-        stateFiles: [],
-        statePrefixes: [],
-      },
-      ['/bin/sh', '-c', script],
-    );
+    const { command, args } = sandboxed(spec(access), ['/bin/sh', '-c', `echo started; ${script}`]);
     const result = spawnSync(command, args, { cwd: root, encoding: 'utf8' });
+    // 制限の組み立てに失敗して何も起きなかったものを、「断った」と数えない
+    expect(result.stdout, result.stderr).toContain('started');
     return { ok: result.status === 0, output: `${result.stdout}${result.stderr}` };
   };
   const content = (path: string): string => readFileSync(join(base, path), 'utf8');
@@ -179,17 +181,80 @@ describe.skipIf(process.platform !== 'linux')('bubblewrap sandbox', () => {
     }
   });
 
-  it('reads an attachment only from inside the project, without secrets', () => {
+  it('reads an attachment only from what may be attached, even if it was swapped after the check', async () => {
+    mkdirSync(join(root, 'node_modules/pkg'), { recursive: true });
+    writeFileSync(join(root, 'node_modules/pkg/.env'), 'TOKEN=module-secret\n');
+    writeFileSync(join(root, 'gitfile'), 'x');
+    symlinkSync('/usr/bin/env', join(root, 'to-system'));
+    symlinkSync(join(state, 'config.json'), join(root, 'to-state'));
+    symlinkSync(join(root, 'node_modules/pkg/.env'), join(root, 'to-secret'));
+    symlinkSync(join(root, '.git/config'), join(root, 'to-git'));
+    expect(Buffer.from(await readAttachment(root, state, join(root, 'file.txt'))).toString()).toBe('original\n');
+    for (const name of ['to-system', 'to-state', 'to-secret', 'to-git', '.env', '.git/config'])
+      await expect(readAttachment(root, state, join(root, name)), name).rejects.toThrow('読めませんでした');
+  });
+
+  it('brings back only the program file from a temporary folder, not its neighbours', () => {
+    const folder = mkdtempSync('/tmp/sy-bw-prog-');
+    try {
+      writeFileSync(join(folder, 'run'), '#!/bin/sh\necho started; cat "$(dirname "$0")/other"\n', { mode: 0o755 });
+      writeFileSync(join(folder, 'other'), 'neighbour-secret\n');
+      const { command, args } = sandboxed(spec('read'), [join(folder, 'run')]);
+      const result = spawnSync(command, args, { cwd: root, encoding: 'utf8' });
+      expect(result.stdout).toContain('started');
+      expect(result.stdout).not.toContain('neighbour-secret');
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses projects whose mounts would cover the private ones, or hold an agent home', () => {
+    mkdirSync(join(home, '.local/share/opencode'), { recursive: true });
+    for (const covering of ['/tmp', '/run', '/proc', '/dev/shm', join(home, '.local/share')])
+      expect(() => sandboxed({ ...spec('write'), root: covering }, []), covering).toThrow();
+    expect(() => sandboxed({ ...spec('read'), stateDirs: ['.claude/projects'] }, [])).toThrow();
+  });
+
+  it('hides secrets inside git folders and guards a git folder named by a gitdir file', () => {
+    writeFileSync(join(root, '.git/token.pem'), 'git-secret\n');
+    mkdirSync(join(root, 'store/hooks'), { recursive: true });
+    writeFileSync(join(root, 'store/config'), 'original\n');
+    writeFileSync(join(root, 'store/HEAD'), 'ref\n');
+    mkdirSync(join(root, 'linked'));
+    writeFileSync(join(root, 'linked/.git'), 'gitdir: ../store\n');
+    // `.git` で始まる別のフォルダの objects は、git の物体の置き場ではない
+    mkdirSync(join(root, '.github/objects'), { recursive: true });
+    writeFileSync(join(root, '.github/objects/key.pem'), 'github-secret\n');
+    // 別の `gitdir:` ファイルを指すものは、たどらない
+    mkdirSync(join(root, 'loop'));
+    writeFileSync(join(root, 'loop/.git'), 'gitdir: .git\n');
+    expect(run('read', 'cat .git/token.pem .github/objects/key.pem').output).not.toMatch(/-secret/);
+    run('write', 'echo x > store/hooks/pre-commit; echo x >> store/config; mv store moved');
+    expect(existsSync(join(root, 'store/hooks/pre-commit'))).toBe(false);
+    expect(content('project/store/config')).toBe('original\n');
+  });
+
+  it('makes nothing outside the project when a git folder links there', () => {
+    const outside = join(base, 'elsewhere');
+    mkdirSync(join(outside, 'mod'), { recursive: true });
+    writeFileSync(join(outside, 'mod/HEAD'), 'ref\n');
+    symlinkSync(outside, join(root, '.git/modules'));
+    run('write', 'true');
+    expect(existsSync(join(outside, 'mod/hooks'))).toBe(false);
+  });
+
+  it('makes daemon socket folders before anyone uses them, even without the agent home', () => {
+    run('read', 'true');
+    expect(existsSync(join(home, '.codex/ipc'))).toBe(true);
+    expect(existsSync(join(home, '.omp/run'))).toBe(true);
+  });
+
+  it('reads nothing of an attachment until its real path is approved', () => {
     const copy = join(state, 'copy');
-    const read = (path: string): string => {
-      writeFileSync(copy, '');
-      const { command, args } = sandboxedReader(root, state, copy, ['/bin/dd', `if=${path}`, `of=${copy}`]);
-      spawnSync(command, args, { env: {} });
-      return readFileSync(copy, 'utf8');
-    };
-    expect(read(join(root, 'file.txt'))).toBe('original\n');
-    expect(read(join(state, 'config.json'))).toBe('');
-    expect(read(join(root, '.env'))).toBe('');
-    expect(read(join(root, '.git/config'))).toBe('');
+    writeFileSync(copy, '');
+    const reader = sandboxedReader(root, state, join(root, 'file.txt'), copy, 1);
+    const answered = spawnSync(reader.command, reader.args, { env: {}, input: 'n\n', encoding: 'utf8' });
+    expect(answered.stdout).toBe(`${join(root, 'file.txt')}\n`);
+    expect(readFileSync(copy, 'utf8')).toBe('');
   });
 });

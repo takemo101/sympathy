@@ -2,8 +2,17 @@
 // ファイル全体は読み取り専用にして、書ける所を開け、秘密は空のものをかぶせる。
 // まだ存在しない名前の作成は禁じられない（ADR-0035）。
 
-import { type Dirent, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import {
+  type Dirent,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  statSync,
+} from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { errorCode } from '../files.ts';
 import { isWithin } from '../paths.ts';
 import { AGENT_FILES, AGENT_HOMES, CREDENTIAL_DIRS, DAEMON_DIRS, PROTECTED_NAME } from './places.ts';
@@ -25,8 +34,10 @@ const UNSET = [
   'XDG_RUNTIME_DIR',
   'SSH_AUTH_SOCK',
 ];
+/** `gitdir:` を書いたファイルの、読む上限 */
+const GITFILE_MAX = 4096;
 /** 守る対象がこれより多いと、引数に書ききれない（起こさない） */
-const MAX_MOUNTS = 4000;
+const MAX_MOUNTS = 2000;
 
 const stat = (path: string) => statSync(path, { throwIfNoEntry: false });
 
@@ -67,21 +78,42 @@ interface Found {
   readonly gits: string[];
 }
 
-/** git のフォルダの中の、後から実行されるもの。hooks は、無ければ作ってから守る（作らせないため） */
-function guardGit(git: string, found: Found, create: boolean): void {
+/**
+ * git のフォルダの、後から実行されるもの（config と hooks）。hooks は、無ければ作ってから守る（作らせないため）。
+ * リンクや `gitdir:` の先がプロジェクトの外なら、読みも作りもしない（外は、もともと書けないか見えない）
+ */
+function guardGit(root: string, path: string, found: Found, create: boolean): void {
+  const git = real(path);
+  if (git === null || !isWithin(root, git) || found.gits.includes(git)) return;
+  const info = stat(git);
+  if (info?.isDirectory() !== true) {
+    // `gitdir:` を書いたファイル（worktree・サブモジュール）は、指す先を替えさせず、指す先の git のフォルダも守る。
+    // エージェントが書けるので、大きいものは読まない
+    found.guarded.push(git);
+    if (info?.isFile() !== true || info.size > GITFILE_MAX) return;
+    const target = /^gitdir:[ \t]*(.+)$/m.exec(readFileSync(git, 'utf8'))?.[1];
+    if (target === undefined) return;
+    const pointed = resolve(dirname(git), target.trim());
+    // git のフォルダでないもの（別の `gitdir:` ファイルなど）はたどらない
+    if (stat(join(pointed, 'HEAD')) !== undefined) guardGit(root, pointed, found, create);
+    return;
+  }
+  found.gits.push(git);
   for (const name of ['config', 'config.worktree'])
     if (stat(join(git, name)) !== undefined) found.guarded.push(join(git, name));
   const hooks = join(git, 'hooks');
-  if (create && stat(hooks) === undefined) mkdirSync(hooks);
+  if (create && lstatSync(hooks, { throwIfNoEntry: false }) === undefined) mkdirSync(hooks);
   if (stat(hooks) !== undefined) found.guarded.push(hooks);
   const modules = [join(git, 'modules')];
   for (const dir of modules) {
-    for (const entry of entriesOf(dir)) {
+    const inner = real(dir);
+    if (inner === null || !isWithin(root, inner)) continue;
+    for (const entry of entriesOf(inner)) {
       if (!entry.isDirectory()) continue;
-      const path = join(dir, entry.name);
+      const module = join(inner, entry.name);
       // サブモジュールの名前に `/` があると、深い所に git のフォルダがある
-      if (stat(join(path, 'HEAD')) !== undefined) guardGit(path, found, create);
-      else modules.push(path);
+      if (stat(join(module, 'HEAD')) !== undefined) guardGit(root, module, found, create);
+      else modules.push(module);
     }
   }
 }
@@ -104,22 +136,16 @@ function scan(root: string, write: boolean): Found {
         if (target === null || !isWithin(root, target) || !(secret || guarded || name === '.git')) continue;
         path = target;
       }
-      if (secret) found.secrets.push(path);
-      else if (guarded) found.guarded.push(path);
-      else if (name === '.git') {
-        // `gitdir:` を書いたファイル（worktree・サブモジュール）は、指す先を替えさせない
-        if (stat(path)?.isDirectory() !== true) found.guarded.push(path);
-        else {
-          found.gits.push(path);
-          guardGit(path, found, write);
-        }
+      if (secret) {
+        found.secrets.push(path);
         continue;
       }
-      // 守るフォルダの中の秘密も、読ませない
-      if (entry.isDirectory() && !secret && name !== 'node_modules') queue.push(path);
+      if (guarded) found.guarded.push(path);
+      else if (name === '.git') guardGit(root, path, found, write);
+      // 守るフォルダや git のフォルダの中の秘密も、読ませない。git の物体の置き場には、名前で分かる秘密はない
+      if (entry.isDirectory() && name !== 'node_modules' && !(name === 'objects' && found.gits.includes(dir)))
+        queue.push(path);
     }
-    if (found.secrets.length + found.guarded.length + found.gits.length > MAX_MOUNTS)
-      throw new Error('守る対象（秘密らしいファイル・設定・git のフォルダ）が多すぎて、OS の制限をかけられません');
   }
   return found;
 }
@@ -137,14 +163,13 @@ function inside(root: string, paths: readonly string[]): string[] {
 
 /**
  * プロジェクトの中を守るマウント。親から順に並べる（後の親は、前の子を覆ってしまう）。
- * write では、守るものを抱えるフォルダを自分自身にかぶせてマウントにする（マウントは名前を替えられない）。
- * `places` は、プロジェクトの中にある（リンクで置いた）エージェントの置き場
+ * write では、守るものを抱えるフォルダを自分自身にかぶせてマウントにする（マウントは名前を替えられない）
  */
-function projectMounts(root: string, write: boolean, places: readonly string[]): string[] {
+function projectMounts(root: string, write: boolean): string[] {
   const scanned = scan(root, write);
   const found = {
     secrets: inside(root, scanned.secrets),
-    guarded: [...inside(root, scanned.guarded), ...places],
+    guarded: inside(root, scanned.guarded),
     gits: inside(root, scanned.gits),
   };
   const mounts = new Map<string, string[]>();
@@ -162,6 +187,8 @@ function projectMounts(root: string, write: boolean, places: readonly string[]):
     mask(args, path);
     mounts.set(path, args);
   }
+  if (mounts.size > MAX_MOUNTS)
+    throw new Error('守る対象（秘密らしいファイル・設定・git のフォルダ）が多すぎて、OS の制限をかけられません');
   return [...mounts.keys()].sort((a, b) => a.length - b.length).flatMap((path) => mounts.get(path) ?? []);
 }
 
@@ -173,19 +200,17 @@ function stateMounts(spec: SandboxSpec, home: string): string[] {
     mkdirSync(path, { recursive: true });
     const target = real(path) ?? path;
     args.push('--bind', target, target);
+    // 全部の会話を開くと、後から作られる会話のメモリを守れない
+    if (dir === '.claude/projects')
+      throw new Error('登録の場所の名前が長すぎて、claude の記録の場所を分けられません。短い場所に登録してください');
     // Claude が次の会話で指示として読むメモリは、書かせない
-    if (dir === '.claude/projects' || dirname(dir) === '.claude/projects') {
-      const projects =
-        dir === '.claude/projects'
-          ? entriesOf(target)
-              .filter((e) => e.isDirectory())
-              .map((e) => join(target, e.name))
-          : [target];
-      for (const project of projects) {
-        const memory = join(project, 'memory');
-        mkdirSync(memory, { recursive: true });
-        args.push('--ro-bind', memory, memory);
-      }
+    if (dirname(dir) === '.claude/projects') {
+      const memory = join(target, 'memory');
+      // 前の会話がリンクに替えていたら、その先に作らない
+      if (lstatSync(memory, { throwIfNoEntry: false })?.isSymbolicLink() === true)
+        throw new Error('claude のメモリの場所がリンクになっています。確かめて消してください');
+      mkdirSync(memory, { recursive: true });
+      args.push('--ro-bind', memory, memory);
     }
   }
   for (const file of spec.stateFiles) {
@@ -199,11 +224,29 @@ function stateMounts(spec: SandboxSpec, home: string): string[] {
   return args;
 }
 
-/** `programs` は、中で起こすもの（専用の一時フォルダの下にあると見えないので、その場所は戻す） */
+/** 専用のマウントを後から覆う場所、覆われる場所 */
+const OWN_MOUNTS = ['/proc', '/dev', '/sys'];
+
+/** この制限で守れない登録先なら、その理由（`sympathy add` と、起こすときに確かめる） */
+export function unusableRoot(root: string, userHome: string): string | null {
+  // プロジェクトのマウントが専用の一時フォルダや /proc を覆うと、ホストのソケットやプロセスが見える
+  if ([...PRIVATE_DIRS, ...OWN_MOUNTS].some((dir) => isWithin(root, dir)) || OWN_MOUNTS.some((d) => isWithin(d, root)))
+    return '一時フォルダ（/tmp・/var/tmp・/run）を含むフォルダや、/proc・/dev・/sys の中は、Linux では使えません';
+  const home = real(userHome) ?? userHome;
+  // 中の置き場を読み取り専用にすると、エージェント自身の記録が書けない
+  const places = [...AGENT_HOMES, ...AGENT_FILES].flatMap((place) => real(join(home, place)) ?? []);
+  if (places.some((place) => isWithin(root, place)))
+    return 'エージェントの置き場を含むフォルダは、Linux では使えません';
+  return null;
+}
+
+/** `programs` は、中で起こす実行ファイル（専用の一時フォルダの下にあると見えないので、そのファイルは戻す） */
 export function bwrapArgs(spec: SandboxSpec, programs: readonly string[]): string[] {
   const home = real(spec.userHome) ?? spec.userHome;
   const root = spec.root;
   const write = spec.access === 'write';
+  const unusable = unusableRoot(root, home);
+  if (unusable !== null) throw new Error(unusable);
   const args = [...ISOLATE, '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--unshare-cgroup-try'];
   args.push('--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc');
   for (const dir of PRIVATE_DIRS) if (stat(dir) !== undefined) args.push('--tmpfs', dir);
@@ -211,26 +254,20 @@ export function bwrapArgs(spec: SandboxSpec, programs: readonly string[]): strin
   // /etc/resolv.conf の先が /run にあると、名前解決ができなくなる
   const resolver = real('/etc/resolv.conf');
   if (resolver !== null && PRIVATE_DIRS.some((d) => isWithin(d, resolver))) args.push('--ro-bind', resolver, resolver);
+  // 起こすファイルだけを戻す（同じフォルダのものは見せない）
   for (const program of programs) {
-    if (!PRIVATE_DIRS.some((d) => program !== d && isWithin(d, program))) continue;
-    const folder = real(dirname(program));
-    if (folder !== null) args.push('--ro-bind', folder, folder);
+    if (!isAbsolute(program) || !PRIVATE_DIRS.some((d) => isWithin(d, program))) continue;
+    const file = real(program);
+    if (file !== null && stat(file)?.isFile() === true) args.push('--ro-bind', file, program);
   }
-  // プロジェクトとエージェントの置き場が重なっていたら、置き場の方を守る
+  const state = stateMounts(spec, home);
+  // エージェントの置き場の中のプロジェクトは、write でも書かせない
   const places = [...AGENT_HOMES, ...AGENT_FILES].flatMap((place) => real(join(home, place)) ?? []);
-  const inPlace = places.some((path) => isWithin(path, root));
-  const writableRoot = write && !inPlace;
-  args.push(writableRoot ? '--bind' : '--ro-bind', root, root);
-  args.push(...stateMounts(spec, home));
-  // 記録の場所と重なっていても、read のプロジェクトは書かせない
-  if (!write) args.push('--ro-bind', root, root);
-  args.push(
-    ...projectMounts(
-      root,
-      writableRoot,
-      places.filter((path) => isWithin(root, path)),
-    ),
-  );
+  const writableRoot = write && !places.some((path) => isWithin(path, root));
+  args.push(writableRoot ? '--bind' : '--ro-bind', root, root, ...state);
+  // 記録の場所と重なっていても、書けないプロジェクトは書かせない
+  if (!writableRoot) args.push('--ro-bind', root, root);
+  args.push(...projectMounts(root, writableRoot));
   // config.json（キー・CLI の合言葉）と、ほかのプロジェクトのもの。`sympathy mcp` がつなぐソケットだけ戻す
   args.push('--tmpfs', spec.privateDir);
   const socket = join(spec.privateDir, 'daemon.sock');
@@ -241,14 +278,20 @@ export function bwrapArgs(spec: SandboxSpec, programs: readonly string[]): strin
     args.push('--ro-bind', dir, dir);
   }
   for (const dir of spec.writable) args.push('--bind', dir, dir);
-  for (const dir of [...CREDENTIAL_DIRS, ...DAEMON_DIRS, '.Xauthority', '.ICEauthority']) mask(args, join(home, dir));
+  // 起こした後に利用者が常駐を起こしても、つながせないように、置き場を先に作って覆う（`Library` は macOS のもの）
+  for (const dir of DAEMON_DIRS)
+    if (!dir.startsWith('Library/') && stat(join(home, dir)) === undefined)
+      mkdirSync(join(home, dir), { recursive: true, mode: 0o700 });
+  // `.local/share/keyrings` は Linux の鍵束
+  for (const dir of [...CREDENTIAL_DIRS, ...DAEMON_DIRS, '.local/share/keyrings', '.Xauthority', '.ICEauthority'])
+    mask(args, join(home, dir));
   return args;
 }
 
 /** システムの実行に要る場所。`/bin` などがリンクのディストリビューションでは、リンクのまま作る */
 const SYSTEM_DIRS = ['/usr', '/bin', '/sbin', '/lib', '/lib64'];
 
-/** 添付を写し取る dd の制限：プロジェクトと写し先だけが見え、ネットワークはない */
+/** 添付を写し取る制限：システムとプロジェクトと写し先だけが見え、ネットワークはない */
 export function bwrapReaderArgs(root: string, destination: string): string[] {
   const args = [...ISOLATE, '--unshare-all'];
   for (const dir of SYSTEM_DIRS) {
@@ -257,9 +300,6 @@ export function bwrapReaderArgs(root: string, destination: string): string[] {
     if (info.isSymbolicLink()) args.push('--symlink', readlinkSync(dir), dir);
     else args.push('--ro-bind', dir, dir);
   }
-  args.push('--ro-bind', root, root);
-  const found = scan(root, false);
-  for (const path of [...found.secrets, ...found.gits]) mask(args, path);
-  args.push('--bind', destination, destination);
+  args.push('--proc', '/proc', '--ro-bind', root, root, '--bind', destination, destination);
   return args;
 }

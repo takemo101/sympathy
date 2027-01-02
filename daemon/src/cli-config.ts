@@ -4,6 +4,7 @@ import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { AGENTS, isAgentKind, isName, LIMITS } from '../../shared/protocol.ts';
+import { unusableRoot } from './acp/bwrap.ts';
 import { sandboxable } from './acp/spec.ts';
 import { only, parseArgs } from './cli-args.ts';
 import { reloadDaemon } from './cli-client.ts';
@@ -70,6 +71,8 @@ export async function add(args: readonly string[]): Promise<void> {
   }
   if (!statSync(path).isDirectory()) throw new Error(`フォルダではありません：${folder}`);
   if (!sandboxable(path)) throw new Error('フォルダの名前に " や制御文字があると、OS の制限をかけられません');
+  const unusable = process.platform === 'linux' ? unusableRoot(path, homedir()) : null;
+  if (unusable !== null) throw new Error(unusable);
   const home = ensureHome();
   // ホームやその上を登録すると、write で何でも書けてしまう
   if (contains(path, realpathSync(homedir())))

@@ -39,8 +39,6 @@ export const CREDENTIAL_DIRS: readonly string[] = [
   '.wrangler',
   '.config/.wrangler',
   'Library/Preferences/.wrangler',
-  // Linux の鍵束
-  '.local/share/keyrings',
 ];
 
 /** 制限の外で後から実行・読み込みされる設定の名前（`.git` は中の一部だけなので、別に見る） */
