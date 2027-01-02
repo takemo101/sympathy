@@ -27,6 +27,7 @@ export function Modal({
   open,
   onClose,
   className,
+  sticky = false,
   children,
 }: {
   title: string;
@@ -34,6 +35,8 @@ export function Modal({
   open?: boolean;
   onClose?: () => void;
   className?: string;
+  /** 外を押したり Esc では閉じない（閉じるボタンだけ） */
+  sticky?: boolean;
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
   const [own, setOwn] = useState(false);
@@ -45,7 +48,12 @@ export function Modal({
   return (
     <Dialog open={shown} onOpenChange={change}>
       {trigger !== undefined && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-      <DialogContent className={className} aria-describedby={undefined}>
+      <DialogContent
+        className={className}
+        aria-describedby={undefined}
+        onInteractOutside={(event) => sticky && event.preventDefault()}
+        onEscapeKeyDown={(event) => sticky && event.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -65,6 +73,7 @@ export function Confirm({
   open,
   onClose,
   onDone,
+  stay = false,
   children,
 }: {
   trigger?: ReactNode;
@@ -77,6 +86,8 @@ export function Confirm({
   onClose?: () => void;
   /** 送れたときの応答。閉じる（`onClose`）より先に呼ぶ */
   onDone?: (result: Done) => void;
+  /** 応答の移り先へ移らない（開いている画面のまま） */
+  stay?: boolean;
   children: ReactNode;
 }) {
   const [own, setOwn] = useState(false);
@@ -106,7 +117,7 @@ export function Confirm({
               const send = async () => {
                 const result = await post(action, body);
                 onDone?.(result);
-                return result;
+                return stay ? undefined : result;
               };
               if (await run(send)) change(false);
             }}

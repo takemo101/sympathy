@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { useMediaQuery, WIDE } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import type { NavData } from '../../api/nav.ts';
+import { MachineDialog } from './machine.tsx';
 import { ResizeHandle, usePanelWidth } from './resize-handle.tsx';
 import { Sidebar } from './sidebar.tsx';
 import { ViewerProvider } from './viewer.tsx';
@@ -31,6 +32,8 @@ export function AppLayout() {
   const workspace = useParams().workspace ?? search.get('workspace') ?? undefined;
   const wide = useMediaQuery(WIDE);
   const [menu, setMenu] = useState(false);
+  /** モーダルで開いている端末 */
+  const [machine, setMachine] = useState<string | null>(null);
   const panel = usePanelWidth('sympathy:side', '16rem');
   return (
     <LayoutContext value={{ data, openMenu: () => setMenu(true) }}>
@@ -38,7 +41,7 @@ export function AppLayout() {
         <div className="flex h-dvh min-h-0">
           {wide ? (
             <div className="relative flex shrink-0 flex-col border-r bg-sidebar" style={panel.style}>
-              <Sidebar data={data} workspace={workspace} />
+              <Sidebar data={data} workspace={workspace} onMachine={setMachine} />
               <ResizeHandle side="left" label="メニュー" set={panel.set} now={panel.width} />
             </div>
           ) : (
@@ -46,12 +49,13 @@ export function AppLayout() {
               <SheetContent side="left" className="flex flex-col gap-0 bg-sidebar p-0">
                 <SheetTitle className="sr-only">移動</SheetTitle>
                 <SheetDescription className="sr-only">移動先の一覧</SheetDescription>
-                <Sidebar data={data} workspace={workspace} onNavigate={() => setMenu(false)} />
+                <Sidebar data={data} workspace={workspace} onNavigate={() => setMenu(false)} onMachine={setMachine} />
               </SheetContent>
             </Sheet>
           )}
           <Outlet />
         </div>
+        {machine !== null && <MachineDialog name={machine} onClose={() => setMachine(null)} />}
       </ViewerProvider>
     </LayoutContext>
   );

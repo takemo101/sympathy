@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import type { NavData } from '../../api/nav.ts';
 import { NAME_MAX } from '../../chat.ts';
 import { LINK } from '../../format.ts';
-import { chatPath } from '../../paths.ts';
+import { chatPath, machinePath } from '../../paths.ts';
 import { ActionForm } from './action-form.tsx';
 import { Avatar } from './chat/avatar.tsx';
 import { Dot, ErrorAlert, Muted } from './common.tsx';
@@ -119,11 +119,14 @@ export function Sidebar({
   data: { nav, viewer },
   workspace,
   onNavigate,
+  onMachine,
 }: {
   data: NavData;
   /** 開いているワークスペース */
   workspace: string | undefined;
   onNavigate?: () => void;
+  /** 端末を押した。その端末のモーダルを、いまの画面の上に開く */
+  onMachine: (name: string) => void;
 }) {
   const places = [
     ['/admin/chat', 'チャット', MessagesSquare],
@@ -207,7 +210,16 @@ export function Sidebar({
           )}
           {nav.machines.map((m) => (
             <li key={m.name}>
-              <Link to="/admin" className={cn(item({ isActive: false }), 'py-1 text-xs')}>
+              <Link
+                to={machinePath(m.name)}
+                className={cn(item({ isActive: false }), 'py-1 text-xs')}
+                onClick={(event) => {
+                  // 修飾キーや中クリックは、これまで通り新しいタブ
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  onMachine(m.name);
+                }}
+              >
                 <Dot tone={m.busy ? 'warn' : LINK[m.link].tone} />
                 <span className="min-w-0 flex-1">{m.name}</span>
                 <span className="text-muted-foreground">{m.busy ? '処理中' : LINK[m.link].label}</span>

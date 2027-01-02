@@ -17,6 +17,17 @@ import { ErrorAlert, Muted, Section, Short, type Tone, ToneBadge } from '@/compo
 import { CopyBlock } from '@/components/copy-block';
 import { DataTable, NoRows } from '@/components/data-table';
 import { Page } from '@/components/layout';
+import {
+  Facts,
+  KeySteps,
+  LinkBadge,
+  MachineFacts,
+  OwnSettings,
+  PasteCommand,
+  REVOKE_NOTE,
+  Setting,
+  Step,
+} from '@/components/machine';
 import { State } from '@/components/message-state';
 import { Confirm, Modal } from '@/components/modal';
 import { NotFound } from '@/components/route-error';
@@ -24,13 +35,12 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { get, post } from '@/lib/api';
 import { useAction, useRefresh } from '@/lib/hooks';
 import { NAME_PATTERN } from '../../../../shared/protocol.ts';
 import type { AdminKey } from '../../admin-keys.ts';
 import type { AdminKeyIssued, KeyIssued, MachineData, OverviewData, ProjectData } from '../../api/machines.ts';
-import { ACCESS, duration, jst, LINK, party, STATE } from '../../format.ts';
+import { ACCESS, duration, party, STATE } from '../../format.ts';
 import type { MachineView, Overview, ProjectView } from '../../hub-types.ts';
 import { chatPath, machinePath } from '../../paths.ts';
 import type { ConnectionKind, MessageState } from '../../store-types.ts';
@@ -54,10 +64,6 @@ type Show = (issued: Issued) => void;
 const useOverview = () => useRouteLoaderData('overview') as OverviewData;
 
 const Dash = () => <span className="text-muted-foreground">—</span>;
-
-const LinkBadge = ({ link }: { link: MachineView['link'] }) => (
-  <ToneBadge tone={LINK[link].tone}>{LINK[link].label}</ToneBadge>
-);
 
 const Work = ({ status, now }: { status: ProjectView['status']; now: number }) => {
   if (status === null) return <Dash />;
@@ -250,22 +256,6 @@ const Events = ({ events }: { events: Overview['events'] }) => (
 );
 
 /** コピーした鍵を、画面にも履歴にも残さずに `command` の標準入力へ渡す。Linux はクリップボードの道具が決まっていない */
-const PasteCommand = ({ command }: { command: string }) => (
-  <>
-    <p className="mb-1">macOS：</p>
-    <CopyBlock text={`pbpaste | ${command} && pbcopy </dev/null`} />
-    <p className="mb-1">Linux：実行してから、鍵をコピーし直して貼り付け、Enter を押します（画面には出ません）。</p>
-    <CopyBlock text={`(read -rs KEY && echo "$KEY" | ${command})`} />
-  </>
-);
-
-const Step = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <section className="mb-8">
-    <h2 className="mb-3 text-sm font-semibold">{title}</h2>
-    {children}
-  </section>
-);
-
 const ToOverview = () => (
   <p>
     <Link className="underline" to="/admin">
@@ -294,20 +284,7 @@ function KeyScreen({ issued }: { issued: Issued }) {
   const { name, key, rekeyed } = issued;
   return (
     <Page title={`端末 ${name} ${rekeyed ? 'のキーを再発行しました' : 'を追加しました'}`}>
-      <Step title="1. キーをコピーする">
-        <p className="mb-2 text-destructive">このキーは今しか表示されません。</p>
-        <CopyBlock text={key} />
-      </Step>
-      <Step title={`2. ${name} にする端末でログインする`}>
-        <PasteCommand command={`sympathy login ${location.origin}`} />
-      </Step>
-      {rekeyed ? (
-        <p className="mb-3">前のキーは無効です。ログインすると再接続します。</p>
-      ) : (
-        <Step title="3. プロジェクトを登録して起動する">
-          <CopyBlock text={'sympathy add <フォルダ> --agent claude\nsympathy daemon'} />
-        </Step>
-      )}
+      <KeySteps name={name} machineKey={key} rekeyed={rekeyed} />
       <ToOverview />
     </Page>
   );
@@ -351,12 +328,6 @@ const CloseButton = () => (
 
 const Footer = ({ children }: { children: React.ReactNode }) => (
   <div className="flex flex-wrap justify-end gap-2">{children}</div>
-);
-
-const Facts = ({ children }: { children: React.ReactNode }) => (
-  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 [overflow-wrap:anywhere] [&>dt]:text-muted-foreground">
-    {children}
-  </dl>
 );
 
 /** 送ったキーを受け取る、名前を 1 つ入力するフォーム */
@@ -430,28 +401,10 @@ function MachineSettings() {
   const close = useClose();
   return (
     <Modal title={`端末 ${m.name}`} open onClose={close} className="max-h-[85dvh] overflow-y-auto">
-      <Facts>
-        <dt>状態</dt>
-        <dd>
-          <LinkBadge link={m.link} />
-          {m.lastSeenAt !== null && (
-            <span className="text-muted-foreground">（最終応答 {duration(now - m.lastSeenAt)}前）</span>
-          )}
-        </dd>
-        <dt>{m.link === 'offline' ? '切断した時刻' : '接続した時刻'}</dt>
-        <dd>{m.changedAt === null ? '—' : <Short at={m.changedAt} />}</dd>
-        <dt>バージョン</dt>
-        <dd>{m.version ?? '—'}</dd>
-        <dt>追加日</dt>
-        <dd>{jst(m.createdAt).slice(0, 10)}</dd>
-        {!m.mine && (
-          <>
-            <dt>持ち主</dt>
-            <dd>{m.ownerName}</dd>
-          </>
-        )}
-      </Facts>
-      {m.mine && <OwnSettings machine={m} show={show} />}
+      <MachineFacts machine={m} now={now} />
+      {m.mine && (
+        <OwnSettings machine={m} show={(key) => show({ kind: 'machine', name: m.name, key, rekeyed: true })} />
+      )}
       <Footer>
         <Button asChild variant="destructive">
           <Link to={`${machinePath(m.name)}/revoke`}>失効…</Link>
@@ -459,77 +412,6 @@ function MachineSettings() {
         <CloseButton />
       </Footer>
     </Modal>
-  );
-}
-
-const Setting = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <section className="grid justify-items-start gap-2 border-t pt-3">
-    <h3 className="font-semibold">{title}</h3>
-    {children}
-  </section>
-);
-
-/** 持ち主だけが変えられる設定。選んだらすぐ保存する */
-function OwnSettings({ machine: m, show }: { machine: MachineView; show: Show }) {
-  const { run, pending, error } = useAction();
-  const api = `/admin/api/machines/${encodeURIComponent(m.name)}`;
-  const save = (path: string, body: Record<string, string>) => void run(() => post(`${api}/${path}`, body));
-  const toggle = (field: 'reach' | 'manage', label: string) => (
-    <Label className="flex items-center gap-2">
-      <Switch
-        checked={m[field]}
-        disabled={pending}
-        aria-label={label}
-        onCheckedChange={(on) => save(field, { [field]: on ? 'on' : 'off' })}
-      />
-      {m[field] ? '許可' : '不可'}
-    </Label>
-  );
-  return (
-    <>
-      <ErrorAlert text={error} />
-      <Setting title="端末のキー">
-        <Muted>発行日 {jst(m.keyAt).slice(0, 10)}</Muted>
-        <Label htmlFor="days">自動更新</Label>
-        <select
-          id="days"
-          className="h-8 rounded-lg border bg-background px-2 text-sm"
-          value={m.rotateDays}
-          disabled={pending}
-          onChange={(event) => save('rotation', { days: event.target.value })}
-        >
-          {[...new Set([7, 30, 90, 0, m.rotateDays])].map((days) => (
-            <option key={days} value={days}>
-              {days === 0 ? 'しない' : `${days} 日ごと`}
-            </option>
-          ))}
-        </select>
-        <Confirm
-          trigger={
-            <Button variant="outline" size="sm">
-              キーを再発行…
-            </Button>
-          }
-          title={`端末 ${m.name} のキーを再発行しますか`}
-          action={`${api}/rekey`}
-          label="再発行する"
-          onDone={(result) => {
-            const { name, key } = result as KeyIssued;
-            show({ kind: 'machine', name, key, rekeyed: true });
-          }}
-        >
-          いまのキーはすぐ無効になり、新しいキーでログインするまで接続できません。この端末が送った未完了の依頼は取り消されます。
-        </Confirm>
-      </Setting>
-      <Setting title="他の端末への依頼">
-        {toggle('reach', `${m.name} から他の端末への依頼を許可する`)}
-        <Muted>この端末のコマンドやエージェントから、他の端末へ依頼できます。</Muted>
-      </Setting>
-      <Setting title="ワークスペースの操作">
-        {toggle('manage', `${m.name} からワークスペースの操作を許可する`)}
-        <Muted>この端末のコマンドから、ワークスペースを作成・設定できます。他の端末への指示も変えられます。</Muted>
-      </Setting>
-    </>
   );
 }
 
@@ -551,7 +433,7 @@ function Revoke() {
       action={`/admin/api/machines/${encodeURIComponent(name)}/revoke`}
       label="失効する"
     >
-      接続を切り、キーを無効にします。{name} の未完了の依頼は取り消されます。元に戻せません。
+      {REVOKE_NOTE(name)}
     </Confirm>
   );
 }
