@@ -62,6 +62,8 @@ function stillAttachable(root: string, opened: string): boolean {
     inside !== '' &&
     isWithin(root, opened) &&
     !opened.endsWith(' (deleted)') &&
+    // UTF-8 でない名前は置き換わって、別の場所と区別できない
+    !opened.includes('\uFFFD') &&
     !inside.split('/').some((part) => part.toLowerCase() === '.git') &&
     !isSecretPath(inside)
   );
